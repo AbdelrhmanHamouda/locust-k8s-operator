@@ -67,15 +67,15 @@ There are two Locust operators, and they can't be installed in the same cluster 
 
 ### At a glance
 
-|                                 | Plain manifests                 | Helm chart             | Operator                          |
-| ------------------------------- | ------------------------------- | ---------------------- | --------------------------------- |
-| Extra components in the cluster | None                            | None                   | Operator Deployment and a CRD     |
-| Start a run                     | `kubectl apply` several objects | `helm install`         | `kubectl apply` one `LocustTest`  |
-| Knows when a run has finished   | No                              | No                     | Yes (status phase)                |
-| Pass/fail for CI                | Script it yourself              | Script it yourself     | `Succeeded` / `Failed` phase      |
-| Clean-up                        | Manual                          | `helm uninstall`       | Delete the `LocustTest`, or a TTL |
-| Several tests at once           | Rename everything               | One release per test   | One `LocustTest` per test         |
-| Flexibility                     | Anything Kubernetes allows      | What the chart exposes | What the CRD exposes              |
+|                                 | Plain manifests                 | Helm chart             | Operator                                                |
+| ------------------------------- | ------------------------------- | ---------------------- | ------------------------------------------------------- |
+| Extra components in the cluster | None                            | None                   | Operator Deployment and a CRD                           |
+| Start a run                     | `kubectl apply` several objects | `helm install`         | `kubectl apply` one `LocustTest`                        |
+| Knows when a run has finished   | No                              | No                     | Yes (status phase)                                      |
+| Pass/fail for CI                | Script it yourself              | Script it yourself     | `Succeeded` / `Failed` phase                            |
+| Clean-up                        | Manual                          | `helm uninstall`       | Delete the `LocustTest`; a TTL can remove finished Jobs |
+| Several tests at once           | Rename everything               | One release per test   | One `LocustTest` per test                               |
+| Flexibility                     | Anything Kubernetes allows      | What the chart exposes | What the CRD exposes                                    |
 
 If you run a load test once to learn, plain manifests are fine. If load tests are part of your release process, the lifecycle handling in an operator saves you writing it yourself.
 
@@ -155,7 +155,7 @@ demo   Running     2         2           15s
 demo   Succeeded   2         2           80s
 ```
 
-`CONNECTED` is the number of workers the master has actually heard from. If it stays below `WORKERS`, the [FAQ](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/#workers-show-0n-connected) has the usual causes. [Monitor test status](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/monitor-test-status/index.md) explains every phase and condition.
+`CONNECTED` counts active worker pods, so it can be a little ahead of the workers that have joined the master. If it stays below `WORKERS`, the [FAQ](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/#workers-show-0n-connected) has the usual causes. [Monitor test status](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/monitor-test-status/index.md) explains every phase and condition.
 
 ### 5. Look at the results
 
@@ -185,7 +185,7 @@ kubectl delete locusttest demo
 kubectl delete configmap demo-test
 ```
 
-Deleting the `LocustTest` removes its Jobs, pods and Service. To have finished tests removed for you, set a [TTL](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-ttl/index.md).
+Deleting the `LocustTest` removes its Jobs, pods and Service. To have the Jobs and pods of finished tests removed for you, set a [TTL](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-ttl/index.md). The `LocustTest` itself stays until you delete it.
 
 ## Running it from CI
 
@@ -213,10 +213,16 @@ Some notes for pipelines:
 
   ```python
   from locust import events
+  from locust.runners import WorkerRunner
 
   @events.quitting.add_listener
   def check_thresholds(environment, **kwargs):
+      if isinstance(environment.runner, WorkerRunner):
+          return  # only the master has the full picture
       stats = environment.stats.total
+      if stats.num_requests == 0 or environment.runner.exceptions:
+          environment.process_exit_code = 1
+          return
       too_many_errors = stats.fail_ratio > 0.01
       too_slow = stats.get_response_time_percentile(0.95) > 800
       environment.process_exit_code = 1 if (too_many_errors or too_slow) else 0
