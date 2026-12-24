@@ -37,7 +37,7 @@ The project is **_actively_** maintained and is under continuous development and
 
 The operator is built with **Go** using the [controller-runtime](https://github.com/kubernetes-sigs/controller-runtime) framework. Key technologies:
 
-- **Language**: Go 1.26+
+- **Language**: Go 1.27+
 - **Framework**: controller-runtime / Operator SDK
 - **Testing**: envtest, Ginkgo, Kind
 - **Build**: Make, Docker
