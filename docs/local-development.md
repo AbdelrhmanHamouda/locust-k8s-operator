@@ -6,7 +6,7 @@ This guide describes the setup and workflow for local development on the Locust 
 
 ### Prerequisites
 
-- **Go 1.26+**: Required for building the operator
+- **Go 1.27+**: Required for building the operator
 - **Docker**: Running Docker daemon for building images
 - **kubectl**: Kubernetes CLI for cluster interaction
 - **Kind** or **Minikube**: Local Kubernetes cluster for testing
