@@ -58,7 +58,7 @@ All documentation for this project is available at [github.io/locust-k8s-operato
 
 Kubernetes **1.29 or newer**, and Helm 3.x to install the chart.
 
-For local development you'll also want Go 1.26+, Docker for building images, kubectl pointed at your cluster, and Kind if you plan to run the E2E suite.
+For local development you'll also want Go 1.27+, Docker for building images, kubectl pointed at your cluster, and Kind if you plan to run the E2E suite.
 
 ### Installation
 
