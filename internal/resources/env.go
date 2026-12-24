@@ -17,11 +17,22 @@ limitations under the License.
 package resources
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strconv"
+	"strings"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
+)
+
+const (
+	secretVolumePrefix = "secret-"
+	// secretVolumeHashLength is the number of hex characters of the Secret
+	// name's hash used in volume names that cannot carry the name as it is.
+	secretVolumeHashLength = 10
 )
 
 // BuildEnvFrom creates EnvFromSource entries from ConfigMap and Secret refs.
@@ -111,14 +122,19 @@ func BuildEnvVars(lt *locustv2.LocustTest, cfg *config.OperatorConfig) []corev1.
 	return envVars
 }
 
-// BuildSecretVolumes creates Volume entries for secret mounts.
+// BuildSecretVolumes creates one Volume per distinct Secret in the secret mounts.
 func BuildSecretVolumes(lt *locustv2.LocustTest) []corev1.Volume {
 	if lt.Spec.Env == nil || len(lt.Spec.Env.SecretMounts) == 0 {
 		return nil
 	}
 
 	volumes := make([]corev1.Volume, 0, len(lt.Spec.Env.SecretMounts))
+	seen := make(map[string]bool, len(lt.Spec.Env.SecretMounts))
 	for _, sm := range lt.Spec.Env.SecretMounts {
+		if seen[sm.Name] {
+			continue
+		}
+		seen[sm.Name] = true
 		volumes = append(volumes, corev1.Volume{
 			Name: SecretVolumeName(sm.Name),
 			VolumeSource: corev1.VolumeSource{
@@ -149,6 +165,21 @@ func BuildSecretVolumeMounts(lt *locustv2.LocustTest) []corev1.VolumeMount {
 }
 
 // SecretVolumeName generates a unique volume name for a secret mount.
+// A volume name must be a DNS label, but a Secret name may contain dots and be
+// longer. Names that do not fit are sanitised, truncated and given a hash of
+// the full Secret name, so that "a.b" and "a-b" stay apart.
 func SecretVolumeName(secretName string) string {
-	return "secret-" + secretName
+	name := secretVolumePrefix + secretName
+	if len(validation.IsDNS1123Label(name)) == 0 {
+		return name
+	}
+
+	sum := sha256.Sum256([]byte(secretName))
+	hash := hex.EncodeToString(sum[:])[:secretVolumeHashLength]
+
+	name = locustv2.SanitizeResourceName(name)
+	if maxLength := validation.DNS1123LabelMaxLength - len(hash) - 1; len(name) > maxLength {
+		name = name[:maxLength]
+	}
+	return strings.TrimRight(name, "-") + "-" + hash
 }

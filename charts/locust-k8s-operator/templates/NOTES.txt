@@ -31,5 +31,19 @@ OTel Collector: ENABLED
 
 Metrics: port {{ .Values.metrics.port }} ({{ if .Values.metrics.secure }}HTTPS{{ else }}HTTP{{ end }})
 {{- end }}
+{{- $legacyKeys := list }}
+{{- range $old, $row := include "locust.legacyKeys" . | fromYaml }}
+{{- $value := include "locust.valueAt" (list $ $old) }}
+{{- if $value }}
+{{- $used := eq $value (include (printf "locust.%s" (last $row)) $) }}
+{{- $legacyKeys = append $legacyKeys (printf "  %s -> %s%s" $old (first $row) (ternary "" " (ignored, the new key is set)" $used)) }}
+{{- end }}
+{{- end }}
+{{- if $legacyKeys }}
+
+WARNING: these v1 chart values are deprecated and will be removed in a future
+release. Move each value to the new key and delete the old one:
+{{ join "\n" $legacyKeys }}
+{{- end }}
 
 📖 Docs: {{ .Chart.Home | default "https://github.com/AbdelrhmanHamouda/locust-k8s-operator" }}

@@ -20,11 +20,14 @@ import (
 	"bytes"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	appsv1 "k8s.io/api/apps/v1"
+	"k8s.io/apimachinery/pkg/util/yaml"
 )
 
 // captureLogOutput captures log output during test execution.
@@ -77,7 +80,7 @@ func TestLoadConfig_DefaultValues(t *testing.T) {
 	// Job configuration
 	assert.Nil(t, cfg.TTLSecondsAfterFinished, "TTL should be nil when not set")
 
-	// Pod resources - match Java application.yml defaults
+	// Pod resources - match the Helm chart and OLM defaults
 	assert.Equal(t, "250m", cfg.PodCPURequest)
 	assert.Equal(t, "128Mi", cfg.PodMemRequest)
 	assert.Equal(t, "30M", cfg.PodEphemeralStorageRequest)
@@ -85,15 +88,15 @@ func TestLoadConfig_DefaultValues(t *testing.T) {
 	assert.Equal(t, "1024Mi", cfg.PodMemLimit)
 	assert.Equal(t, "50M", cfg.PodEphemeralStorageLimit)
 
-	// Metrics exporter - match Java application.yml defaults
-	assert.Equal(t, "containersol/locust_exporter:v0.5.0", cfg.MetricsExporterImage)
+	// Metrics exporter - match the Helm chart and OLM defaults
+	assert.Equal(t, "containersol/locust_exporter:v0.5.2", cfg.MetricsExporterImage)
 	assert.Equal(t, int32(9646), cfg.MetricsExporterPort)
-	assert.Equal(t, "Always", cfg.MetricsExporterPullPolicy)
-	assert.Equal(t, "250m", cfg.MetricsExporterCPURequest)
-	assert.Equal(t, "128Mi", cfg.MetricsExporterMemRequest)
+	assert.Equal(t, "IfNotPresent", cfg.MetricsExporterPullPolicy)
+	assert.Equal(t, "100m", cfg.MetricsExporterCPURequest)
+	assert.Equal(t, "64Mi", cfg.MetricsExporterMemRequest)
 	assert.Equal(t, "30M", cfg.MetricsExporterEphemeralStorageRequest)
-	assert.Equal(t, "1000m", cfg.MetricsExporterCPULimit)
-	assert.Equal(t, "1024Mi", cfg.MetricsExporterMemLimit)
+	assert.Equal(t, "250m", cfg.MetricsExporterCPULimit)
+	assert.Equal(t, "128Mi", cfg.MetricsExporterMemLimit)
 	assert.Equal(t, "50M", cfg.MetricsExporterEphemeralStorageLimit)
 
 	// Kafka configuration - match Java application.yml defaults
@@ -106,11 +109,41 @@ func TestLoadConfig_DefaultValues(t *testing.T) {
 	assert.Equal(t, "", cfg.KafkaSaslJaasConfig) // Empty for security
 
 	// Feature flags
-	assert.False(t, cfg.EnableAffinityCRInjection)
-	assert.False(t, cfg.EnableTolerationsCRInjection)
+	assert.True(t, cfg.EnableAffinityCRInjection)
+	assert.True(t, cfg.EnableTolerationsCRInjection)
 
 	// Scheduling defaults
 	assert.Equal(t, "", cfg.DefaultRuntimeClassName)
+}
+
+// TestLoadConfig_DefaultsMatchOLM keeps the defaults for kustomize installs,
+// which set no env, equal to the env of the OLM bundle. CI compares that env
+// with the Helm chart's defaults, so the three stay in step.
+func TestLoadConfig_DefaultsMatchOLM(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "config", "olm", "manager_olm_patch.yaml"))
+	require.NoError(t, err)
+
+	deployment := &appsv1.Deployment{}
+	require.NoError(t, yaml.UnmarshalStrict(data, deployment))
+	require.Len(t, deployment.Spec.Template.Spec.Containers, 1)
+	env := deployment.Spec.Template.Spec.Containers[0].Env
+	require.NotEmpty(t, env)
+
+	for _, e := range env {
+		t.Setenv(e.Name, "") // empty counts as not set
+	}
+	defaults, err := LoadConfig()
+	require.NoError(t, err)
+
+	for _, e := range env {
+		t.Setenv(e.Name, e.Value)
+	}
+	olm, err := LoadConfig()
+	require.NoError(t, err)
+
+	// The bundle spells out the registry
+	olm.MetricsExporterImage = strings.TrimPrefix(olm.MetricsExporterImage, "docker.io/")
+	assert.Equal(t, olm, defaults)
 }
 
 func TestLoadConfig_EnvironmentOverrides(t *testing.T) {
@@ -124,9 +157,9 @@ func TestLoadConfig_EnvironmentOverrides(t *testing.T) {
 	t.Setenv("POD_EPHEMERAL_LIMIT", "200M")
 	t.Setenv("METRICS_EXPORTER_IMAGE", "custom/exporter:v1.0.0")
 	t.Setenv("METRICS_EXPORTER_PORT", "9000")
-	t.Setenv("METRICS_EXPORTER_IMAGE_PULL_POLICY", "IfNotPresent")
-	t.Setenv("ENABLE_AFFINITY_CR_INJECTION", "true")
-	t.Setenv("ENABLE_TAINT_TOLERATIONS_CR_INJECTION", "true")
+	t.Setenv("METRICS_EXPORTER_IMAGE_PULL_POLICY", "Always")
+	t.Setenv("ENABLE_AFFINITY_CR_INJECTION", "false")
+	t.Setenv("ENABLE_TAINT_TOLERATIONS_CR_INJECTION", "false")
 	t.Setenv("DEFAULT_RUNTIME_CLASS_NAME", "gvisor")
 
 	cfg, err := LoadConfig()
@@ -143,9 +176,9 @@ func TestLoadConfig_EnvironmentOverrides(t *testing.T) {
 	assert.Equal(t, "200M", cfg.PodEphemeralStorageLimit)
 	assert.Equal(t, "custom/exporter:v1.0.0", cfg.MetricsExporterImage)
 	assert.Equal(t, int32(9000), cfg.MetricsExporterPort)
-	assert.Equal(t, "IfNotPresent", cfg.MetricsExporterPullPolicy)
-	assert.True(t, cfg.EnableAffinityCRInjection)
-	assert.True(t, cfg.EnableTolerationsCRInjection)
+	assert.Equal(t, "Always", cfg.MetricsExporterPullPolicy)
+	assert.False(t, cfg.EnableAffinityCRInjection)
+	assert.False(t, cfg.EnableTolerationsCRInjection)
 	assert.Equal(t, "gvisor", cfg.DefaultRuntimeClassName)
 }
 

@@ -81,7 +81,7 @@ For more advanced configurations, it's best to use a custom `values.yaml` file. 
 === "v1 Helm Values (Deprecated)"
 
     ```yaml
-    # my-values.yaml (old format - still works via compatibility shims)
+    # my-values.yaml (old format - deprecated, still works)
     replicaCount: 2
     
     config:
@@ -121,7 +121,7 @@ kubectl logs -f -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
 The following tables list the configurable parameters of the Locust Operator Helm chart and their default values.
 
 !!! info "v2.0 Changes"
-    The v2 Helm chart has been updated for the Go operator. Java-specific settings (Micronaut, JVM) have been removed. Backward compatibility shims are provided for common settings.
+    The v2 Helm chart has been updated for the Go operator. Java-specific settings (Micronaut, JVM) have been removed. The v1 `config.*` settings still work but are deprecated, see [Backward Compatibility](#backward-compatibility).
 
 ### Deployment Settings
 
@@ -225,7 +225,7 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 | Parameter | Description | Default |
 |---|---|---|
-| `locustPods.metricsExporter.image` | Metrics Exporter Docker image. | `containersol/locust_exporter:v0.5.0` |
+| `locustPods.metricsExporter.image` | Metrics Exporter Docker image. | `containersol/locust_exporter:v0.5.2` |
 | `locustPods.metricsExporter.port` | Metrics Exporter port. | `9646` |
 | `locustPods.metricsExporter.pullPolicy` | Image pull policy for the metrics exporter. | `IfNotPresent` |
 | `locustPods.metricsExporter.resources.requests.cpu` | CPU request for metrics exporter. | `100m` |
@@ -285,14 +285,44 @@ Deploy an OTel Collector alongside the operator:
 
 ### Backward Compatibility
 
-The following v1 paths are still supported via helper functions:
+The following v1 keys are deprecated but still work. For each one:
+
+1. If the new key differs from the chart's default, the new key wins.
+2. Otherwise the old key is used, if it is set. `null` and `""` count as not set.
+3. Otherwise the chart's default applies.
+
+The chart can't tell a new key that you set to its default from one that you did not set, so in that case the old key still applies until you delete it. After install and upgrade, Helm prints a warning that lists the old keys you set and says which ones are ignored.
 
 | Old Path (v1) | New Path (v2) |
 |---------------|---------------|
+| `config.loadGenerationJobs.ttlSecondsAfterFinished` | `locustPods.ttlSecondsAfterFinished` |
 | `config.loadGenerationPods.resource.cpuRequest` | `locustPods.resources.requests.cpu` |
+| `config.loadGenerationPods.resource.memRequest` | `locustPods.resources.requests.memory` |
+| `config.loadGenerationPods.resource.ephemeralRequest` | `locustPods.resources.requests.ephemeralStorage` |
+| `config.loadGenerationPods.resource.cpuLimit` | `locustPods.resources.limits.cpu` |
 | `config.loadGenerationPods.resource.memLimit` | `locustPods.resources.limits.memory` |
+| `config.loadGenerationPods.resource.ephemeralLimit` | `locustPods.resources.limits.ephemeralStorage` |
 | `config.loadGenerationPods.affinity.enableCrInjection` | `locustPods.affinityInjection` |
-| `config.loadGenerationPods.kafka.*` | `kafka.*` |
+| `config.loadGenerationPods.taintTolerations.enableCrInjection` | `locustPods.tolerationsInjection` |
+| `config.loadGenerationPods.metricsExporter.image` | `locustPods.metricsExporter.image` |
+| `config.loadGenerationPods.metricsExporter.port` | `locustPods.metricsExporter.port` |
+| `config.loadGenerationPods.metricsExporter.pullPolicy` | `locustPods.metricsExporter.pullPolicy` |
+| `config.loadGenerationPods.metricsExporter.resource.cpuRequest` | `locustPods.metricsExporter.resources.requests.cpu` |
+| `config.loadGenerationPods.metricsExporter.resource.memRequest` | `locustPods.metricsExporter.resources.requests.memory` |
+| `config.loadGenerationPods.metricsExporter.resource.ephemeralRequest` | `locustPods.metricsExporter.resources.requests.ephemeralStorage` |
+| `config.loadGenerationPods.metricsExporter.resource.cpuLimit` | `locustPods.metricsExporter.resources.limits.cpu` |
+| `config.loadGenerationPods.metricsExporter.resource.memLimit` | `locustPods.metricsExporter.resources.limits.memory` |
+| `config.loadGenerationPods.metricsExporter.resource.ephemeralLimit` | `locustPods.metricsExporter.resources.limits.ephemeralStorage` |
+| `config.loadGenerationPods.kafka.bootstrapServers` | `kafka.bootstrapServers` |
+| `config.loadGenerationPods.kafka.acl.enabled` | `kafka.security.enabled` |
+| `config.loadGenerationPods.kafka.acl.protocol` | `kafka.security.protocol` |
+| `config.loadGenerationPods.kafka.sasl.mechanism` | `kafka.security.saslMechanism` |
+| `config.loadGenerationPods.kafka.sasl.jaas.config` | `kafka.security.jaasConfig` |
+| `config.loadGenerationPods.kafka.locustK8sKafkaUser.userName` | `kafka.credentials.secretName` |
+| `config.loadGenerationPods.kafka.acl.secret.userKey` | `kafka.credentials.usernameKey` |
+| `config.loadGenerationPods.kafka.acl.secret.passwordKey` | `kafka.credentials.passwordKey` |
+
+The Kafka keys `bootstrapServers` and `acl.enabled` also turn on the Kafka settings, as if `kafka.enabled` were `true`.
 
 !!! warning "Removed Settings"
     The following Java-specific settings have been removed and have no effect in v2:

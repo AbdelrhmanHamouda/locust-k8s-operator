@@ -275,7 +275,7 @@ Node selector is simpler. Node affinity is more powerful.
 !!! note "Feature flag"
 
     Node affinity injection requires the `ENABLE_AFFINITY_CR_INJECTION` environment variable
-    to be enabled on the operator (Helm default: `locustPods.affinityInjection: true`).
+    to be enabled on the operator. It is on by default (Helm: `locustPods.affinityInjection`).
 
 ## Combine with other scheduling
 

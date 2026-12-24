@@ -91,8 +91,7 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 				"namespace", locustTest.Namespace)
 			r.Recorder.Event(locustTest, corev1.EventTypeNormal, "Deleting",
 				"LocustTest and owned resources being cleaned up")
-			controllerutil.RemoveFinalizer(locustTest, finalizerName)
-			if err := r.Update(ctx, locustTest); err != nil {
+			if err := r.patchFinalizers(ctx, locustTest, controllerutil.RemoveFinalizer); err != nil {
 				log.Error(err, "Failed to remove finalizer")
 				return ctrl.Result{}, fmt.Errorf("failed to remove finalizer: %w", err)
 			}
@@ -102,8 +101,7 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 
 	// Add finalizer on first reconcile if not present
 	if !controllerutil.ContainsFinalizer(locustTest, finalizerName) {
-		controllerutil.AddFinalizer(locustTest, finalizerName)
-		if err := r.Update(ctx, locustTest); err != nil {
+		if err := r.patchFinalizers(ctx, locustTest, controllerutil.AddFinalizer); err != nil {
 			log.Error(err, "Failed to add finalizer")
 			return ctrl.Result{}, fmt.Errorf("failed to add finalizer: %w", err)
 		}
@@ -166,6 +164,21 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 
 	// Create resources
 	return r.createResources(ctx, locustTest)
+}
+
+// patchFinalizers applies mutate to the operator's finalizer and sends only the
+// metadata change. A full Update would write empty structs such as
+// "resources: {}" back into the spec and bump the generation of a CR nobody
+// edited. A merge patch replaces the whole finalizer list, so the optimistic
+// lock is needed to keep finalizers other controllers add at the same time.
+func (r *LocustTestReconciler) patchFinalizers(
+	ctx context.Context,
+	lt *locustv2.LocustTest,
+	mutate func(client.Object, string) bool,
+) error {
+	patch := client.MergeFromWithOptions(lt.DeepCopy(), client.MergeFromWithOptimisticLock{})
+	mutate(lt, finalizerName)
+	return r.Patch(ctx, lt, patch)
 }
 
 // createResources creates the master Service, master Job, and worker Job.

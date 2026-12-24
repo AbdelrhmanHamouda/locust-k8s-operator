@@ -90,7 +90,8 @@ type OperatorConfig struct {
 }
 
 // LoadConfig loads operator configuration from environment variables.
-// Default values match those in the Java operator's application.yml.
+// Default values match the Helm chart's values.yaml and the env in
+// config/olm/manager_olm_patch.yaml. Change all three together.
 // Returns error if any resource values are invalid Kubernetes quantities.
 func LoadConfig() (*OperatorConfig, error) {
 	cfg := &OperatorConfig{
@@ -120,14 +121,14 @@ func LoadConfig() (*OperatorConfig, error) {
 		WorkerEphemeralStorageLimit:   getEnv("WORKER_POD_EPHEMERAL_LIMIT", ""),
 
 		// Metrics exporter configuration
-		MetricsExporterImage:                   getEnv("METRICS_EXPORTER_IMAGE", "containersol/locust_exporter:v0.5.0"),
+		MetricsExporterImage:                   getEnv("METRICS_EXPORTER_IMAGE", "containersol/locust_exporter:v0.5.2"),
 		MetricsExporterPort:                    getEnvInt32("METRICS_EXPORTER_PORT", 9646),
-		MetricsExporterPullPolicy:              getEnv("METRICS_EXPORTER_IMAGE_PULL_POLICY", "Always"),
-		MetricsExporterCPURequest:              getEnv("METRICS_EXPORTER_CPU_REQUEST", "250m"),
-		MetricsExporterMemRequest:              getEnv("METRICS_EXPORTER_MEM_REQUEST", "128Mi"),
+		MetricsExporterPullPolicy:              getEnv("METRICS_EXPORTER_IMAGE_PULL_POLICY", "IfNotPresent"),
+		MetricsExporterCPURequest:              getEnv("METRICS_EXPORTER_CPU_REQUEST", "100m"),
+		MetricsExporterMemRequest:              getEnv("METRICS_EXPORTER_MEM_REQUEST", "64Mi"),
 		MetricsExporterEphemeralStorageRequest: getEnv("METRICS_EXPORTER_EPHEMERAL_REQUEST", "30M"),
-		MetricsExporterCPULimit:                getEnv("METRICS_EXPORTER_CPU_LIMIT", "1000m"),
-		MetricsExporterMemLimit:                getEnv("METRICS_EXPORTER_MEM_LIMIT", "1024Mi"),
+		MetricsExporterCPULimit:                getEnv("METRICS_EXPORTER_CPU_LIMIT", "250m"),
+		MetricsExporterMemLimit:                getEnv("METRICS_EXPORTER_MEM_LIMIT", "128Mi"),
 		MetricsExporterEphemeralStorageLimit:   getEnv("METRICS_EXPORTER_EPHEMERAL_LIMIT", "50M"),
 
 		// Kafka configuration
@@ -140,8 +141,8 @@ func LoadConfig() (*OperatorConfig, error) {
 		KafkaSaslJaasConfig:   getEnv("KAFKA_SASL_JAAS_CONFIG", ""),
 
 		// Feature flags
-		EnableAffinityCRInjection:    getEnvBool("ENABLE_AFFINITY_CR_INJECTION", false),
-		EnableTolerationsCRInjection: getEnvBool("ENABLE_TAINT_TOLERATIONS_CR_INJECTION", false),
+		EnableAffinityCRInjection:    getEnvBool("ENABLE_AFFINITY_CR_INJECTION", true),
+		EnableTolerationsCRInjection: getEnvBool("ENABLE_TAINT_TOLERATIONS_CR_INJECTION", true),
 
 		// Scheduling defaults
 		DefaultRuntimeClassName: getEnv("DEFAULT_RUNTIME_CLASS_NAME", ""),
