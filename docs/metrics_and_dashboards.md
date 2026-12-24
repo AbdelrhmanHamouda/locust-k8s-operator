@@ -241,7 +241,7 @@ When OpenTelemetry is **not** enabled, the operator automatically injects a Prom
 **What the Operator Creates Automatically**:
 
 1. **Metrics Exporter Sidecar Container**:
-   - Image: `containersol/locust_exporter:v0.5.0`
+   - Image: `containersol/locust_exporter:v0.5.2`
    - Port: 9646
    - Path: `/metrics`
 

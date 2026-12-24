@@ -15,7 +15,7 @@ Schedule Locust pods on specific nodes using node affinity, enabling dedicated t
 
 - Locust Kubernetes Operator installed
 - Access to label cluster nodes
-- Affinity injection enabled via the `ENABLE_AFFINITY_CR_INJECTION` environment variable on the operator (Helm default: `locustPods.affinityInjection: true`)
+- Affinity injection enabled via the `ENABLE_AFFINITY_CR_INJECTION` environment variable on the operator. It is on by default (Helm: `locustPods.affinityInjection`)
 
 ## When to use node affinity
 
@@ -315,7 +315,7 @@ spec:
 !!! note "Feature flags"
 
     Tolerations injection requires the `ENABLE_TAINT_TOLERATIONS_CR_INJECTION` environment variable
-    to be enabled on the operator.
+    to be enabled on the operator. It is on by default.
 
 See [Configure tolerations](configure-tolerations.md) for details.
 

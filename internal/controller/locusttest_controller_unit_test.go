@@ -1543,6 +1543,65 @@ done:
 	assert.True(t, apierrors.IsNotFound(err), "CR should be deleted after finalizer removal")
 }
 
+// staleReadClient returns the object as it was before another controller added
+// its finalizer, as a lagging cache would.
+type staleReadClient struct {
+	client.Client
+	stale *locustv2.LocustTest
+}
+
+func (c *staleReadClient) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if lt, ok := obj.(*locustv2.LocustTest); ok {
+		c.stale.DeepCopyInto(lt)
+		return nil
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
+}
+
+func TestReconcile_FinalizerPatchKeepsConcurrentFinalizer(t *testing.T) {
+	const otherFinalizer = "example.com/other"
+	key := types.NamespacedName{Name: "finalizer-race", Namespace: "default"}
+
+	tests := []struct {
+		name       string
+		finalizers []string
+		deleted    bool
+	}{
+		{name: "adding"},
+		{name: "removing", finalizers: []string{finalizerName}, deleted: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := newTestLocustTestCR(key.Name, key.Namespace)
+			lt.Finalizers = tt.finalizers
+			reconciler, _ := newTestReconciler(lt)
+			ctx := context.Background()
+
+			current := &locustv2.LocustTest{}
+			require.NoError(t, reconciler.Get(ctx, key, current))
+			stale := current.DeepCopy()
+
+			// Another controller adds its finalizer after our read
+			current.Finalizers = append(current.Finalizers, otherFinalizer)
+			require.NoError(t, reconciler.Update(ctx, current))
+			if tt.deleted {
+				now := metav1.Now()
+				stale.DeletionTimestamp = &now
+			}
+
+			realClient := reconciler.Client
+			reconciler.Client = &staleReadClient{Client: realClient, stale: stale}
+			_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+			require.Error(t, err)
+			assert.True(t, apierrors.IsConflict(err), "a stale read must conflict and be retried, got: %v", err)
+
+			require.NoError(t, realClient.Get(ctx, key, current))
+			assert.Contains(t, current.Finalizers, otherFinalizer)
+		})
+	}
+}
+
 func TestReconcile_FinalizerIdempotent(t *testing.T) {
 	lt := newTestLocustTestCR("finalizer-idem", "default")
 	reconciler, _ := newTestReconciler(lt)

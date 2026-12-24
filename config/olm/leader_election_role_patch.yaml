@@ -1,7 +1,7 @@
 # Leader election for OLM installs. The bundle only supports AllNamespaces,
 # and in that mode OLM turns this Role into a ClusterRole, so the scaffolded
-# rules (ConfigMaps, delete) would apply to every namespace. The manager only
-# uses a Lease lock and records events, so that's all it gets.
+# rules would apply to every namespace. The manager never deletes its Lease, so
+# this drops the delete verb.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

@@ -244,6 +244,7 @@ nav:
       - Compare Alternatives: comparison.md
       - Security Model: security.md
       - Migration from v1: migration.md
+  - Roadmap: roadmap.md
   - Contributing:
       - Overview: contribute.md
       - Integration Testing: integration-testing.md

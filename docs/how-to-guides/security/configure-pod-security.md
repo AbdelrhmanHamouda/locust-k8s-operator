@@ -106,15 +106,15 @@ The operator's service account needs permissions to manage LocustTest resources 
 | `locusttests` | get, list, watch, update, patch | Watch CRs and reconcile state |
 | `locusttests/status` | get, update, patch | Report test status |
 | `locusttests/finalizers` | update | Manage deletion lifecycle |
-| `configmaps` | get, list, watch | Read test files and library code |
-| `secrets` | get, list, watch | Read credentials for env injection |
 | `services` | get, list, watch, create, delete | Master service for worker communication |
 | `pods` | get, list, watch | Monitor pod health for status reporting |
 | `events` | create, patch | Report status changes and errors |
 | `jobs` | get, list, watch, create, delete | Master and worker pods (immutable pattern) |
 
-!!! note "Read-only Secret access"
-    The operator **never creates or modifies** ConfigMaps or Secrets. It only reads them to populate environment variables and volume mounts in test pods.
+!!! note "No direct access to ConfigMaps or Secrets"
+    The operator can't read ConfigMaps or Secrets through the Kubernetes API. It writes their names into the pod spec, and the kubelet loads them when the pod starts. Users manage Secret creation and rotation.
+
+    This does not protect Secrets from people who can create a `LocustTest`: a test pod can mount any Secret in its namespace. The operator creates Jobs, so its own service account could do the same in every namespace it manages.
 
 **ClusterRole vs Role:**
 

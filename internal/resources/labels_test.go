@@ -126,6 +126,28 @@ func TestBuildLabels_WithUserLabels(t *testing.T) {
 	assert.Empty(t, workerLabels["team"])
 }
 
+func TestBuildLabels_ProtectsOperatorLabels(t *testing.T) {
+	userLabels := map[string]string{
+		LabelTestName:  "mine",
+		LabelPodName:   "mine",
+		LabelManagedBy: "mine",
+	}
+	lt := &locustv2.LocustTest{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-test"},
+		Spec: locustv2.LocustTestSpec{
+			Master: locustv2.MasterSpec{Labels: userLabels},
+			Worker: locustv2.WorkerSpec{Labels: userLabels},
+		},
+	}
+
+	for _, mode := range []OperationalMode{Master, Worker} {
+		labels := BuildLabels(lt, mode)
+		assert.Equal(t, "my-test", labels[LabelTestName])
+		assert.Equal(t, NodeName("my-test", mode), labels[LabelPodName])
+		assert.Equal(t, ManagedByValue, labels[LabelManagedBy])
+	}
+}
+
 func TestBuildAnnotations_Master_PrometheusWhenOTelDisabled(t *testing.T) {
 	lt := &locustv2.LocustTest{
 		ObjectMeta: metav1.ObjectMeta{

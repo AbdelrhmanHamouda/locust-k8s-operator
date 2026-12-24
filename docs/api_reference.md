@@ -51,9 +51,9 @@ The v2 API provides a cleaner, grouped configuration structure with new features
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `command` | string | **Yes** | - | Locust command seed (e.g., `--locustfile /lotest/src/test.py --host https://example.com`) |
+| `command` | string | **Yes** | - | Locust command seed (e.g., `--locustfile /lotest/src/test.py --host https://example.com`). See [quoting](#quoting-in-command). |
 | `resources` | corev1.ResourceRequirements | No | From operator config | CPU/memory requests and limits |
-| `labels` | map[string]string | No | - | Additional labels for master pod |
+| `labels` | map[string]string | No | - | Additional labels for master pod. See [reserved labels](#reserved-labels). |
 | `annotations` | map[string]string | No | - | Additional annotations for master pod |
 | `autostart` | bool | No | `true` | Start test automatically when workers connect |
 | `autoquit` | [AutoquitConfig](#autoquitconfig) | No | `{enabled: true, timeout: 60}` | Auto-quit behavior after test completion |
@@ -63,12 +63,24 @@ The v2 API provides a cleaner, grouped configuration structure with new features
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `command` | string | **Yes** | - | Locust command seed (e.g., `--locustfile /lotest/src/test.py`) |
+| `command` | string | **Yes** | - | Locust command seed (e.g., `--locustfile /lotest/src/test.py`). See [quoting](#quoting-in-command). |
 | `replicas` | int32 | **Yes** | - | Number of worker replicas (1-500) |
 | `resources` | corev1.ResourceRequirements | No | From operator config | CPU/memory requests and limits |
-| `labels` | map[string]string | No | - | Additional labels for worker pods |
+| `labels` | map[string]string | No | - | Additional labels for worker pods. See [reserved labels](#reserved-labels). |
 | `annotations` | map[string]string | No | - | Additional annotations for worker pods |
 | `extraArgs` | []string | No | - | Additional command-line arguments |
+
+#### Quoting in `command`
+
+`command` is split into arguments at whitespace. Put an argument that contains spaces in single or double quotes, for example `--tags "smoke test"` or `--tags="smoke test"`. The quotes are removed.
+
+A quote only has this effect at the start of an argument or directly after a `=`. Anywhere else it is an ordinary character, so `don't` and `{"user":"a"}` are passed on unchanged. JSON that contains spaces needs quotes around it: `--payload '{"user": "a"}'`.
+
+There is no shell: backslashes and `#` are passed on as they are. If a quote is not closed, quotes are kept as ordinary characters and the command is split at whitespace only. To pass an argument with no splitting at all, use `extraArgs`.
+
+#### Reserved labels
+
+The operator sets `performance-test-name`, `performance-test-pod-name` and `managed-by` on every pod and relies on them. Values for these keys in `labels` are ignored.
 
 #### AutoquitConfig
 

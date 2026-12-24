@@ -67,10 +67,66 @@ func TestBuildMasterCommand_SplitsCorrectly(t *testing.T) {
 
 	cmd := BuildMasterCommand(masterSpec, workerReplicas, false, logr.Discard())
 
-	// strings.Fields handles multiple spaces correctly
+	// Repeated spaces do not produce empty arguments
 	assert.Equal(t, "locust", cmd[0])
 	assert.Equal(t, "-f", cmd[1])
 	assert.Equal(t, "/lotest/src/test.py", cmd[2])
+}
+
+func TestSplitCommand(t *testing.T) {
+	tests := []struct {
+		name     string
+		command  string
+		expected []string
+	}{
+		{"empty", "", []string{}},
+		{"only whitespace", " \t\n ", []string{}},
+		{"plain", "locust -f /lotest/src/test.py", []string{"locust", "-f", "/lotest/src/test.py"}},
+		{"newlines and tabs", "\n-f\tx.py \n  --users 5\n", []string{"-f", "x.py", "--users", "5"}},
+		{"double quotes", `--tags "a b" c`, []string{"--tags", "a b", "c"}},
+		{"single quotes", `--tags 'a b' c`, []string{"--tags", "a b", "c"}},
+		{"quotes without spaces", `--tags "a"`, []string{"--tags", "a"}},
+		{"double quotes after =", `--tags="smoke test"`, []string{"--tags=smoke test"}},
+		{"single quotes after =", `--tags='smoke test' c`, []string{"--tags=smoke test", "c"}},
+		{"text after a closing quote", `--host="a b"/c "d e"f g`, []string{"--host=a b/c", "d ef", "g"}},
+		{"quoted JSON", `--payload '{"user":"a"}'`, []string{"--payload", `{"user":"a"}`}},
+		{"unquoted JSON", `--payload {"user":"a","n":1}`, []string{"--payload", `{"user":"a","n":1}`}},
+		{"unquoted JSON after =", `--payload={"user":"a b"}`, []string{`--payload={"user":"a`, `b"}`}},
+		{"apostrophes inside words", "--a don't --b won't", []string{"--a", "don't", "--b", "won't"}},
+		{"apostrophe next to a quoted argument", `--a don't --b "c d"`, []string{"--a", "don't", "--b", "c d"}},
+		{"quote after a closing quote", `"a "'b c'`, []string{"a 'b", "c'"}},
+		{"quoted text ending in =", `"a=""b c"`, []string{`a="b`, `c"`}},
+		{"other quote inside quotes", `"it's" 'say "hi"'`, []string{"it's", `say "hi"`}},
+		{"newline inside quotes", "\"a\nb\" c", []string{"a\nb", "c"}},
+		{"empty quoted strings", `--a "" --b ''`, []string{"--a", "", "--b", ""}},
+		{"empty quotes after =", `--a="" b`, []string{"--a=", "b"}},
+		{"empty quotes next to text", `a"" ""b`, []string{`a""`, "b"}},
+		{"hash in a URL", "--host https://example.com/#/home # x", []string{"--host", "https://example.com/#/home", "#", "x"}},
+		{"backslashes", `--re \d+\.x C:\tmp\ a\ b`, []string{"--re", `\d+\.x`, `C:\tmp\`, `a\`, "b"}},
+		{"backslashes inside quotes", `"a\" "\n"`, []string{`a\`, `\n`}},
+		{"shell characters", "$HOME ${X} `id` a|b *", []string{"$HOME", "${X}", "`id`", "a|b", "*"}},
+		{"unterminated double quote", `--tags "a b`, []string{"--tags", `"a`, "b"}},
+		{"unterminated single quote", `--name 'a "b c"`, []string{"--name", "'a", `"b`, `c"`}},
+		{"unterminated quote after =", `--name="a 'b c'`, []string{`--name="a`, "'b", "c'"}},
+		{"non-ASCII text", "--tags \"é ü\"\u00a0日本", []string{"--tags", "é ü", "日本"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, splitCommand(tt.command))
+		})
+	}
+}
+
+func TestBuildCommands_QuotedArguments(t *testing.T) {
+	const seed = `-f x.py --tags "a b"`
+	expected := []string{"-f", "x.py", "--tags", "a b"}
+
+	master := BuildMasterCommand(&locustv2.MasterSpec{Command: seed}, 1, false, logr.Discard())
+	assert.Equal(t, expected, master[:4])
+
+	worker := BuildWorkerCommand(seed, testMasterHost, false, nil, logr.Discard())
+	assert.Equal(t, expected, worker[:4])
 }
 
 func TestBuildWorkerCommand(t *testing.T) {

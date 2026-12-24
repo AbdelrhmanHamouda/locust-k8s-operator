@@ -11,8 +11,9 @@ Sections:
 
 For users upgrading from v1.x charts:
   The backward compatibility helpers allow you to continue using old value
-  paths (e.g., config.loadGenerationPods.resource.cpuRequest) while we
-  recommend migrating to the new paths (e.g., locustPods.resources.requests.cpu).
+  paths (e.g., config.loadGenerationPods.resource.cpuRequest) while the new one
+  has its default value. They are deprecated: we recommend migrating to the new
+  paths (e.g., locustPods.resources.requests.cpu).
 =============================================================================
 */}}
 
@@ -98,132 +99,144 @@ If serviceAccount.create is false, uses the specified name or "default".
 =============================================================================
 SECTION 2: Backward Compatibility Helpers
 =============================================================================
-These helpers map old v1.x chart value paths to new v2.x paths.
-This allows users upgrading from v1.x to continue using their existing
-values.yaml files while migrating to the new structure.
+These helpers map old v1.x chart value paths (config.*) to the new v2.x paths,
+so that a values.yaml written for a v1.x chart still takes effect.
 
-Priority order (checks leaf values, not just parent keys):
-  1. New path value exists → use it
-  2. Old path value exists → use it (backward compat)
-  3. Neither → use hardcoded default
+Priority order, for each value:
+  1. New path differs from the chart default -> use it
+  2. Old path is set                         -> use it (deprecated)
+  3. Neither                                 -> use the chart default
 
-Example - both of these work:
+values.yaml always fills the new paths, so a new path that was set to its
+default can't be told apart from one that was not set. An old key set to null
+or "" counts as not set.
+
+The defaults below must match values.yaml. hack/chart-legacy-values_test.sh
+checks that.
+
+Example:
   # New (recommended)
   locustPods:
     resources:
       requests:
         cpu: 500m
 
-  # Old (deprecated, still works)
+  # Old (deprecated, ignored here because the new path is set)
   config:
     loadGenerationPods:
       resource:
-        cpuRequest: 500m
+        cpuRequest: 400m
 =============================================================================
 */}}
 
 {{/*
-Pod CPU Request - new path with fallback to old path
+Value at a path as a string, or "" if it is not set. false and 0 come back as
+"false" and "0", which are true in an "if". Numbers from a values file are
+floats, which would print as 2.592e+06 without toJson.
+Usage: include "locust.valueAt" (list . "locustPods.resources.requests.cpu")
 */}}
+{{- define "locust.valueAt" -}}
+{{- $node := (index . 0).Values }}
+{{- range splitList "." (index . 1) }}
+{{- if and (kindIs "map" $node) (hasKey $node .) }}
+{{- $node = index $node . }}
+{{- else }}
+{{- $node = "" }}
+{{- end }}
+{{- end }}
+{{- if kindIs "float64" $node }}
+{{- toJson $node }}
+{{- else if not (kindIs "invalid" $node) }}
+{{- $node }}
+{{- end }}
+{{- end }}
+
+{{/*
+Value of a setting that has a legacy key, in the priority order above.
+Usage: include "locust.value" (list . "<legacy path>" "<new path>" "<default>")
+*/}}
+{{- define "locust.value" -}}
+{{- $legacy := include "locust.valueAt" (list (index . 0) (index . 1)) }}
+{{- $new := include "locust.valueAt" (list (index . 0) (index . 2)) }}
+{{- $default := index . 3 }}
+{{- if and $new (ne $new $default) }}
+{{- $new }}
+{{- else }}
+{{- $legacy | default $default }}
+{{- end }}
+{{- end }}
+
+{{/*
+Every legacy key the chart still reads: [replacement, helper that returns the
+value in use]. NOTES.txt uses this to warn about the keys that are set.
+*/}}
+{{- define "locust.legacyKeys" -}}
+config.loadGenerationJobs.ttlSecondsAfterFinished: [locustPods.ttlSecondsAfterFinished, ttlSecondsAfterFinished]
+config.loadGenerationPods.resource.cpuRequest: [locustPods.resources.requests.cpu, podCpuRequest]
+config.loadGenerationPods.resource.memRequest: [locustPods.resources.requests.memory, podMemRequest]
+config.loadGenerationPods.resource.ephemeralRequest: [locustPods.resources.requests.ephemeralStorage, podEphemeralRequest]
+config.loadGenerationPods.resource.cpuLimit: [locustPods.resources.limits.cpu, podCpuLimit]
+config.loadGenerationPods.resource.memLimit: [locustPods.resources.limits.memory, podMemLimit]
+config.loadGenerationPods.resource.ephemeralLimit: [locustPods.resources.limits.ephemeralStorage, podEphemeralLimit]
+config.loadGenerationPods.affinity.enableCrInjection: [locustPods.affinityInjection, affinityInjection]
+config.loadGenerationPods.taintTolerations.enableCrInjection: [locustPods.tolerationsInjection, tolerationsInjection]
+config.loadGenerationPods.metricsExporter.image: [locustPods.metricsExporter.image, metricsExporterImage]
+config.loadGenerationPods.metricsExporter.port: [locustPods.metricsExporter.port, metricsExporterPort]
+config.loadGenerationPods.metricsExporter.pullPolicy: [locustPods.metricsExporter.pullPolicy, metricsExporterPullPolicy]
+config.loadGenerationPods.metricsExporter.resource.cpuRequest: [locustPods.metricsExporter.resources.requests.cpu, metricsExporterCpuRequest]
+config.loadGenerationPods.metricsExporter.resource.memRequest: [locustPods.metricsExporter.resources.requests.memory, metricsExporterMemRequest]
+config.loadGenerationPods.metricsExporter.resource.ephemeralRequest: [locustPods.metricsExporter.resources.requests.ephemeralStorage, metricsExporterEphemeralRequest]
+config.loadGenerationPods.metricsExporter.resource.cpuLimit: [locustPods.metricsExporter.resources.limits.cpu, metricsExporterCpuLimit]
+config.loadGenerationPods.metricsExporter.resource.memLimit: [locustPods.metricsExporter.resources.limits.memory, metricsExporterMemLimit]
+config.loadGenerationPods.metricsExporter.resource.ephemeralLimit: [locustPods.metricsExporter.resources.limits.ephemeralStorage, metricsExporterEphemeralLimit]
+config.loadGenerationPods.kafka.bootstrapServers: [kafka.bootstrapServers, kafkaBootstrapServers]
+config.loadGenerationPods.kafka.acl.enabled: [kafka.security.enabled, kafkaSecurityEnabled]
+config.loadGenerationPods.kafka.acl.protocol: [kafka.security.protocol, kafkaSecurityProtocol]
+config.loadGenerationPods.kafka.sasl.mechanism: [kafka.security.saslMechanism, kafkaSaslMechanism]
+config.loadGenerationPods.kafka.sasl.jaas.config: [kafka.security.jaasConfig, kafkaSaslJaasConfig]
+config.loadGenerationPods.kafka.locustK8sKafkaUser.userName: [kafka.credentials.secretName, kafkaSecretName]
+config.loadGenerationPods.kafka.acl.secret.userKey: [kafka.credentials.usernameKey, kafkaUsernameKey]
+config.loadGenerationPods.kafka.acl.secret.passwordKey: [kafka.credentials.passwordKey, kafkaPasswordKey]
+{{- end }}
+
+{{/* Pod CPU Request */}}
 {{- define "locust.podCpuRequest" -}}
-{{- if and .Values.locustPods .Values.locustPods.resources .Values.locustPods.resources.requests .Values.locustPods.resources.requests.cpu }}
-{{- .Values.locustPods.resources.requests.cpu }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.resource .Values.config.loadGenerationPods.resource.cpuRequest }}
-{{- .Values.config.loadGenerationPods.resource.cpuRequest }}
-{{- else }}
-{{- "250m" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.resource.cpuRequest" "locustPods.resources.requests.cpu" "250m") }}
 {{- end }}
 
-{{/*
-Pod Memory Request - new path with fallback to old path
-*/}}
+{{/* Pod Memory Request */}}
 {{- define "locust.podMemRequest" -}}
-{{- if and .Values.locustPods .Values.locustPods.resources .Values.locustPods.resources.requests .Values.locustPods.resources.requests.memory }}
-{{- .Values.locustPods.resources.requests.memory }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.resource .Values.config.loadGenerationPods.resource.memRequest }}
-{{- .Values.config.loadGenerationPods.resource.memRequest }}
-{{- else }}
-{{- "128Mi" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.resource.memRequest" "locustPods.resources.requests.memory" "128Mi") }}
 {{- end }}
 
-{{/*
-Pod Ephemeral Storage Request - new path with fallback to old path
-*/}}
+{{/* Pod Ephemeral Storage Request */}}
 {{- define "locust.podEphemeralRequest" -}}
-{{- if and .Values.locustPods .Values.locustPods.resources .Values.locustPods.resources.requests .Values.locustPods.resources.requests.ephemeralStorage }}
-{{- .Values.locustPods.resources.requests.ephemeralStorage }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.resource .Values.config.loadGenerationPods.resource.ephemeralRequest }}
-{{- .Values.config.loadGenerationPods.resource.ephemeralRequest }}
-{{- else }}
-{{- "30M" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.resource.ephemeralRequest" "locustPods.resources.requests.ephemeralStorage" "30M") }}
 {{- end }}
 
-{{/*
-Pod CPU Limit - new path with fallback to old path
-*/}}
+{{/* Pod CPU Limit */}}
 {{- define "locust.podCpuLimit" -}}
-{{- if and .Values.locustPods .Values.locustPods.resources .Values.locustPods.resources.limits .Values.locustPods.resources.limits.cpu }}
-{{- .Values.locustPods.resources.limits.cpu }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.resource .Values.config.loadGenerationPods.resource.cpuLimit }}
-{{- .Values.config.loadGenerationPods.resource.cpuLimit }}
-{{- else }}
-{{- "1000m" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.resource.cpuLimit" "locustPods.resources.limits.cpu" "1000m") }}
 {{- end }}
 
-{{/*
-Pod Memory Limit - new path with fallback to old path
-*/}}
+{{/* Pod Memory Limit */}}
 {{- define "locust.podMemLimit" -}}
-{{- if and .Values.locustPods .Values.locustPods.resources .Values.locustPods.resources.limits .Values.locustPods.resources.limits.memory }}
-{{- .Values.locustPods.resources.limits.memory }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.resource .Values.config.loadGenerationPods.resource.memLimit }}
-{{- .Values.config.loadGenerationPods.resource.memLimit }}
-{{- else }}
-{{- "1024Mi" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.resource.memLimit" "locustPods.resources.limits.memory" "1024Mi") }}
 {{- end }}
 
-{{/*
-Pod Ephemeral Storage Limit - new path with fallback to old path
-*/}}
+{{/* Pod Ephemeral Storage Limit */}}
 {{- define "locust.podEphemeralLimit" -}}
-{{- if and .Values.locustPods .Values.locustPods.resources .Values.locustPods.resources.limits .Values.locustPods.resources.limits.ephemeralStorage }}
-{{- .Values.locustPods.resources.limits.ephemeralStorage }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.resource .Values.config.loadGenerationPods.resource.ephemeralLimit }}
-{{- .Values.config.loadGenerationPods.resource.ephemeralLimit }}
-{{- else }}
-{{- "50M" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.resource.ephemeralLimit" "locustPods.resources.limits.ephemeralStorage" "50M") }}
 {{- end }}
 
-{{/*
-Affinity Injection - new path with fallback to old path
-*/}}
+{{/* Affinity Injection */}}
 {{- define "locust.affinityInjection" -}}
-{{- if and .Values.locustPods (hasKey .Values.locustPods "affinityInjection") }}
-{{- .Values.locustPods.affinityInjection }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.affinity (hasKey .Values.config.loadGenerationPods.affinity "enableCrInjection") }}
-{{- .Values.config.loadGenerationPods.affinity.enableCrInjection }}
-{{- else }}
-{{- true }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.affinity.enableCrInjection" "locustPods.affinityInjection" "true") }}
 {{- end }}
 
-{{/*
-Tolerations Injection - new path with fallback to old path
-*/}}
+{{/* Tolerations Injection */}}
 {{- define "locust.tolerationsInjection" -}}
-{{- if and .Values.locustPods (hasKey .Values.locustPods "tolerationsInjection") }}
-{{- .Values.locustPods.tolerationsInjection }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.taintTolerations (hasKey .Values.config.loadGenerationPods.taintTolerations "enableCrInjection") }}
-{{- .Values.config.loadGenerationPods.taintTolerations.enableCrInjection }}
-{{- else }}
-{{- true }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.taintTolerations.enableCrInjection" "locustPods.tolerationsInjection" "true") }}
 {{- end }}
 
 {{/*
@@ -238,158 +251,109 @@ Default RuntimeClassName for generated Locust pods - new path only (no legacy fa
 {{- end }}
 
 {{/*
-TTL Seconds After Finished - new path with fallback to old path
+TTL Seconds After Finished
+A numeric 0 counts as unset on both paths, so this does not use locust.value.
 */}}
 {{- define "locust.ttlSecondsAfterFinished" -}}
 {{- if and .Values.locustPods .Values.locustPods.ttlSecondsAfterFinished }}
-{{- .Values.locustPods.ttlSecondsAfterFinished }}
+{{- include "locust.valueAt" (list . "locustPods.ttlSecondsAfterFinished") }}
 {{- else if and .Values.config .Values.config.loadGenerationJobs .Values.config.loadGenerationJobs.ttlSecondsAfterFinished }}
-{{- .Values.config.loadGenerationJobs.ttlSecondsAfterFinished }}
-{{- else }}
-{{- "" }}
+{{- include "locust.valueAt" (list . "config.loadGenerationJobs.ttlSecondsAfterFinished") }}
 {{- end }}
 {{- end }}
 
-{{/*
-Metrics Exporter Image - new path with fallback to old path
-*/}}
+{{/* Metrics Exporter Image */}}
 {{- define "locust.metricsExporterImage" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.image }}
-{{- .Values.locustPods.metricsExporter.image }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.image }}
-{{- .Values.config.loadGenerationPods.metricsExporter.image }}
-{{- else }}
-{{- "containersol/locust_exporter:v0.5.2" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.image" "locustPods.metricsExporter.image" "containersol/locust_exporter:v0.5.2") }}
 {{- end }}
 
-{{/*
-Metrics Exporter Port - new path with fallback to old path
-*/}}
+{{/* Metrics Exporter Port */}}
 {{- define "locust.metricsExporterPort" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.port }}
-{{- .Values.locustPods.metricsExporter.port }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.port }}
-{{- .Values.config.loadGenerationPods.metricsExporter.port }}
-{{- else }}
-{{- 9646 }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.port" "locustPods.metricsExporter.port" "9646") }}
 {{- end }}
 
-{{/*
-Metrics Exporter Pull Policy - new path with fallback to old path
-*/}}
+{{/* Metrics Exporter Pull Policy */}}
 {{- define "locust.metricsExporterPullPolicy" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.pullPolicy }}
-{{- .Values.locustPods.metricsExporter.pullPolicy }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.pullPolicy }}
-{{- .Values.config.loadGenerationPods.metricsExporter.pullPolicy }}
-{{- else }}
-{{- "IfNotPresent" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.pullPolicy" "locustPods.metricsExporter.pullPolicy" "IfNotPresent") }}
 {{- end }}
 
-{{/*
-Metrics Exporter CPU Request
-*/}}
+{{/* Metrics Exporter CPU Request */}}
 {{- define "locust.metricsExporterCpuRequest" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.resources .Values.locustPods.metricsExporter.resources.requests .Values.locustPods.metricsExporter.resources.requests.cpu }}
-{{- .Values.locustPods.metricsExporter.resources.requests.cpu }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.resource .Values.config.loadGenerationPods.metricsExporter.resource.cpuRequest }}
-{{- .Values.config.loadGenerationPods.metricsExporter.resource.cpuRequest }}
-{{- else }}
-{{- "100m" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.resource.cpuRequest" "locustPods.metricsExporter.resources.requests.cpu" "100m") }}
 {{- end }}
 
-{{/*
-Metrics Exporter Memory Request
-*/}}
+{{/* Metrics Exporter Memory Request */}}
 {{- define "locust.metricsExporterMemRequest" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.resources .Values.locustPods.metricsExporter.resources.requests .Values.locustPods.metricsExporter.resources.requests.memory }}
-{{- .Values.locustPods.metricsExporter.resources.requests.memory }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.resource .Values.config.loadGenerationPods.metricsExporter.resource.memRequest }}
-{{- .Values.config.loadGenerationPods.metricsExporter.resource.memRequest }}
-{{- else }}
-{{- "64Mi" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.resource.memRequest" "locustPods.metricsExporter.resources.requests.memory" "64Mi") }}
 {{- end }}
 
-{{/*
-Metrics Exporter Ephemeral Request
-*/}}
+{{/* Metrics Exporter Ephemeral Request */}}
 {{- define "locust.metricsExporterEphemeralRequest" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.resources .Values.locustPods.metricsExporter.resources.requests .Values.locustPods.metricsExporter.resources.requests.ephemeralStorage }}
-{{- .Values.locustPods.metricsExporter.resources.requests.ephemeralStorage }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.resource .Values.config.loadGenerationPods.metricsExporter.resource.ephemeralRequest }}
-{{- .Values.config.loadGenerationPods.metricsExporter.resource.ephemeralRequest }}
-{{- else }}
-{{- "30M" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.resource.ephemeralRequest" "locustPods.metricsExporter.resources.requests.ephemeralStorage" "30M") }}
 {{- end }}
 
-{{/*
-Metrics Exporter CPU Limit
-*/}}
+{{/* Metrics Exporter CPU Limit */}}
 {{- define "locust.metricsExporterCpuLimit" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.resources .Values.locustPods.metricsExporter.resources.limits .Values.locustPods.metricsExporter.resources.limits.cpu }}
-{{- .Values.locustPods.metricsExporter.resources.limits.cpu }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.resource .Values.config.loadGenerationPods.metricsExporter.resource.cpuLimit }}
-{{- .Values.config.loadGenerationPods.metricsExporter.resource.cpuLimit }}
-{{- else }}
-{{- "250m" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.resource.cpuLimit" "locustPods.metricsExporter.resources.limits.cpu" "250m") }}
 {{- end }}
 
-{{/*
-Metrics Exporter Memory Limit
-*/}}
+{{/* Metrics Exporter Memory Limit */}}
 {{- define "locust.metricsExporterMemLimit" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.resources .Values.locustPods.metricsExporter.resources.limits .Values.locustPods.metricsExporter.resources.limits.memory }}
-{{- .Values.locustPods.metricsExporter.resources.limits.memory }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.resource .Values.config.loadGenerationPods.metricsExporter.resource.memLimit }}
-{{- .Values.config.loadGenerationPods.metricsExporter.resource.memLimit }}
-{{- else }}
-{{- "128Mi" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.resource.memLimit" "locustPods.metricsExporter.resources.limits.memory" "128Mi") }}
 {{- end }}
 
-{{/*
-Metrics Exporter Ephemeral Limit
-*/}}
+{{/* Metrics Exporter Ephemeral Limit */}}
 {{- define "locust.metricsExporterEphemeralLimit" -}}
-{{- if and .Values.locustPods .Values.locustPods.metricsExporter .Values.locustPods.metricsExporter.resources .Values.locustPods.metricsExporter.resources.limits .Values.locustPods.metricsExporter.resources.limits.ephemeralStorage }}
-{{- .Values.locustPods.metricsExporter.resources.limits.ephemeralStorage }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.metricsExporter .Values.config.loadGenerationPods.metricsExporter.resource .Values.config.loadGenerationPods.metricsExporter.resource.ephemeralLimit }}
-{{- .Values.config.loadGenerationPods.metricsExporter.resource.ephemeralLimit }}
-{{- else }}
-{{- "50M" }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationPods.metricsExporter.resource.ephemeralLimit" "locustPods.metricsExporter.resources.limits.ephemeralStorage" "50M") }}
 {{- end }}
 
-{{/*
-Kafka Bootstrap Servers - new path with fallback to old path
-*/}}
+{{/* Kafka Bootstrap Servers */}}
 {{- define "locust.kafkaBootstrapServers" -}}
-{{- if and .Values.kafka .Values.kafka.bootstrapServers }}
-{{- .Values.kafka.bootstrapServers }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.kafka .Values.config.loadGenerationPods.kafka.bootstrapServers }}
-{{- .Values.config.loadGenerationPods.kafka.bootstrapServers }}
-{{- else }}
-{{- "localhost:9092" }}
+{{- include "locust.value" (list . "config.loadGenerationPods.kafka.bootstrapServers" "kafka.bootstrapServers" "localhost:9092") }}
 {{- end }}
+
+{{/* Kafka Security Enabled */}}
+{{- define "locust.kafkaSecurityEnabled" -}}
+{{- include "locust.value" (list . "config.loadGenerationPods.kafka.acl.enabled" "kafka.security.enabled" "false") }}
+{{- end }}
+
+{{/* Kafka Security Protocol */}}
+{{- define "locust.kafkaSecurityProtocol" -}}
+{{- include "locust.value" (list . "config.loadGenerationPods.kafka.acl.protocol" "kafka.security.protocol" "SASL_PLAINTEXT") }}
+{{- end }}
+
+{{/* Kafka SASL Mechanism */}}
+{{- define "locust.kafkaSaslMechanism" -}}
+{{- include "locust.value" (list . "config.loadGenerationPods.kafka.sasl.mechanism" "kafka.security.saslMechanism" "SCRAM-SHA-512") }}
+{{- end }}
+
+{{/* Kafka SASL JAAS Config */}}
+{{- define "locust.kafkaSaslJaasConfig" -}}
+{{- include "locust.value" (list . "config.loadGenerationPods.kafka.sasl.jaas.config" "kafka.security.jaasConfig" "") }}
+{{- end }}
+
+{{/* Kafka Credentials Secret */}}
+{{- define "locust.kafkaSecretName" -}}
+{{- include "locust.value" (list . "config.loadGenerationPods.kafka.locustK8sKafkaUser.userName" "kafka.credentials.secretName" "") }}
+{{- end }}
+
+{{/* Kafka Username Key */}}
+{{- define "locust.kafkaUsernameKey" -}}
+{{- include "locust.value" (list . "config.loadGenerationPods.kafka.acl.secret.userKey" "kafka.credentials.usernameKey" "username") }}
+{{- end }}
+
+{{/* Kafka Password Key */}}
+{{- define "locust.kafkaPasswordKey" -}}
+{{- include "locust.value" (list . "config.loadGenerationPods.kafka.acl.secret.passwordKey" "kafka.credentials.passwordKey" "password") }}
 {{- end }}
 
 {{/*
-Kafka Security Enabled - new path with fallback to old path
+Whether to set the Kafka env vars: "true" or "". The v1.x chart had no switch
+for them, so legacy bootstrap servers or ACL settings turn them on.
 */}}
-{{- define "locust.kafkaSecurityEnabled" -}}
-{{- if and .Values.kafka .Values.kafka.security (hasKey .Values.kafka.security "enabled") }}
-{{- .Values.kafka.security.enabled }}
-{{- else if and .Values.config .Values.config.loadGenerationPods .Values.config.loadGenerationPods.kafka .Values.config.loadGenerationPods.kafka.acl (hasKey .Values.config.loadGenerationPods.kafka.acl "enabled") }}
-{{- .Values.config.loadGenerationPods.kafka.acl.enabled }}
-{{- else }}
-{{- false }}
+{{- define "locust.kafkaEnabled" -}}
+{{- if or .Values.kafka.enabled (include "locust.valueAt" (list . "config.loadGenerationPods.kafka.bootstrapServers")) (include "locust.valueAt" (list . "config.loadGenerationPods.kafka.acl.enabled")) }}
+{{- true }}
 {{- end }}
 {{- end }}
 
@@ -679,45 +643,33 @@ Categories:
 {{- end }}
 # Kafka configuration (DEPRECATED - kept for backward compatibility)
 # Consider using OpenTelemetry for metrics export instead
-{{- if .Values.kafka.enabled }}
+{{- if include "locust.kafkaEnabled" . }}
 - name: KAFKA_BOOTSTRAP_SERVERS
   value: {{ include "locust.kafkaBootstrapServers" . | quote }}
 - name: KAFKA_SECURITY_ENABLED
   value: {{ include "locust.kafkaSecurityEnabled" . | quote }}
-{{- if or (and .Values.kafka .Values.kafka.security.enabled) (and .Values.config .Values.config.loadGenerationPods.kafka.acl.enabled) }}
+{{- if eq (include "locust.kafkaSecurityEnabled" .) "true" }}
 - name: KAFKA_SECURITY_PROTOCOL_CONFIG
-  value: {{ .Values.kafka.security.protocol | default .Values.config.loadGenerationPods.kafka.acl.protocol | default "SASL_PLAINTEXT" | quote }}
+  value: {{ include "locust.kafkaSecurityProtocol" . | quote }}
 - name: KAFKA_SASL_MECHANISM
-  value: {{ .Values.kafka.security.saslMechanism | default .Values.config.loadGenerationPods.kafka.sasl.mechanism | default "SCRAM-SHA-512" | quote }}
-{{- if .Values.kafka.security.jaasConfig }}
+  value: {{ include "locust.kafkaSaslMechanism" . | quote }}
+{{- $jaasConfig := include "locust.kafkaSaslJaasConfig" . }}
+{{- if $jaasConfig }}
 - name: KAFKA_SASL_JAAS_CONFIG
-  value: {{ .Values.kafka.security.jaasConfig | quote }}
-{{- else if .Values.config }}
-- name: KAFKA_SASL_JAAS_CONFIG
-  value: {{ .Values.config.loadGenerationPods.kafka.sasl.jaas.config | quote }}
+  value: {{ $jaasConfig | quote }}
 {{- end }}
-{{- if .Values.kafka.credentials.secretName }}
+{{- $kafkaSecret := include "locust.kafkaSecretName" . }}
+{{- if $kafkaSecret }}
 - name: KAFKA_USERNAME
   valueFrom:
     secretKeyRef:
-      name: {{ .Values.kafka.credentials.secretName }}
-      key: {{ .Values.kafka.credentials.usernameKey | default "username" }}
+      name: {{ $kafkaSecret }}
+      key: {{ include "locust.kafkaUsernameKey" . }}
 - name: KAFKA_PASSWORD
   valueFrom:
     secretKeyRef:
-      name: {{ .Values.kafka.credentials.secretName }}
-      key: {{ .Values.kafka.credentials.passwordKey | default "password" }}
-{{- else if .Values.config }}
-- name: KAFKA_USERNAME
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.config.loadGenerationPods.kafka.locustK8sKafkaUser.userName }}
-      key: {{ .Values.config.loadGenerationPods.kafka.acl.secret.userKey }}
-- name: KAFKA_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.config.loadGenerationPods.kafka.locustK8sKafkaUser.userName }}
-      key: {{ .Values.config.loadGenerationPods.kafka.acl.secret.passwordKey }}
+      name: {{ $kafkaSecret }}
+      key: {{ include "locust.kafkaPasswordKey" . }}
 {{- end }}
 {{- end }}
 {{- end }}

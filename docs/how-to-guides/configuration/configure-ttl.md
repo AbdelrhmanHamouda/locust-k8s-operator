@@ -183,10 +183,10 @@ kubectl delete locusttest --all
 
 ## Backward compatibility
 
-The operator maintains backward compatibility with the old configuration path:
+The Helm chart still reads the old configuration path:
 
 ```yaml
-# Old path (still supported)
+# Old path (deprecated)
 config:
   loadGenerationJobs:
     ttlSecondsAfterFinished: 3600
@@ -196,7 +196,7 @@ locustPods:
   ttlSecondsAfterFinished: 3600
 ```
 
-Helper functions in the Helm chart ensure both paths work. Use the new path for future configurations.
+If both are set, the new path wins. Move the value to the new path and delete the old one.
 
 ## How TTL works
 

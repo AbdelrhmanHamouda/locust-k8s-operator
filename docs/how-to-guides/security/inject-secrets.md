@@ -347,7 +347,7 @@ If `status=False` with reason `ConfigurationError`, the error message shows whic
 
 1. **Use Secrets for sensitive data:** Never use ConfigMaps for passwords, tokens, or keys.
 
-2. **Use RBAC to restrict Secret access:** Limit who can read Secrets in your namespace. Users should not have direct Secret access -- only the operator's service account needs it.
+2. **Use RBAC to restrict Secret access:** Limit who can read Secrets in your namespace. Users should not have direct Secret access. The operator does not need it either: the kubelet loads Secrets into the test pods.
 
 3. **Rotate secrets regularly:** See [Security Best Practices - Secret Rotation](../../security.md#secret-rotation) for the rotation process.
 
