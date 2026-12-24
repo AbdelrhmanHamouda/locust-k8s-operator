@@ -45,9 +45,10 @@ func BuildLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]strin
 		LabelTestName:  lt.Name,
 	}
 
-	// Merge user-defined labels, protecting operator-critical labels
+	// Merge user-defined labels, protecting operator-critical labels: the master
+	// Service selects on LabelPodName and the pod health check on LabelTestName.
 	for k, v := range getUserLabels(lt, mode) {
-		if k == LabelPodName || k == LabelManagedBy {
+		if k == LabelPodName || k == LabelManagedBy || k == LabelTestName {
 			continue
 		}
 		labels[k] = v

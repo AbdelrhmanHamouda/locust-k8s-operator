@@ -17,6 +17,7 @@ limitations under the License.
 package resources
 
 import (
+	"strings"
 	"testing"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -24,6 +25,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 func TestBuildEnvFrom_NilEnvConfig(t *testing.T) {
@@ -427,21 +429,66 @@ func TestBuildSecretVolumeMounts_ReadOnly(t *testing.T) {
 }
 
 func TestSecretVolumeName(t *testing.T) {
+	longest := strings.Repeat("a", 56) // "secret-" + 56 = 63 characters
+
 	tests := []struct {
+		name       string
 		secretName string
 		expected   string
 	}{
-		{"tls-certs", "secret-tls-certs"},
-		{"api-keys", "secret-api-keys"},
-		{"my.secret", "secret-my.secret"},
+		{"valid name", "tls-certs", "secret-tls-certs"},
+		{"another valid name", "api-keys", "secret-api-keys"},
+		{"longest valid name", longest, "secret-" + longest},
+		{"dotted name", "my.secret", "secret-my-secret-ba2d73fb69"},
+		{"one character too long", longest + "a", "secret-" + strings.Repeat("a", 45) + "-f13b2d7246"},
+		{"truncated at a separator", strings.Repeat("a", 44) + "." + strings.Repeat("b", 20), "secret-" + strings.Repeat("a", 44) + "-c2f847a775"},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.secretName, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			result := SecretVolumeName(tt.secretName)
 			assert.Equal(t, tt.expected, result)
+			assert.Empty(t, validation.IsDNS1123Label(result))
 		})
 	}
+}
+
+func TestSecretVolumeName_NoCollisions(t *testing.T) {
+	long := strings.Repeat("a", 60)
+	names := []string{"a.b", "a-b", "a.b.c", "a-b.c", "a.b-c", long + "x", long + "y"}
+
+	seen := map[string]string{}
+	for _, name := range names {
+		volume := SecretVolumeName(name)
+		assert.NotContains(t, seen, volume, "Secrets %q and %q share a volume name", seen[volume], name)
+		seen[volume] = name
+	}
+}
+
+func TestBuildSecretVolumes_SameSecretAtTwoPaths(t *testing.T) {
+	lt := &locustv2.LocustTest{
+		Spec: locustv2.LocustTestSpec{
+			Env: &locustv2.EnvConfig{
+				SecretMounts: []locustv2.SecretMount{
+					{Name: "tls-certs", MountPath: "/etc/locust/certs"},
+					{Name: "ssh-keys", MountPath: "/etc/locust/ssh"},
+					{Name: "tls-certs", MountPath: "/etc/ssl/custom", ReadOnly: true},
+				},
+			},
+		},
+	}
+
+	volumes := BuildSecretVolumes(lt)
+	assert.Len(t, volumes, 2)
+	assert.Equal(t, "secret-tls-certs", volumes[0].Name)
+	assert.Equal(t, "secret-ssh-keys", volumes[1].Name)
+
+	mounts := BuildSecretVolumeMounts(lt)
+	assert.Equal(t, []corev1.VolumeMount{
+		{Name: "secret-tls-certs", MountPath: "/etc/locust/certs"},
+		{Name: "secret-ssh-keys", MountPath: "/etc/locust/ssh"},
+		{Name: "secret-tls-certs", MountPath: "/etc/ssl/custom", ReadOnly: true},
+	}, mounts)
 }
 
 func TestBuildEnvFrom_IntegrationWithFullSpec(t *testing.T) {

@@ -18,13 +18,16 @@ package controller
 
 import (
 	"fmt"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -323,6 +326,82 @@ var _ = Describe("LocustTest Controller Integration", func() {
 			Expect(masterJob.Spec.Template.Spec.ImagePullSecrets).To(HaveLen(2))
 			Expect(masterJob.Spec.Template.Spec.ImagePullSecrets[0].Name).To(Equal("my-registry-secret"))
 			Expect(masterJob.Spec.Template.Spec.ImagePullSecrets[1].Name).To(Equal("another-secret"))
+		})
+
+		It("should create Jobs for Secret names that are not valid volume names", func() {
+			lt := createLocustTest("secret-names-test")
+			lt.Spec.Env = &locustv2.EnvConfig{
+				SecretMounts: []locustv2.SecretMount{
+					{Name: "my.secret", MountPath: "/etc/a"},
+					{Name: strings.Repeat("a", 57), MountPath: "/etc/b"},
+					{Name: "my.secret", MountPath: "/etc/c"},
+				},
+			}
+			Expect(k8sClient.Create(ctx, lt)).To(Succeed())
+
+			for _, name := range []string{"secret-names-test-master", "secret-names-test-worker"} {
+				Eventually(func() error {
+					return k8sClient.Get(ctx, types.NamespacedName{
+						Name: name, Namespace: testNamespace,
+					}, &batchv1.Job{})
+				}, timeout, interval).Should(Succeed())
+			}
+		})
+	})
+
+	// ==================== FINALIZER TESTS ====================
+	Describe("Finalizer", func() {
+		It("should not change the spec of a CR applied from YAML", func() {
+			// Unstructured, as kubectl sends it. A typed client writes empty
+			// structs such as "resources: {}" itself and would hide the problem.
+			created := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": "locust.io/v2",
+				"kind":       "LocustTest",
+				"metadata":   map[string]any{"name": "finalizer-yaml-test", "namespace": testNamespace},
+				"spec": map[string]any{
+					"image":  "locustio/locust:latest",
+					"master": map[string]any{"command": "locust -f /lotest/src/test.py"},
+					"worker": map[string]any{"command": "locust -f /lotest/src/test.py", "replicas": int64(1)},
+				},
+			}}
+			Expect(k8sClient.Create(ctx, created)).To(Succeed())
+			Expect(created.GetGeneration()).To(Equal(int64(1)))
+
+			// Mark both Jobs active so that the status update that sets SpecDrifted runs
+			for _, name := range []string{"finalizer-yaml-test-master", "finalizer-yaml-test-worker"} {
+				Eventually(func() error {
+					job := &batchv1.Job{}
+					if err := k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: testNamespace}, job); err != nil {
+						return err
+					}
+					now := metav1.Now()
+					job.Status.StartTime = &now
+					job.Status.Active = 1
+					return k8sClient.Status().Update(ctx, job)
+				}, timeout, interval).Should(Succeed())
+			}
+
+			key := types.NamespacedName{Name: "finalizer-yaml-test", Namespace: testNamespace}
+			lt := &locustv2.LocustTest{}
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, key, lt)).To(Succeed())
+				g.Expect(lt.Status.Phase).To(Equal(locustv2.PhaseRunning))
+				g.Expect(lt.Status.ConnectedWorkers).To(Equal(int32(1)))
+			}, timeout, interval).Should(Succeed())
+
+			Expect(lt.Finalizers).To(ContainElement(finalizerName))
+			Expect(lt.Generation).To(Equal(int64(1)))
+			Expect(findCondition(lt.Status.Conditions, locustv2.ConditionTypeSpecDrifted)).To(BeNil())
+
+			stored := created.DeepCopy()
+			Expect(k8sClient.Get(ctx, key, stored)).To(Succeed())
+			Expect(stored.Object["spec"]).To(Equal(created.Object["spec"]))
+
+			// Removal must work through the same patch
+			Expect(k8sClient.Delete(ctx, lt)).To(Succeed())
+			Eventually(func() bool {
+				return apierrors.IsNotFound(k8sClient.Get(ctx, key, &locustv2.LocustTest{}))
+			}, timeout, interval).Should(BeTrue())
 		})
 	})
 

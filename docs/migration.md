@@ -167,13 +167,13 @@ The v2 operator was rewritten from Java to Go for several key reasons:
 - **API Version:** New `locust.io/v2` API with grouped configuration
 - **Backward Compatibility:** v1 CRs continue to work via automatic conversion
 - **New Features:** OpenTelemetry, secret injection, volume mounting, separate resource specs
-- **Helm Chart:** Updated values structure (backward compatible)
+- **Helm Chart:** Updated values structure (the old `config.*` keys still work)
 
 #### Compatibility Guarantees
 
 - **v1 API:** Fully supported via conversion webhook (deprecated, will be removed in v3)
 - **Existing CRs:** Work without modification
-- **Helm Values:** Backward compatibility shims for common settings
+- **Helm Values:** Old `config.*` keys still work unless the new key is set (deprecated)
 
 ---
 
@@ -236,13 +236,25 @@ The v2 chart introduces a cleaner structure. Key changes:
 
 | Old Path (v1) | New Path (v2) | Notes |
 |---------------|---------------|-------|
-| `config.loadGenerationPods.resource.cpuRequest` | `locustPods.resources.requests.cpu` | Backward compatible |
-| `config.loadGenerationPods.resource.memLimit` | `locustPods.resources.limits.memory` | Backward compatible |
-| `config.loadGenerationPods.affinity.enableCrInjection` | `locustPods.affinityInjection` | Backward compatible |
+| `config.loadGenerationJobs.ttlSecondsAfterFinished` | `locustPods.ttlSecondsAfterFinished` | Deprecated, still works |
+| `config.loadGenerationPods.resource.*` | `locustPods.resources.*` | Deprecated, still works |
+| `config.loadGenerationPods.affinity.enableCrInjection` | `locustPods.affinityInjection` | Deprecated, still works |
+| `config.loadGenerationPods.taintTolerations.enableCrInjection` | `locustPods.tolerationsInjection` | Deprecated, still works |
+| `config.loadGenerationPods.metricsExporter.*` | `locustPods.metricsExporter.*` | Deprecated, still works |
+| `config.loadGenerationPods.kafka.*` | `kafka.*` | Deprecated, still works |
 | `micronaut.*` | N/A | Removed (Java-specific) |
 | `appPort` | N/A | Fixed at 8081 |
 | N/A | `webhook.enabled` | New: Enable conversion webhook |
 | N/A | `leaderElection.enabled` | New: Enable leader election |
+
+The [Helm guide](helm_deploy.md#backward-compatibility) lists every old key with its replacement.
+
+If you set both an old and a new key, the new key wins. The exception is a new key set to its default value: the chart can't tell that from one that is not set, so the old key still applies. Move each value to its new key and delete the old one. `helm install` and `helm upgrade` print a warning that lists the old keys you set, their replacements, and which old keys are ignored. An old key set to `null` or `""` counts as not set.
+
+The v1 chart had no `kafka.enabled` switch. Setting `config.loadGenerationPods.kafka.bootstrapServers` or `config.loadGenerationPods.kafka.acl.enabled` turns the Kafka settings on.
+
+!!! warning "Charts 2.0.0 to 2.3.1 ignored most of these keys"
+    In those versions the chart defaults replaced the `config.*` values, except for `ttlSecondsAfterFinished`. If your values file still has `config.*` keys, check them before you upgrade: from chart 2.4.0 they take effect again wherever the new key has its default value.
 
 #### Operator Resource Defaults
 

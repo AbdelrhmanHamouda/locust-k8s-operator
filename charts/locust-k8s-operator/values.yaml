@@ -222,18 +222,24 @@ runtimeClassName: ""
 # =============================================================================
 # Backward Compatibility (DEPRECATED - use new paths above)
 # =============================================================================
-# These values are mapped to new paths via _helpers.tpl for existing users.
-# They will be removed in a future release.
+# The v1 chart keys below still work through _helpers.tpl. An old key applies
+# only while the new one has its default value from this file; any other value of
+# the new key wins. null and "" count as not set. NOTES.txt warns about the old
+# keys that are set. They will be removed in a future release.
+#
+# If you change a default in locustPods or kafka, change it in _helpers.tpl too.
 
 # config:
 #   loadGenerationJobs:
-#     ttlSecondsAfterFinished: ""
+#     ttlSecondsAfterFinished: 3600
 #   loadGenerationPods:
 #     resource:
 #       cpuRequest: 250m
 #       memRequest: 128Mi
+#       ephemeralRequest: 30M
 #       cpuLimit: 1000m
 #       memLimit: 1024Mi
+#       ephemeralLimit: 50M
 #     affinity:
 #       enableCrInjection: true
 #     taintTolerations:
@@ -241,10 +247,25 @@ runtimeClassName: ""
 #     metricsExporter:
 #       image: "containersol/locust_exporter:v0.5.2"
 #       port: 9646
+#       pullPolicy: IfNotPresent
+#       resource:  # same keys as "resource" above
+#         cpuRequest: 100m
+#     # bootstrapServers or acl.enabled also turns on the Kafka env vars, as if
+#     # kafka.enabled were true
 #     kafka:
 #       bootstrapServers: localhost:9092
+#       locustK8sKafkaUser:
+#         userName: my-credentials-secret
 #       acl:
 #         enabled: false
+#         protocol: SASL_PLAINTEXT
+#         secret:
+#           userKey: username
+#           passwordKey: password
+#       sasl:
+#         mechanism: SCRAM-SHA-512
+#         jaas:
+#           config: ""
 
 # -- Kafka configuration (DEPRECATED - kept for backward compatibility)
 kafka:

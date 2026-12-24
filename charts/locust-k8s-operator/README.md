@@ -76,6 +76,8 @@ helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
 # Your existing v1 LocustTest resources will be automatically converted
 ```
 
+The `config.*` values of the v1 chart are deprecated but still work. An old key applies only while the new key has its default value; otherwise the new key wins. Setting a new key to its default therefore does not override the old one, so delete old keys once you have moved them.
+
 For detailed migration guide, see: https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/
 
 ## 📚 Documentation
