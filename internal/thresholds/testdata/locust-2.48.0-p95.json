@@ -1,0 +1,1 @@
+{"version":1,"userExitCode":0,"terminated":false,"requests":426,"failures":42,"failureRatio":0.09859154929577464,"requestsPerSecond":103.67,"p50":35.0,"p95":40.0,"p99":120.0,"exceptions":0,"masterException":false,"exitCode":1}

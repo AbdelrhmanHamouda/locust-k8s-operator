@@ -35,6 +35,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 // observeJobs finds out what happened to the two Jobs of a test. It returns an
@@ -137,6 +138,21 @@ func (r *LocustTestReconciler) observeJob(
 func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.LocustTest, obs *observation) error {
 	log := logf.FromContext(ctx)
 
+	// Before the Service, because a test with invalid thresholds gets nothing. Once
+	// the Job exists, edits of the spec do not count.
+	var master *batchv1.Job
+	if !obs.master.created {
+		master = resources.BuildMasterJob(lt, r.Config, log)
+		if err := addThresholds(lt, master); err != nil {
+			obs.problem = &problem{
+				reason:    locustv2.ReasonThresholdsInvalid,
+				message:   fmt.Sprintf("The test was not started: %s. %s", sanitise(err.Error()), msgRunAgain),
+				permanent: true,
+			}
+			return nil
+		}
+	}
+
 	var err error
 	if obs.problem, err = r.ensureMasterService(ctx, lt, obs.master.created && obs.worker.created); obs.problem != nil || err != nil {
 		return err
@@ -150,7 +166,7 @@ func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.L
 		observed *observedJob
 		desired  *batchv1.Job
 	}{
-		{&obs.master, resources.BuildMasterJob(lt, r.Config, log)},
+		{&obs.master, master},
 		{&obs.worker, resources.BuildWorkerJob(lt, r.Config, log)},
 	} {
 		if target.observed.created {
@@ -192,6 +208,18 @@ func (r *LocustTestReconciler) deleteMasterWithoutWorker(ctx context.Context, lt
 		fmt.Sprintf("Deleted Job %s, because the test failed before Job %s was created", master.name, obs.worker.name))
 	logf.FromContext(ctx).Info("Deleted the master Job of a test without a worker Job", "name", master.name)
 	return nil
+}
+
+// addThresholds makes the master Job check the thresholds of the test, if it has
+// any. It repeats the validation of the webhook, which is optional.
+func addThresholds(lt *locustv2.LocustTest, master *batchv1.Job) error {
+	if lt.Spec.Thresholds == nil {
+		return nil
+	}
+	if err := locustv2.ValidateThresholds(lt); err != nil {
+		return err
+	}
+	return thresholds.AddTo(master, lt.Spec.Thresholds)
 }
 
 // ensureMasterService creates the master Service unless the test has one. The

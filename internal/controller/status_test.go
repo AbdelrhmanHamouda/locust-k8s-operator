@@ -397,24 +397,41 @@ func TestNextStatus_Phase(t *testing.T) {
 }
 
 func TestNextStatus_CompletedMessage(t *testing.T) {
-	const reason = "p95 910 ms is above 800 ms"
+	const (
+		reason  = "p95 910 ms is above 800 ms"
+		evicted = "Test failed, but Locust exited with code 0. The pod failed with reason Evicted: low on memory"
+	)
 	running := jobWith(1)
 	tests := []struct {
 		name   string
 		master *batchv1.Job
 		exit   *containerExit
 		pods   *PodHealthStatus
+		worker batchv1.JobConditionType
 		want   string
+		// The reason of both conditions is that the master was disrupted
+		disrupted bool
 	}{
 		{name: "failed", master: jobWith(0, batchv1.JobFailed), exit: &containerExit{code: 1, message: reason},
 			want: "Locust exited with code 1: " + reason},
 		{name: "failed, exit unknown", master: jobWith(0, batchv1.JobFailed), want: "Test failed"},
+		{name: "out of memory", master: jobWith(0, batchv1.JobFailed), exit: &containerExit{code: 137, reason: "OOMKilled"},
+			want: "Locust exited with code 137 (OOMKilled, out of memory)"},
 		{name: "failed, but Locust did not", master: jobWith(0, batchv1.JobFailed), exit: &containerExit{podFailure: "Evicted: low on memory"},
-			want: "Test failed, but Locust exited with code 0. The pod failed with reason Evicted: low on memory"},
+			want: evicted, disrupted: true},
 		{name: "complete", master: jobWith(0, batchv1.JobComplete), exit: &containerExit{}, want: "Test completed successfully"},
 		{name: "complete, exit unknown", master: jobWith(0, batchv1.JobComplete), want: "Test completed successfully"},
 		{name: "complete with a message", master: jobWith(0, batchv1.JobComplete), exit: &containerExit{message: "p95 310 ms"},
 			want: "Test completed successfully: p95 310 ms"},
+		{name: "complete, but the pod was evicted", master: jobWith(0, batchv1.JobComplete), exit: &containerExit{podFailure: "Evicted: low on memory"},
+			want: evicted, disrupted: true},
+		{name: "master evicted, its Job has not ended", master: running, exit: &containerExit{podFailure: "Evicted: low on memory"},
+			pods: unhealthyPods(locustv2.ReasonPodCrashLoop), want: evicted, disrupted: true},
+		{name: "node lost, its Job has not ended", master: running, exit: &containerExit{unknown: true, podFailure: "NodeLost"},
+			pods: unhealthyPods(locustv2.ReasonPodCrashLoop), want: "Test failed. The pod failed with reason NodeLost", disrupted: true},
+		{name: "master evicted, the worker Job failed", master: running, exit: &containerExit{podFailure: "Evicted: low on memory"},
+			worker: batchv1.JobFailed, want: evicted + ". The worker Job also failed", disrupted: true},
+		{name: "worker Job failed, master ended well", master: running, exit: &containerExit{}, worker: batchv1.JobFailed, want: `Job "w" failed`},
 		{name: "master pod failed before its Job", master: running, exit: &containerExit{code: 1, message: reason},
 			pods: unhealthyPods(locustv2.ReasonPodCrashLoop), want: "Locust exited with code 1: " + reason},
 		{name: "worker pod failed, master ended well", master: running, exit: &containerExit{},
@@ -422,11 +439,19 @@ func TestNextStatus_CompletedMessage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			worker := jobWith(1)
+			if tt.worker != "" {
+				worker = jobWith(0, tt.worker)
+			}
 			status := nextStatus(newStatusTestCR(locustv2.PhaseRunning), observation{now: testNow,
-				master: present("m", tt.master), worker: present("w", jobWith(1)), masterExit: tt.exit, pods: tt.pods})
-			assert.Equal(t, tt.want, findCondition(status.Conditions, locustv2.ConditionTypeTestCompleted).Message)
+				master: present("m", tt.master), worker: present("w", worker), masterExit: tt.exit, pods: tt.pods})
+			completed := findCondition(status.Conditions, locustv2.ConditionTypeTestCompleted)
+			assert.Equal(t, tt.want, completed.Message)
+			assert.Equal(t, tt.disrupted, completed.Reason == locustv2.ReasonMasterDisrupted)
 			if status.Phase == locustv2.PhaseFailed {
-				assert.Equal(t, tt.want, findCondition(status.Conditions, locustv2.ConditionTypeReady).Message)
+				ready := findCondition(status.Conditions, locustv2.ConditionTypeReady)
+				assert.Equal(t, tt.want, ready.Message)
+				assert.Equal(t, tt.disrupted, ready.Reason == locustv2.ReasonMasterDisrupted)
 			}
 		})
 	}

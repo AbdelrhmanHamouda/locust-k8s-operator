@@ -144,7 +144,8 @@ Check the failure reason:
 1. **Check conditions**: `kubectl describe locusttest <test-name>` — the Status section shows why it failed
 2. **Check master logs**: `kubectl logs <test-name>-master-<hash>` — Locust errors appear here
 3. **Common causes**:
-    - **Failed requests**: The message is `Locust exited with code 1`. By default, Locust does this if a single request failed. To set your own limits, see [CI/CD Integration](tutorials/ci-cd-integration.md#step-1-prepare-the-test-script)
+    - **Failed requests**: The message is `Locust exited with code 1`. By default, Locust does this if a single request failed. To set your own limits, see [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md)
+    - **Thresholds**: The `TestCompleted` condition has the reason `ThresholdsFailed`, and its message says which limit was exceeded. Without `failureRatio`, failed requests alone do not fail a test with thresholds
     - **Locustfile syntax error**: Python errors in your test script
     - **Target host unreachable**: Network connectivity issues
     - **ConfigMap not found**: Missing test files
@@ -198,10 +199,10 @@ Set `master.autostart` to `false`. Locust then waits until you start the test in
 Such a test doesn't end by itself. **Stop** in the web UI, or a run time that is over, only stops the load. The web UI can't quit Locust, and `master.autoquit` is ignored, because Locust only accepts it together with autostart. The LocustTest stays `Running` and its pods keep their resources until you do one of these:
 
 - Delete the LocustTest. Its pods and their logs go with it, so download the report from the web UI first if you need it.
-- Quit Locust on the master. The test then finishes like any other, and you can still read the logs:
+- Quit Locust on the master with SIGINT, since a plain `kill 1` fails a test with [thresholds](how-to-guides/configuration/set-thresholds.md). The test then finishes like any other, and you can still read the logs:
 
     ```bash
-    kubectl exec job/<test-name>-master -- sh -c 'kill 1'
+    kubectl exec job/<test-name>-master -- sh -c 'kill -INT 1'
     ```
 
 ### ConfigMap not found error

@@ -163,12 +163,21 @@ func TestFindMasterExit(t *testing.T) {
 	disruption := func(pod *corev1.Pod, status corev1.ConditionStatus) *corev1.Pod {
 		pod = pod.DeepCopy()
 		pod.Status.Conditions = []corev1.PodCondition{{Type: corev1.DisruptionTarget, Status: status,
-			Reason: "DeletionByTaintManager", Message: "node is\ngone"}}
+			Reason: "DeletionByTaintManager", Message: "node is\ngone", LastTransitionTime: testNow}}
 		return pod
 	}
 	lost := disruption(running, corev1.ConditionTrue)
 	notDisrupted := disruption(running, corev1.ConditionFalse)
-	endedDuringDisruption := disruption(done, corev1.ConditionTrue)
+	// The end of the container, relative to the disruption
+	ended := func(after time.Duration) *corev1.Pod {
+		pod := disruption(done, corev1.ConditionTrue)
+		pod.Status.ContainerStatuses[1].State.Terminated.FinishedAt = metav1.NewTime(testNow.Add(after))
+		return pod
+	}
+	// The kubelet sets the time again when the containers have ended
+	shutdown := ended(-time.Minute)
+	shutdown.Status.Conditions[0].Reason = corev1.PodReasonTerminationByKubelet
+	wantDisrupted := &containerExit{code: 1, reason: "Error", message: testReason, podFailure: "DeletionByTaintManager: node is gone"}
 
 	tests := []struct {
 		name        string
@@ -177,6 +186,7 @@ func TestFindMasterExit(t *testing.T) {
 		apiErr      error
 		want        *containerExit
 		wantAPIRead int
+		wantErr     bool
 	}{
 		{name: "in the cache", cache: []client.Object{done}, api: []client.Object{done}, want: want},
 		{name: "deleted, but still in the cache", cache: []client.Object{done}, want: want},
@@ -184,7 +194,9 @@ func TestFindMasterExit(t *testing.T) {
 		{name: "cache behind, no pod there", api: []client.Object{done}, want: want, wantAPIRead: 1},
 		{name: "cache fails", cacheErr: errors.New("no"), api: []client.Object{done}, want: want, wantAPIRead: 1},
 		{name: "pod gone", wantAPIRead: 1},
-		{name: "API server fails", apiErr: errors.New("no"), wantAPIRead: 1},
+		{name: "API server fails", apiErr: errors.New("no"), wantAPIRead: 1, wantErr: true},
+		{name: "API server fails, but the cache has the state", cache: []client.Object{done}, apiErr: errors.New("no"), want: want},
+		{name: "cache fails, pod gone", cacheErr: errors.New("no"), wantAPIRead: 1},
 		{name: "pods of the worker Job and of an earlier test", wantAPIRead: 1, api: []client.Object{
 			podOf(worker, exited(1, "Error", "worker")), podOf(earlier, exited(1, "Error", "earlier"))}},
 		{name: "refused by the kubelet", cache: []client.Object{refused}, api: []client.Object{refused}, wantAPIRead: 1,
@@ -194,7 +206,12 @@ func TestFindMasterExit(t *testing.T) {
 		{name: "node lost, pod gone since", cache: []client.Object{lost}, wantAPIRead: 1,
 			want: &containerExit{unknown: true, podFailure: "DeletionByTaintManager: node is gone"}},
 		{name: "disrupted in the cache, but ended", cache: []client.Object{lost}, api: []client.Object{done}, want: want, wantAPIRead: 1},
-		{name: "disrupted, but ended by itself", cache: []client.Object{endedDuringDisruption}, want: want},
+		{name: "disrupted, then ended", cache: []client.Object{ended(time.Second)}, want: wantDisrupted},
+		{name: "disrupted and ended in the same second", cache: []client.Object{ended(0)}, want: wantDisrupted},
+		{name: "disrupted, time of the end unknown", cache: []client.Object{disruption(done, corev1.ConditionTrue)}, want: wantDisrupted},
+		{name: "ended, then disrupted", cache: []client.Object{ended(-time.Second)}, want: want},
+		{name: "ended by the kubelet", cache: []client.Object{shutdown},
+			want: &containerExit{code: 1, reason: "Error", message: testReason, podFailure: "TerminationByKubelet: node is gone"}},
 		{name: "disruption that did not happen", cache: []client.Object{notDisrupted}, api: []client.Object{notDisrupted}, wantAPIRead: 1},
 	}
 	for _, tt := range tests {
@@ -205,13 +222,17 @@ func TestFindMasterExit(t *testing.T) {
 			api := build(tt.api, tt.apiErr)
 			r := &LocustTestReconciler{Client: build(tt.cache, tt.cacheErr), APIReader: api}
 
-			assert.Equal(t, tt.want, r.findMasterExit(context.Background(), lt, present(master.Name, master)))
+			exit, err := r.findMasterExit(context.Background(), lt, present(master.Name, master))
+			assert.Equal(t, tt.want, exit)
+			assert.Equal(t, tt.wantErr, err != nil)
 			assert.Equal(t, tt.wantAPIRead, api.lists)
 		})
 	}
 
 	r := &LocustTestReconciler{}
-	assert.Nil(t, r.findMasterExit(context.Background(), lt, gone(master.Name, nil)))
+	exit, err := r.findMasterExit(context.Background(), lt, gone(master.Name, nil))
+	require.NoError(t, err)
+	assert.Nil(t, exit)
 }
 
 // After the grace period a failed pod ends the test, often before the Job has
@@ -276,6 +297,7 @@ func locustPodOf(job *batchv1.Job, state corev1.ContainerState) *corev1.Pod {
 
 // Master and workers can fail together, and either can be the cause.
 func TestReconcile_MasterAndWorkerFail(t *testing.T) {
+	const refused = "Test failed. The pod failed with reason OutOfcpu: no cpu left"
 	const oom = "CrashLoopBackOff: 1 pod(s) affected [my-test-worker-x7k2p]: Container my-test-worker exited with code 137 (OOMKilled, out of memory)"
 	unschedulable := func(job *batchv1.Job, suffix string) *corev1.Pod {
 		pod := podOf(job, corev1.ContainerState{})
@@ -327,7 +349,7 @@ func TestReconcile_MasterAndWorkerFail(t *testing.T) {
 			pod := locustPodOf(m, stillRunning)
 			pod.Status = corev1.PodStatus{Phase: corev1.PodFailed, Reason: "OutOfcpu", Message: "no cpu left"}
 			return []client.Object{pod}
-		}, "Test failed. The pod failed with reason OutOfcpu: no cpu left"},
+		}, refused},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -341,7 +363,11 @@ func TestReconcile_MasterAndWorkerFail(t *testing.T) {
 			assert.Equal(t, locustv2.PhaseFailed, current.Status.Phase)
 			assert.Equal(t, tt.want, findCondition(current.Status.Conditions, locustv2.ConditionTypeTestCompleted).Message)
 			assert.Equal(t, tt.want, readyOf(t, current).Message)
-			assert.Equal(t, locustv2.ReasonResourcesFailed, readyOf(t, current).Reason)
+			wantReason := locustv2.ReasonResourcesFailed
+			if tt.want == refused {
+				wantReason = locustv2.ReasonMasterDisrupted
+			}
+			assert.Equal(t, wantReason, readyOf(t, current).Reason)
 		})
 	}
 }

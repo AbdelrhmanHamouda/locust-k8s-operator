@@ -19,6 +19,7 @@ Set up and configure your load tests:
 - **[Use a private image registry](configuration/use-private-registry.md)** — Pull Locust images from private registries with authentication
 - **[Mount volumes to test pods](configuration/mount-volumes.md)** — Attach data, certificates, or configuration files from various sources
 - **[Configure Kafka and AWS MSK integration](configuration/configure-kafka.md)** — Set up authenticated Kafka access for event-driven testing
+- **[Set pass/fail thresholds](configuration/set-thresholds.md)** — Fail a test that is too slow or has too many errors, and read its results from the status
 - **[Configure automatic cleanup with TTL](configuration/configure-ttl.md)** — Automatically remove finished jobs and pods after tests complete
 
 ## Observability

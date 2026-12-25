@@ -33,7 +33,8 @@ spec:
   # ==============================================================================
   # The master node orchestrates the test and aggregates results from workers
   master:
-    command: "--locustfile /lotest/src/locustfile.py"
+    # The run time ends the test, which is when the thresholds are checked
+    command: "--locustfile /lotest/src/locustfile.py --users 100 --spawn-rate 10 --run-time 10m"
 
     # Autostart: Begin test immediately when all workers connect
     # Production tests often use autostart=true for CI/CD pipelines
@@ -104,6 +105,15 @@ spec:
   # Create the ConfigMap separately: kubectl create configmap my-locust-tests --from-file=locustfile.py
   testFiles:
     configMapRef: my-locust-tests
+
+  # ==============================================================================
+  # THRESHOLDS
+  # ==============================================================================
+  # The test fails if one of these limits is exceeded. The figures cover the whole
+  # test and end up in status.results. Needs Locust 2.11.0 or later.
+  thresholds:
+    p95: 500ms
+    failureRatio: "1%"
 
   # ==============================================================================
   # SCHEDULING CONFIGURATION

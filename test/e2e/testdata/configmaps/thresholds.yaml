@@ -1,0 +1,24 @@
+# Reports requests that take 200 ms without sending any, so that the results do
+# not depend on the network or on how busy the node is.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: e2e-thresholds-configmap
+data:
+  locustfile.py: |
+    import os
+
+    from locust import User, constant, task
+
+    class TestUser(User):
+        wait_time = constant(0.2)
+
+        @task
+        def hello(self):
+            self.environment.events.request.fire(
+                request_type="GET",
+                name="/",
+                response_time=200,
+                response_length=0,
+                exception=ValueError("on purpose") if "E2E_FAIL_REQUESTS" in os.environ else None,
+            )

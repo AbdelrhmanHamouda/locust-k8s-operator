@@ -149,6 +149,7 @@ Before a LocustTest CR reaches the controller, it passes through a **ValidatingW
     - **Secret mount path conflicts**: Prevents users from mounting secrets into reserved paths like `/lotest/src` (where test files live)
     - **Volume name conflicts**: Blocks use of reserved volume names like `secret-*` or `locust-lib`
     - **OpenTelemetry configuration**: When OTel is enabled, the webhook enforces that `endpoint` is provided
+    - **Thresholds**: The master needs a `-f` argument that the operator can extend, and must not use the [names that thresholds need](how-to-guides/configuration/set-thresholds.md#good-to-know)
 
 The webhook catches misconfigurations **before** they hit the controller, giving users immediate feedback with clear error messages. This design prevents invalid CRs from cluttering the cluster or causing cryptic pod errors.
 

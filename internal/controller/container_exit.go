@@ -30,6 +30,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 // maxQuotedLength limits how much text from elsewhere goes into a condition, in
@@ -61,12 +62,26 @@ type containerExit struct {
 	reason     string
 	message    string // the termination message, sanitised
 	podFailure string // why Kubernetes ended the whole pod, such as an eviction
+
+	// Only for the Locust container of a test with thresholds
+	report      *thresholds.Report // what the operator's script found out
+	reportError error              // why there is no report
 }
 
 func newContainerExit(pod *corev1.Pod, name string, state *corev1.ContainerStateTerminated) containerExit {
-	exit := containerExit{code: state.ExitCode, reason: sanitise(state.Reason), podFailure: podFailure(pod.Status.Reason, pod.Status.Message)}
+	exit := containerExit{code: state.ExitCode, reason: sanitise(state.Reason), podFailure: podFailure(pod, state.FinishedAt)}
 	if !showsLogs(pod, name) {
 		exit.message = sanitise(state.Message)
+	}
+	// The Locust container is named after the Job, like the label
+	if thresholds.HasScript(pod) && name == pod.Labels[resources.LabelPodName] {
+		exit.report, exit.reportError = thresholds.ParseReport(state.Message)
+		if exit.report != nil {
+			exit.message = sanitise(exit.report.UserMessage)
+		} else if strings.HasPrefix(exit.message, "{") {
+			// A damaged result, which is of no use to anybody
+			exit.message = ""
+		}
 	}
 	return exit
 }
@@ -75,19 +90,32 @@ func newContainerExit(pod *corev1.Pod, name string, state *corev1.ContainerState
 // nil. The kubelet can refuse a pod before any container exists. When a node is
 // lost, the containers stay Running in the status.
 func newUnknownExit(pod *corev1.Pod) *containerExit {
-	failure := podFailure(pod.Status.Reason, pod.Status.Message)
-	for _, c := range pod.Status.Conditions {
-		if failure == "" && c.Type == corev1.DisruptionTarget && c.Status == corev1.ConditionTrue {
-			failure = podFailure(c.Reason, c.Message)
-		}
-	}
+	failure := podFailure(pod, metav1.Time{})
 	if failure == "" {
 		return nil
 	}
 	return &containerExit{unknown: true, podFailure: failure}
 }
 
-func podFailure(reason, message string) string {
+// podFailure returns why Kubernetes ended the pod of a container that ended at the
+// given time, or never if that is zero.
+//
+// An eviction through the API, a preemption and a lost node only leave a condition.
+// Pods that had already finished get it too, so it only counts if it came first.
+// Times have a resolution of one second. The kubelet never adds it to a finished
+// pod, and sets its time again after the containers have ended.
+func podFailure(pod *corev1.Pod, finishedAt metav1.Time) string {
+	failure := joinReason(pod.Status.Reason, pod.Status.Message)
+	for _, c := range pod.Status.Conditions {
+		if failure == "" && c.Type == corev1.DisruptionTarget && c.Status == corev1.ConditionTrue &&
+			(finishedAt.IsZero() || c.Reason == corev1.PodReasonTerminationByKubelet || !c.LastTransitionTime.After(finishedAt.Time)) {
+			failure = joinReason(c.Reason, c.Message)
+		}
+	}
+	return failure
+}
+
+func joinReason(reason, message string) string {
 	reason, message = sanitise(reason), sanitise(message)
 	if reason == "" || message == "" {
 		return reason
@@ -152,17 +180,19 @@ func (e containerExit) explanation() string {
 // and the phase that follows is final. So if the cache does not have the state,
 // the API server is asked, once. The state can be missing there too: the pod may
 // be gone, or count as failed because it is being deleted while it still runs.
-// The result does not wait for it, nor for a failed request.
-func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.LocustTest, master observedJob) *containerExit {
+// Nothing waits for that. If the API server could not be asked, the error is
+// returned as well, and the caller decides whether to try again.
+func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.LocustTest, master observedJob) (*containerExit, error) {
 	if master.job == nil {
-		return nil
+		return nil, nil
 	}
 	var unknown *containerExit
+	var err error
 	for _, reader := range []client.Reader{r.Client, r.APIReader} {
 		pods := &corev1.PodList{}
-		if err := reader.List(ctx, pods, client.InNamespace(lt.Namespace),
+		if err = reader.List(ctx, pods, client.InNamespace(lt.Namespace),
 			client.MatchingLabels{resources.LabelPodName: master.name}); err != nil {
-			logf.FromContext(ctx).Error(err, "Failed to read the master pod, its exit code will not be reported")
+			logf.FromContext(ctx).Error(err, "Failed to read the master pod")
 			continue
 		}
 		for _, pod := range pods.Items {
@@ -173,7 +203,7 @@ func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.
 				// The Locust container has the same name as the Job
 				if status.Name == master.name && status.State.Terminated != nil {
 					exit := newContainerExit(&pod, status.Name, status.State.Terminated)
-					return &exit
+					return &exit, nil
 				}
 			}
 			if exit := newUnknownExit(&pod); exit != nil {
@@ -181,7 +211,7 @@ func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.
 			}
 		}
 	}
-	return unknown
+	return unknown, err
 }
 
 // sanitise makes text from elsewhere fit for a condition message: one line, no
