@@ -1,18 +1,35 @@
 ---
+# Tools are switched on and off on Codacy's Code patterns page, this file can't
+# do that. It only decides which files are looked at. While this file exists,
+# Codacy ignores the ignore rules set in its UI.
+
 exclude_paths:
+  # Generated
   - "**/zz_generated.deepcopy.go"
+  - "config/crd/bases/**"
+  - "charts/**/templates/crd.yaml"
+  # Test helpers
   - "test/utils/**"
-  - "**/*.md"
-  - "**.md"
-  - "*.md"
+  # Documentation
   - "docs/**"
-  - "README.md"
-  - "SECURITY.md"
-  - "CONTRIBUTING.md"
+  - "*.md"
+  - "**/*.md"
   - "LICENSE"
 
 engines:
-  markdownlint:
-    enabled: false
-  remark-lint:
-    enabled: false
+  # Not valid YAML until Helm renders them, and kustomize patches are only
+  # fragments: the settings Opengrep misses are in the base they're merged into.
+  # Trivy still checks these files for secrets.
+  opengrep:
+    exclude_paths:
+      - "charts/**/templates/**"
+      - "config/**/*_patch.yaml"
+  # Table-style tests are long and repetitive on purpose.
+  duplication:
+    exclude_paths:
+      - "**/*_test.go"
+      - "test/**"
+  metric:
+    exclude_paths:
+      - "**/*_test.go"
+      - "test/**"
