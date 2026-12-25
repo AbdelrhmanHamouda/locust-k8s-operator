@@ -55,8 +55,8 @@ The v2 API provides a cleaner, grouped configuration structure with new features
 | `resources` | corev1.ResourceRequirements | No | From operator config | CPU/memory requests and limits |
 | `labels` | map[string]string | No | - | Additional labels for master pod. See [reserved labels](#reserved-labels). |
 | `annotations` | map[string]string | No | - | Additional annotations for master pod |
-| `autostart` | bool | No | `true` | Start test automatically when workers connect |
-| `autoquit` | [AutoquitConfig](#autoquitconfig) | No | `{enabled: true, timeout: 60}` | Auto-quit behavior after test completion |
+| `autostart` | bool | No | `true` | Start test automatically when workers connect. If `false`, you [start and end it yourself](faq.md#how-do-i-control-a-test-from-the-web-ui). |
+| `autoquit` | [AutoquitConfig](#autoquitconfig) | No | `{enabled: true, timeout: 60}` | Auto-quit behavior after test completion. Ignored if `autostart` is `false`, even if you set it, unless you pass `--autostart` yourself. |
 | `extraArgs` | []string | No | - | Additional command-line arguments, for example [`--expect-workers-max-wait`](how-to-guides/scaling/scale-workers.md#if-some-workers-never-join) |
 
 #### WorkerSpec

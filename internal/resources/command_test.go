@@ -218,6 +218,45 @@ func TestBuildMasterCommand_AutostartDisabled(t *testing.T) {
 	assert.NotContains(t, cmd, "--autostart")
 }
 
+// Locust exits with an error if it gets --autoquit without --autostart.
+func TestBuildMasterCommand_AutoquitNeedsAutostart(t *testing.T) {
+	for name, autoquit := range map[string]*locustv2.AutoquitConfig{
+		"autoquit not set": nil,
+		"autoquit enabled": {Enabled: true, Timeout: 60},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := BuildMasterCommand(&locustv2.MasterSpec{
+				Command:   testCommandSeed,
+				Autostart: ptr.To(false),
+				Autoquit:  autoquit,
+				ExtraArgs: []string{"--headless"},
+			}, 3, false, logr.Discard())
+
+			assert.Equal(t, []string{
+				"locust", "-f", "/lotest/src/test.py", "--master", "--master-port=5557", "--expect-workers=3",
+				"--enable-rebalancing", "--only-summary", "--headless",
+			}, cmd)
+		})
+	}
+}
+
+// Without --autoquit, such a test would never end.
+func TestBuildMasterCommand_AutoquitWithUserAutostart(t *testing.T) {
+	for name, spec := range map[string]locustv2.MasterSpec{
+		"in command":   {Command: testCommandSeed + " --autostart"},
+		"in extraArgs": {Command: testCommandSeed, ExtraArgs: []string{"--autostart"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec.Autostart = ptr.To(false)
+			spec.Autoquit = &locustv2.AutoquitConfig{Enabled: true, Timeout: 120}
+
+			cmd := BuildMasterCommand(&spec, 3, false, logr.Discard())
+
+			assert.Contains(t, strings.Join(cmd, " "), "--autoquit 120")
+		})
+	}
+}
+
 func TestBuildMasterCommand_AutostartDefault(t *testing.T) {
 	// When Autostart is nil, default to true
 	masterSpec := &locustv2.MasterSpec{

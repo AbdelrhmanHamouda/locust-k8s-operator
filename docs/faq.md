@@ -189,7 +189,20 @@ kubectl port-forward job/<test-name>-master 8089:8089
 Then visit [http://localhost:8089](http://localhost:8089) in your browser.
 
 !!! note "Autostart Behavior"
-    If `autostart: true` (default), the test starts automatically and the web UI shows the running test. Set `autostart: false` to control test start from the web UI.
+    If `autostart: true` (default), the test starts automatically and the web UI shows the running test. Set `autostart: false` to [control the test from the web UI](#how-do-i-control-a-test-from-the-web-ui).
+
+### How do I control a test from the web UI?
+
+Set `master.autostart` to `false`. Locust then waits until you start the test in the web UI. It doesn't check that all workers have connected, so look at the number of workers in the web UI first.
+
+Such a test doesn't end by itself. **Stop** in the web UI, or a run time that is over, only stops the load. The web UI can't quit Locust, and `master.autoquit` is ignored, because Locust only accepts it together with autostart. The LocustTest stays `Running` and its pods keep their resources until you do one of these:
+
+- Delete the LocustTest. Its pods and their logs go with it, so download the report from the web UI first if you need it.
+- Quit Locust on the master. The test then finishes like any other, and you can still read the logs:
+
+    ```bash
+    kubectl exec job/<test-name>-master -- sh -c 'kill 1'
+    ```
 
 ### ConfigMap not found error
 
