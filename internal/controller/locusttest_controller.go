@@ -179,6 +179,9 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 		pods, requeueAfter := r.checkPodHealth(ctx, lt, obs.jobUIDs(), obs.worker.finished() == batchv1.JobFailed)
 		obs.pods, podsRequeue = &pods, requeueAfter
 	}
+	if _, ended = decideOutcome(obs); ended {
+		obs.masterExit = r.findMasterExit(ctx, lt, obs.master)
+	}
 
 	// Before the status, because a finished test is not looked at again
 	if err := r.deleteMasterWithoutWorker(ctx, lt, obs); err != nil {

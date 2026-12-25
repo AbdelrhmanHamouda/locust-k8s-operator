@@ -73,7 +73,8 @@ With `0`, Kubernetes deletes each job and its pods as soon as the job finishes. 
 
 Know the limits before you use it:
 
-- Pod logs and exit codes are gone by the time you look for them.
+- Pod logs are gone by the time you look for them.
+- The operator reads the exit code and the termination message of Locust when the job finishes. If the pod is gone by then, the test only has the message `Test failed` or `Test completed successfully`.
 - If a worker crashes, its pods are gone before the operator can say why. The test fails, and the message only says that `Job "my-test-worker" failed and was then deleted`, plus what the job itself reported.
 - If the operator is not running at the moment a job is deleted, for example during an upgrade, it cannot know the result. It does not run the test again. The test becomes `Failed` with the reason `ResultUnknown`. The same can happen with any short TTL. A TTL that is longer than an operator restart avoids it.
 
@@ -160,12 +161,15 @@ In your pipeline:
 # Run the test
 kubectl apply -f locusttest.yaml
 
-# Wait for completion
-kubectl wait --for=jsonpath='{.status.phase}'=Succeeded \
+# Wait until the test has passed or failed
+kubectl wait --for=condition=TestCompleted \
   locusttest/ci-test --timeout=10m
 
 # Collect results within the 60-second TTL window
 kubectl logs job/ci-test-master > results.log
+
+# Fail the pipeline unless the test passed
+test "$(kubectl get locusttest ci-test -o jsonpath='{.status.phase}')" = "Succeeded"
 
 # Jobs and pods will be cleaned up after the TTL expires
 # CR persists for historical tracking

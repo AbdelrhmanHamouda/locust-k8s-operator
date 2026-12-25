@@ -1,0 +1,201 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
+)
+
+// maxQuotedLength limits how much text from elsewhere goes into a condition, in
+// characters. A container can leave 4096 bytes, and the API server can quote
+// large parts of a rejected object.
+const maxQuotedLength = 1024
+
+// Reasons in the terminated state of a container. They are string contracts of
+// the kubelet and the container runtimes.
+const (
+	reasonOOMKilled = "OOMKilled"
+	// The kubelet lost track of the container. The exit code is made up.
+	reasonContainerStatusUnknown = "ContainerStatusUnknown"
+	// The container never ran. The message says why.
+	reasonStartError         = "StartError"
+	reasonContainerCannotRun = "ContainerCannotRun"
+)
+
+// Exit codes of a process that was ended by a signal: 128 plus its number.
+const (
+	exitCodeSIGKILL = 137
+	exitCodeSIGTERM = 143
+)
+
+// containerExit is how a container ended, as far as the status may show it.
+type containerExit struct {
+	unknown    bool // only podFailure is set
+	code       int32
+	reason     string
+	message    string // the termination message, sanitised
+	podFailure string // why Kubernetes ended the whole pod, such as an eviction
+}
+
+func newContainerExit(pod *corev1.Pod, name string, state *corev1.ContainerStateTerminated) containerExit {
+	exit := containerExit{code: state.ExitCode, reason: sanitise(state.Reason), podFailure: podFailure(pod.Status.Reason, pod.Status.Message)}
+	if !showsLogs(pod, name) {
+		exit.message = sanitise(state.Message)
+	}
+	return exit
+}
+
+// newUnknownExit returns why the pod failed when its containers do not tell, or
+// nil. The kubelet can refuse a pod before any container exists. When a node is
+// lost, the containers stay Running in the status.
+func newUnknownExit(pod *corev1.Pod) *containerExit {
+	failure := podFailure(pod.Status.Reason, pod.Status.Message)
+	for _, c := range pod.Status.Conditions {
+		if failure == "" && c.Type == corev1.DisruptionTarget && c.Status == corev1.ConditionTrue {
+			failure = podFailure(c.Reason, c.Message)
+		}
+	}
+	if failure == "" {
+		return nil
+	}
+	return &containerExit{unknown: true, podFailure: failure}
+}
+
+func podFailure(reason, message string) string {
+	reason, message = sanitise(reason), sanitise(message)
+	if reason == "" || message == "" {
+		return reason
+	}
+	return reason + ": " + message
+}
+
+// showsLogs reports whether the termination message of a container can be the
+// end of its logs. Logs can contain secrets, and more people can read a
+// LocustTest than the logs of its pods. The operator never asks for this, but an
+// admission webhook or an injected container can.
+func showsLogs(pod *corev1.Pod, name string) bool {
+	return slices.ContainsFunc(slices.Concat(pod.Spec.InitContainers, pod.Spec.Containers), func(c corev1.Container) bool {
+		return c.Name == name && c.TerminationMessagePolicy == corev1.TerminationMessageFallbackToLogsOnError
+	})
+}
+
+// describe says how the container ended. Codes that only mean something to
+// Locust are not explained: it uses 1 for failed requests as well as for a
+// broken locustfile, and 2 for wrong arguments as well as for internal errors.
+func (e containerExit) describe(subject string) string {
+	var text string
+	switch e.reason {
+	case reasonContainerStatusUnknown:
+		text = subject + " ended with an unknown exit code"
+	case reasonStartError, reasonContainerCannotRun:
+		text = subject + " could not be started"
+	default:
+		text = fmt.Sprintf("%s exited with code %d%s", subject, e.code, e.explanation())
+	}
+	if e.message != "" {
+		text += ": " + e.message
+	}
+	return text + e.describePodFailure()
+}
+
+func (e containerExit) describePodFailure() string {
+	if e.podFailure == "" {
+		return ""
+	}
+	return ". The pod failed with reason " + e.podFailure
+}
+
+func (e containerExit) explanation() string {
+	switch {
+	case e.reason == reasonOOMKilled:
+		return " (OOMKilled, out of memory)"
+	case e.reason != "" && e.reason != "Error" && e.reason != "Completed":
+		return fmt.Sprintf(" (%s)", e.reason)
+	case e.code == exitCodeSIGKILL:
+		return " (SIGKILL)"
+	case e.code == exitCodeSIGTERM:
+		return " (SIGTERM)"
+	}
+	return ""
+}
+
+// findMasterExit returns how the Locust container of the master pod ended. If
+// that is unknown, it returns why the pod failed, or nil if that is unknown too.
+//
+// The Job can be seen to finish before the cache has the final state of its pod,
+// and the phase that follows is final. So if the cache does not have the state,
+// the API server is asked, once. The state can be missing there too: the pod may
+// be gone, or count as failed because it is being deleted while it still runs.
+// The result does not wait for it, nor for a failed request.
+func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.LocustTest, master observedJob) *containerExit {
+	if master.job == nil {
+		return nil
+	}
+	var unknown *containerExit
+	for _, reader := range []client.Reader{r.Client, r.APIReader} {
+		pods := &corev1.PodList{}
+		if err := reader.List(ctx, pods, client.InNamespace(lt.Namespace),
+			client.MatchingLabels{resources.LabelPodName: master.name}); err != nil {
+			logf.FromContext(ctx).Error(err, "Failed to read the master pod, its exit code will not be reported")
+			continue
+		}
+		for _, pod := range pods.Items {
+			if !metav1.IsControlledBy(&pod, master.job) {
+				continue
+			}
+			for _, status := range pod.Status.ContainerStatuses {
+				// The Locust container has the same name as the Job
+				if status.Name == master.name && status.State.Terminated != nil {
+					exit := newContainerExit(&pod, status.Name, status.State.Terminated)
+					return &exit
+				}
+			}
+			if exit := newUnknownExit(&pod); exit != nil {
+				unknown = exit
+			}
+		}
+	}
+	return unknown
+}
+
+// sanitise makes text from elsewhere fit for a condition message: one line, no
+// control characters, limited length.
+func sanitise(text string) string {
+	words := strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+	return truncate(strings.Join(words, " "))
+}
+
+// truncate cuts text to maxQuotedLength characters.
+func truncate(text string) string {
+	runes := []rune(text)
+	if len(runes) <= maxQuotedLength {
+		return text
+	}
+	return string(runes[:maxQuotedLength]) + "..."
+}

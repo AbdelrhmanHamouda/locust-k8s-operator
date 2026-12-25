@@ -37,10 +37,6 @@ import (
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 )
 
-// maxServerMessageLength limits how much of an API server message goes into a
-// condition. The server can quote large parts of the rejected object.
-const maxServerMessageLength = 1024
-
 // observeJobs finds out what happened to the two Jobs of a test. It returns an
 // observation with a problem if one of the names is taken by another object, or
 // if the worker Job can no longer be built from the same spec as the master Job.
@@ -302,7 +298,7 @@ func isInvalidField(err error) bool {
 func createFailed(kind, name string, err error) *problem {
 	return &problem{
 		reason:  locustv2.ReasonResourceCreateFailed,
-		message: fmt.Sprintf("Failed to create %s %q, will try again: %s", kind, name, shortened(err)),
+		message: fmt.Sprintf("Failed to create %s %q, will try again: %s", kind, name, truncate(err.Error())),
 	}
 }
 
@@ -323,7 +319,7 @@ func nameProblem(lt *locustv2.LocustTest, obj client.Object, kind string) *probl
 
 	holder := "has no owner"
 	if owner != nil {
-		holder = fmt.Sprintf("belongs to %s %q", owner.Kind, owner.Name)
+		holder = "belongs to " + truncate(fmt.Sprintf("%s %q", owner.Kind, owner.Name))
 	}
 	if !obj.GetDeletionTimestamp().IsZero() {
 		return &problem{
@@ -346,14 +342,5 @@ func isLocustTest(ref *metav1.OwnerReference) bool {
 
 // rejectedMessage describes a create request that the API server refused.
 func rejectedMessage(kind, name string, err error) string {
-	return fmt.Sprintf("The API server rejected %s %q: %s", kind, name, shortened(err))
-}
-
-// shortened returns the text of an error, cut to a length that suits a condition.
-func shortened(err error) string {
-	text := []rune(err.Error())
-	if len(text) > maxServerMessageLength {
-		text = append(text[:maxServerMessageLength], []rune("...")...)
-	}
-	return string(text)
+	return fmt.Sprintf("The API server rejected %s %q: %s", kind, name, truncate(err.Error()))
 }
