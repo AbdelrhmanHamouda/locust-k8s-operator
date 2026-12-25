@@ -26,7 +26,9 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -347,7 +349,7 @@ func TestNextStatus_Phase(t *testing.T) {
 				pods: unhealthyPods(locustv2.ReasonPodImagePullError)},
 			want:    locustv2.PhaseFailed,
 			reason:  locustv2.ReasonResourcesFailed,
-			message: "Test failed",
+			message: "ImagePullError: 1 pod(s) affected [test-worker-xyz]",
 		},
 	}
 
@@ -390,6 +392,42 @@ func TestNextStatus_Phase(t *testing.T) {
 			// The same observation again must not change anything
 			lt.Status = status
 			assert.Equal(t, status, nextStatus(lt, tt.obs))
+		})
+	}
+}
+
+func TestNextStatus_CompletedMessage(t *testing.T) {
+	const reason = "p95 910 ms is above 800 ms"
+	running := jobWith(1)
+	tests := []struct {
+		name   string
+		master *batchv1.Job
+		exit   *containerExit
+		pods   *PodHealthStatus
+		want   string
+	}{
+		{name: "failed", master: jobWith(0, batchv1.JobFailed), exit: &containerExit{code: 1, message: reason},
+			want: "Locust exited with code 1: " + reason},
+		{name: "failed, exit unknown", master: jobWith(0, batchv1.JobFailed), want: "Test failed"},
+		{name: "failed, but Locust did not", master: jobWith(0, batchv1.JobFailed), exit: &containerExit{podFailure: "Evicted: low on memory"},
+			want: "Test failed, but Locust exited with code 0. The pod failed with reason Evicted: low on memory"},
+		{name: "complete", master: jobWith(0, batchv1.JobComplete), exit: &containerExit{}, want: "Test completed successfully"},
+		{name: "complete, exit unknown", master: jobWith(0, batchv1.JobComplete), want: "Test completed successfully"},
+		{name: "complete with a message", master: jobWith(0, batchv1.JobComplete), exit: &containerExit{message: "p95 310 ms"},
+			want: "Test completed successfully: p95 310 ms"},
+		{name: "master pod failed before its Job", master: running, exit: &containerExit{code: 1, message: reason},
+			pods: unhealthyPods(locustv2.ReasonPodCrashLoop), want: "Locust exited with code 1: " + reason},
+		{name: "worker pod failed, master ended well", master: running, exit: &containerExit{},
+			pods: unhealthyPods(locustv2.ReasonPodCrashLoop), want: "CrashLoopBackOff: 1 pod(s) affected [test-worker-xyz]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status := nextStatus(newStatusTestCR(locustv2.PhaseRunning), observation{now: testNow,
+				master: present("m", tt.master), worker: present("w", jobWith(1)), masterExit: tt.exit, pods: tt.pods})
+			assert.Equal(t, tt.want, findCondition(status.Conditions, locustv2.ConditionTypeTestCompleted).Message)
+			if status.Phase == locustv2.PhaseFailed {
+				assert.Equal(t, tt.want, findCondition(status.Conditions, locustv2.ConditionTypeReady).Message)
+			}
 		})
 	}
 }
@@ -445,25 +483,38 @@ func TestNextStatus_JobsCreatedCondition(t *testing.T) {
 }
 
 func TestNextStatus_Workers(t *testing.T) {
+	job := func(active int32, ready *int32, succeeded int32, uncounted ...types.UID) *batchv1.Job {
+		return &batchv1.Job{Status: batchv1.JobStatus{Active: active, Ready: ready, Succeeded: succeeded,
+			UncountedTerminatedPods: &batchv1.UncountedTerminatedPods{Succeeded: uncounted}}}
+	}
 	tests := []struct {
-		name      string
-		worker    observedJob
-		connected int32
-		reason    string
+		name    string
+		before  int32
+		worker  observedJob
+		want    int32
+		reason  string
+		message string
 	}{
-		{"none active", present("w", jobWith(0)), 0, locustv2.ReasonWorkersMissing},
-		{"some active", present("w", jobWith(2)), 2, locustv2.ReasonWorkersMissing},
-		{"all active", present("w", jobWith(3)), 3, locustv2.ReasonAllWorkersConnected},
-		{"Job not found", missing("w"), 0, locustv2.ReasonWaitingForWorkers},
+		{"all pods pending", 0, present("w", jobWith(3)), 0, locustv2.ReasonWorkersMissing, "0/3 workers became ready"},
+		{"some ready", 0, present("w", job(3, ptr.To(int32(2)), 0)), 2, locustv2.ReasonWorkersMissing, "2/3 workers became ready"},
+		{"all ready", 2, present("w", job(3, ptr.To(int32(3)), 0)), 3, locustv2.ReasonAllWorkersConnected, "3/3 workers became ready"},
+		{"some have ended", 0, present("w", job(1, ptr.To(int32(1)), 1, "uid")), 3, locustv2.ReasonAllWorkersConnected, "3/3 workers became ready"},
+		{"not ready any more, not counted yet", 3, present("w", job(3, ptr.To(int32(0)), 0)), 3, locustv2.ReasonAllWorkersConnected, "3/3 workers became ready"},
+		{"crashed", 3, present("w", jobWith(0, batchv1.JobFailed)), 3, locustv2.ReasonAllWorkersConnected, "3/3 workers became ready"},
+		{"Job deleted, last state known", 0, gone("w", job(0, nil, 3)), 3, locustv2.ReasonAllWorkersConnected, "3/3 workers became ready"},
+		{"Job not found", 2, missing("w"), 2, locustv2.ReasonWaitingForWorkers, "Waiting for workers to become ready"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			lt := newStatusTestCR(locustv2.PhaseRunning)
+			lt.Status.ConnectedWorkers = tt.before
 			status := nextStatus(lt, observation{now: testNow, master: present("m", jobWith(1)), worker: tt.worker})
-			assert.Equal(t, tt.connected, status.ConnectedWorkers)
+			assert.Equal(t, tt.want, status.ConnectedWorkers)
 			cond := findCondition(status.Conditions, locustv2.ConditionTypeWorkersConnected)
 			require.NotNil(t, cond)
 			assert.Equal(t, tt.reason, cond.Reason)
+			assert.Equal(t, tt.message, cond.Message)
+			assert.Equal(t, tt.reason == locustv2.ReasonAllWorkersConnected, cond.Status == metav1.ConditionTrue)
 		})
 	}
 }
@@ -544,10 +595,18 @@ func TestUpdateStatus_Events(t *testing.T) {
 			want: []string{"Warning TestFailed Load test execution failed"},
 		},
 		{
+			name: "Running to Failed, exit known", phase: locustv2.PhaseRunning,
+			obs: with(func(o *observation) {
+				o.master = present("m", jobWith(0, batchv1.JobFailed))
+				o.masterExit = &containerExit{code: 1, message: "too slow"}
+			}),
+			want: []string{"Warning TestFailed Load test execution failed: Locust exited with code 1: too slow"},
+		},
+		{
 			name: "Job deleted", phase: locustv2.PhaseRunning,
 			obs: with(func(o *observation) { o.worker = gone("w", jobWith(3)) }),
 			want: []string{
-				"Warning TestFailed Load test execution failed",
+				`Warning TestFailed Load test execution failed: Job "w" was deleted before the test finished. ` + msgRunAgain,
 				`Warning JobDeleted Job "w" was deleted before the test finished. ` + msgRunAgain,
 			},
 		},
@@ -555,7 +614,7 @@ func TestUpdateStatus_Events(t *testing.T) {
 			name: "unhealthy pods", phase: locustv2.PhaseRunning,
 			obs: with(func(o *observation) { o.pods = unhealthyPods(locustv2.ReasonPodConfigError) }),
 			want: []string{
-				"Warning TestFailed Load test execution failed",
+				"Warning TestFailed Load test execution failed: ConfigurationError: 1 pod(s) affected [test-worker-xyz]",
 				"Warning PodFailure ConfigurationError: 1 pod(s) affected [test-worker-xyz]",
 			},
 		},
@@ -573,7 +632,7 @@ func TestUpdateStatus_Events(t *testing.T) {
 			name: "spec changed", phase: locustv2.PhasePending,
 			obs: observation{problem: &problem{reason: locustv2.ReasonSpecChanged, message: "changed", permanent: true}},
 			want: []string{
-				"Warning TestFailed Load test execution failed",
+				"Warning TestFailed Load test execution failed: changed",
 				"Warning SpecChanged changed",
 			},
 		},
@@ -581,7 +640,7 @@ func TestUpdateStatus_Events(t *testing.T) {
 			name: "result unknown", phase: locustv2.PhaseRunning,
 			obs: with(func(o *observation) { o.master = gone("m", nil) }),
 			want: []string{
-				"Warning TestFailed Load test execution failed",
+				`Warning TestFailed Load test execution failed: Job "m" no longer exists. It may have finished before it was deleted, so the result is unknown. ` + msgRunAgain,
 				`Warning ResultUnknown Job "m" no longer exists. It may have finished before it was deleted, so the result is unknown. ` + msgRunAgain,
 			},
 		},

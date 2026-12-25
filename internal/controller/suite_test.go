@@ -60,6 +60,33 @@ const (
 	interval = time.Millisecond * 250
 )
 
+// podsLagLabel marks namespaces whose pods the operator sees without a status, as
+// if the cache had not received it yet.
+const podsLagLabel = "test.locust.io/pods-lag"
+
+// laggingPods is the manager's client with that delay.
+type laggingPods struct{ client.Client }
+
+func (c *laggingPods) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if err := c.Client.List(ctx, list, opts...); err != nil {
+		return err
+	}
+	pods, ok := list.(*corev1.PodList)
+	if !ok || len(pods.Items) == 0 {
+		return nil
+	}
+	namespace := &corev1.Namespace{}
+	if err := k8sClient.Get(ctx, client.ObjectKey{Name: pods.Items[0].Namespace}, namespace); err != nil {
+		return err
+	}
+	if _, lags := namespace.Labels[podsLagLabel]; lags {
+		for i := range pods.Items {
+			pods.Items[i].Status = corev1.PodStatus{}
+		}
+	}
+	return nil
+}
+
 func TestControllers(t *testing.T) {
 	RegisterFailHandler(Fail)
 
@@ -121,7 +148,7 @@ var _ = BeforeSuite(func() {
 	operatorConfig, err := config.LoadConfig()
 	Expect(err).NotTo(HaveOccurred())
 	err = (&LocustTestReconciler{
-		Client:    k8sManager.GetClient(),
+		Client:    &laggingPods{Client: k8sManager.GetClient()},
 		APIReader: k8sManager.GetAPIReader(),
 		Scheme:    k8sManager.GetScheme(),
 		Config:    operatorConfig,

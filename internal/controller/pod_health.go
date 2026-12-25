@@ -46,6 +46,10 @@ const (
 	msgAllPodsHealthy                = "All pods are healthy"
 )
 
+// maxNamedPods limits how many pods a condition message names. A test can have
+// hundreds of workers, and Kubernetes rejects messages over 32768 bytes.
+const maxNamedPods = 5
+
 // secretRegex matches the kubelet's messages about a missing Secret or key.
 var secretRegex = regexp.MustCompile(`(?:^secrets? "|in Secret )`)
 
@@ -61,6 +65,7 @@ type PodHealthStatus struct {
 // PodFailureInfo contains details about a failed pod.
 type PodFailureInfo struct {
 	Name         string
+	Job          string // name of the Job that the pod belongs to
 	FailureType  string
 	ErrorMessage string
 }
@@ -125,6 +130,9 @@ func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.
 	var failedPods []PodFailureInfo
 	for _, pod := range podList.Items {
 		if failure := analyzePodFailure(&pod, lt); failure != nil {
+			if owner := metav1.GetControllerOf(&pod); owner != nil {
+				failure.Job = owner.Name
+			}
 			failedPods = append(failedPods, *failure)
 		}
 	}
@@ -158,7 +166,7 @@ func analyzePodFailure(pod *corev1.Pod, lt *locustv2.LocustTest) *PodFailureInfo
 			return &PodFailureInfo{
 				Name:         pod.Name,
 				FailureType:  locustv2.ReasonPodSchedulingError,
-				ErrorMessage: condition.Message,
+				ErrorMessage: sanitise(condition.Message),
 			}
 		}
 	}
@@ -178,14 +186,14 @@ func analyzePodFailure(pod *corev1.Pod, lt *locustv2.LocustTest) *PodFailureInfo
 
 	// Check init containers
 	for _, initStatus := range pod.Status.InitContainerStatuses {
-		if failure := analyzeContainerStatus(pod.Name, initStatus, true, nativeSidecars[initStatus.Name], lt); failure != nil {
+		if failure := analyzeContainerStatus(pod, initStatus, true, nativeSidecars[initStatus.Name], lt); failure != nil {
 			return failure
 		}
 	}
 
 	// Check main containers
 	for _, containerStatus := range pod.Status.ContainerStatuses {
-		if failure := analyzeContainerStatus(pod.Name, containerStatus, false, false, lt); failure != nil {
+		if failure := analyzeContainerStatus(pod, containerStatus, false, false, lt); failure != nil {
 			return failure
 		}
 	}
@@ -199,33 +207,36 @@ func analyzePodFailure(pod *corev1.Pod, lt *locustv2.LocustTest) *PodFailureInfo
 // Native sidecars have their Terminated state ignored because kubelet SIGTERMs them at
 // pod end-of-life; genuine failures still surface via the Waiting checks (CrashLoopBackOff,
 // ImagePullBackOff, CreateContainerConfigError), which run for all containers.
-func analyzeContainerStatus(podName string, status corev1.ContainerStatus, isInitContainer bool, isNativeSidecar bool, lt *locustv2.LocustTest) *PodFailureInfo {
+func analyzeContainerStatus(pod *corev1.Pod, status corev1.ContainerStatus, isInitContainer bool, isNativeSidecar bool, lt *locustv2.LocustTest) *PodFailureInfo {
 	// Check waiting state
 	if status.State.Waiting != nil {
 		waiting := status.State.Waiting
 		reason := waiting.Reason
-		message := waiting.Message
+		message := sanitise(waiting.Message)
 
 		switch {
 		case reason == reasonCreateContainerConfigError:
 			// Extract ConfigMap name if this is a config error
 			enhancedMsg := extractConfigMapError(message, lt)
 			return &PodFailureInfo{
-				Name:         podName,
+				Name:         pod.Name,
 				FailureType:  locustv2.ReasonPodConfigError,
 				ErrorMessage: enhancedMsg,
 			}
 
 		case reason == "ImagePullBackOff" || reason == "ErrImagePull" || strings.Contains(reason, "ImagePull"):
 			return &PodFailureInfo{
-				Name:         podName,
+				Name:         pod.Name,
 				FailureType:  locustv2.ReasonPodImagePullError,
 				ErrorMessage: message,
 			}
 
 		case reason == reasonCrashLoopBackOff:
+			if last := status.LastTerminationState.Terminated; last != nil {
+				message += ". " + newContainerExit(pod, status.Name, last).describe("Container "+status.Name)
+			}
 			return &PodFailureInfo{
-				Name:         podName,
+				Name:         pod.Name,
 				FailureType:  locustv2.ReasonPodCrashLoop,
 				ErrorMessage: message,
 			}
@@ -244,9 +255,9 @@ func analyzeContainerStatus(podName string, status corev1.ContainerStatus, isIni
 				failureType = locustv2.ReasonPodCrashLoop
 			}
 			return &PodFailureInfo{
-				Name:         podName,
+				Name:         pod.Name,
 				FailureType:  failureType,
-				ErrorMessage: fmt.Sprintf("Container %s exited with code %d: %s", status.Name, terminated.ExitCode, terminated.Reason),
+				ErrorMessage: newContainerExit(pod, status.Name, terminated).describe("Container " + status.Name),
 			}
 		}
 	}
@@ -327,10 +338,16 @@ func buildFailureMessage(failures []PodFailureInfo) (string, string) {
 		}
 	}
 
-	// Build message for primary failure type
-	podNames := make([]string, len(primaryFailures))
-	for i, f := range primaryFailures {
-		podNames[i] = f.Name
+	// Build message for primary failure type. The cache returns the pods in any
+	// order, so sort them to always name the same ones.
+	slices.SortFunc(primaryFailures, func(a, b PodFailureInfo) int { return strings.Compare(a.Name, b.Name) })
+	var podNames []string
+	for _, f := range primaryFailures[:min(len(primaryFailures), maxNamedPods)] {
+		podNames = append(podNames, f.Name)
+	}
+	names := strings.Join(podNames, ", ")
+	if more := len(primaryFailures) - len(podNames); more > 0 {
+		names += fmt.Sprintf(" and %d more", more)
 	}
 
 	// Get first error message as example
@@ -339,7 +356,7 @@ func buildFailureMessage(failures []PodFailureInfo) (string, string) {
 	message := fmt.Sprintf("%s: %d pod(s) affected [%s]: %s",
 		primaryType,
 		len(primaryFailures),
-		strings.Join(podNames, ", "),
+		names,
 		exampleError,
 	)
 

@@ -21,7 +21,8 @@ const (
 	// ConditionTypeReady indicates all resources are created and ready.
 	ConditionTypeReady = "Ready"
 
-	// ConditionTypeWorkersConnected indicates workers have connected to master.
+	// ConditionTypeWorkersConnected indicates that all worker pods became ready.
+	// The operator cannot see whether they have connected to the master.
 	ConditionTypeWorkersConnected = "WorkersConnected"
 
 	// ConditionTypeTestCompleted indicates the test has finished.

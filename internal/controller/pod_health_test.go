@@ -387,7 +387,8 @@ func TestAnalyzeContainerStatus(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := analyzeContainerStatus("test-pod", tt.status, tt.isInitContainer, tt.isNativeSidecar, lt)
+			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "test-pod"}}
+			result := analyzeContainerStatus(pod, tt.status, tt.isInitContainer, tt.isNativeSidecar, lt)
 			if tt.expectedNil {
 				assert.Nil(t, result)
 			} else {
@@ -397,6 +398,23 @@ func TestAnalyzeContainerStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAnalyzeContainerStatus_Message(t *testing.T) {
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "test-pod"}}
+	last := &corev1.ContainerStateTerminated{ExitCode: 3, Reason: "Error", Message: "bad\nconfig"}
+
+	crashed := analyzeContainerStatus(pod, corev1.ContainerStatus{
+		Name: "locust", State: corev1.ContainerState{Terminated: last}}, false, false, nil)
+	require.NotNil(t, crashed)
+	assert.Equal(t, "Container locust exited with code 3: bad config", crashed.ErrorMessage)
+
+	restarting := analyzeContainerStatus(pod, corev1.ContainerStatus{
+		Name:                 "sidecar",
+		State:                corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reasonCrashLoopBackOff, Message: "back-off 10s"}},
+		LastTerminationState: corev1.ContainerState{Terminated: last}}, true, true, nil)
+	require.NotNil(t, restarting)
+	assert.Equal(t, "back-off 10s. Container sidecar exited with code 3: bad config", restarting.ErrorMessage)
 }
 
 // --- extractConfigMapError tests ---
@@ -614,6 +632,21 @@ func TestBuildFailureMessage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBuildFailureMessage_ManyPods(t *testing.T) {
+	failures := func(count int) []PodFailureInfo {
+		var list []PodFailureInfo
+		for i := count; i > 0; i-- { // not sorted by name
+			list = append(list, PodFailureInfo{Name: fmt.Sprintf("pod-%03d", i),
+				FailureType: locustv2.ReasonPodCrashLoop, ErrorMessage: fmt.Sprintf("error %d", i)})
+		}
+		return list
+	}
+	_, message := buildFailureMessage(failures(5))
+	assert.Equal(t, "CrashLoopBackOff: 5 pod(s) affected [pod-001, pod-002, pod-003, pod-004, pod-005]: error 1", message)
+	_, message = buildFailureMessage(failures(500))
+	assert.Equal(t, "CrashLoopBackOff: 500 pod(s) affected [pod-001, pod-002, pod-003, pod-004, pod-005 and 495 more]: error 1", message)
 }
 
 // --- findOldestPodCreationTime tests ---

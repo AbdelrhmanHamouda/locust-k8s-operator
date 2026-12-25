@@ -29,6 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 )
@@ -376,7 +377,7 @@ var _ = Describe("LocustTest Controller Integration", func() {
 					}
 					now := metav1.Now()
 					job.Status.StartTime = &now
-					job.Status.Active = 1
+					job.Status.Active, job.Status.Ready = 1, ptr.To(int32(1))
 					return k8sClient.Status().Update(ctx, job)
 				}, timeout, interval).Should(Succeed())
 			}

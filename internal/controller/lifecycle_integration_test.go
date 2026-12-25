@@ -114,19 +114,7 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			Expect(ready.Message).To(ContainSubstring(part))
 		}
 	}
-	setActive := func(name string, active int32) {
-		GinkgoHelper()
-		Eventually(func(g Gomega) {
-			job := getJob(g, name)
-			if job.Status.StartTime == nil {
-				now := metav1.Now()
-				job.Status.StartTime = &now
-			}
-			job.Status.Active = active
-			g.Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
-		}, timeout, interval).Should(Succeed())
-	}
-	complete := func(name string) {
+	updateJob := func(name string, change func(job *batchv1.Job, now metav1.Time)) {
 		GinkgoHelper()
 		Eventually(func(g Gomega) {
 			job := getJob(g, name)
@@ -134,14 +122,55 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			if job.Status.StartTime == nil { // immutable once set
 				job.Status.StartTime = &now
 			}
+			change(job, now)
+			g.Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+		}, timeout, interval).Should(Succeed())
+	}
+	setActive := func(name string, active int32) {
+		GinkgoHelper()
+		updateJob(name, func(job *batchv1.Job, _ metav1.Time) { job.Status.Active = active })
+	}
+	complete := func(name string) {
+		GinkgoHelper()
+		updateJob(name, func(job *batchv1.Job, now metav1.Time) {
 			job.Status.CompletionTime = &now
 			job.Status.Active, job.Status.Succeeded = 0, 1
 			job.Status.Conditions = []batchv1.JobCondition{
 				{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: now},
 				{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: now},
 			}
-			g.Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
-		}, timeout, interval).Should(Succeed())
+		})
+	}
+	fail := func(name string) {
+		GinkgoHelper()
+		updateJob(name, func(job *batchv1.Job, now metav1.Time) {
+			job.Status.Active, job.Status.Failed = 0, 1
+			job.Status.Conditions = []batchv1.JobCondition{
+				{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue, LastTransitionTime: now},
+				{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, LastTransitionTime: now},
+			}
+		})
+	}
+	// exitPod creates the pod of a Job and lets its Locust container end.
+	exitPod := func(jobName string, code int32, message string) {
+		GinkgoHelper()
+		var job *batchv1.Job
+		Eventually(func(g Gomega) { job = getJob(g, jobName) }, timeout, interval).Should(Succeed())
+		pod := podOf(job, exited(code, "Error", message))
+		final := pod.Status
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		original := pod.DeepCopy()
+		pod.Status = final
+		pod.Status.Phase = corev1.PodFailed
+		Expect(k8sClient.Status().Patch(ctx, pod, client.MergeFrom(original))).To(Succeed())
+	}
+	expectCompleted := func(lt *locustv2.LocustTest, reason, message string) {
+		GinkgoHelper()
+		completed := findCondition(lt.Status.Conditions, locustv2.ConditionTypeTestCompleted)
+		Expect(completed).NotTo(BeNil())
+		Expect(completed.Status).To(Equal(metav1.ConditionTrue))
+		Expect(completed.Reason).To(Equal(reason))
+		Expect(completed.Message).To(Equal(message))
 	}
 	deleteNow := func(obj client.Object, name string) {
 		GinkgoHelper()
@@ -299,6 +328,86 @@ var _ = Describe("LocustTest Lifecycle", func() {
 
 		expectPhase("ttl-zero", locustv2.PhaseSucceeded)
 		Consistently(func() bool { return jobExists("ttl-zero-master") || jobExists("ttl-zero-worker") }, settle, interval).Should(BeFalse())
+	})
+
+	It("reports why Locust failed", func() {
+		Expect(k8sClient.Create(ctx, newTest("reason"))).To(Succeed())
+		exitPod("reason-master", 1, "p95 910 ms\nis above 800 ms\n")
+		fail("reason-master")
+
+		const message = "Locust exited with code 1: p95 910 ms is above 800 ms"
+		lt := expectPhase("reason", locustv2.PhaseFailed)
+		expectCompleted(lt, locustv2.ReasonTestFailed, message)
+		expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourcesFailed, message)
+		Eventually(func(g Gomega) {
+			events := &corev1.EventList{}
+			g.Expect(k8sClient.List(ctx, events, client.InNamespace(namespace))).To(Succeed())
+			g.Expect(events.Items).To(ContainElement(HaveField("Message", "Load test execution failed: "+message)))
+		}, timeout, interval).Should(Succeed())
+	})
+
+	It("reports the message of a test that passed", func() {
+		Expect(k8sClient.Create(ctx, newTest("passed"))).To(Succeed())
+		exitPod("passed-master", 0, "p95 310 ms")
+		complete("passed-master")
+		expectCompleted(expectPhase("passed", locustv2.PhaseSucceeded), locustv2.ReasonTestSucceeded,
+			"Test completed successfully: p95 310 ms")
+	})
+
+	It("reports why Locust failed when the cache does not have the final state of the pod", func() {
+		original := &corev1.Namespace{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: namespace}, original)).To(Succeed())
+		lagging := original.DeepCopy()
+		lagging.Labels[podsLagLabel] = ""
+		Expect(k8sClient.Patch(ctx, lagging, client.MergeFrom(original))).To(Succeed())
+
+		Expect(k8sClient.Create(ctx, newTest("race"))).To(Succeed())
+		exitPod("race-master", 1, "too slow")
+		fail("race-master")
+		expectCompleted(expectPhase("race", locustv2.PhaseFailed), locustv2.ReasonTestFailed,
+			"Locust exited with code 1: too slow")
+	})
+
+	It("does not wait for the pod of a finished Job that is gone", func() {
+		Expect(k8sClient.Create(ctx, newTest("no-pod"))).To(Succeed())
+		fail("no-pod-master")
+		expectCompleted(expectPhase("no-pod", locustv2.PhaseFailed), locustv2.ReasonTestFailed, "Test failed")
+	})
+
+	It("counts ready workers, and keeps the number when they end", func() {
+		workers := func(active, ready, succeeded int32) {
+			GinkgoHelper()
+			updateJob("ready-worker", func(job *batchv1.Job, _ metav1.Time) {
+				job.Status.Active, job.Status.Ready, job.Status.Succeeded = active, &ready, succeeded
+			})
+		}
+		expectWorkers := func(count int32, status metav1.ConditionStatus, message string) {
+			GinkgoHelper()
+			Eventually(func(g Gomega) {
+				lt := getTest(g, "ready")
+				g.Expect(lt.Status.ConnectedWorkers).To(Equal(count))
+				cond := findCondition(lt.Status.Conditions, locustv2.ConditionTypeWorkersConnected)
+				g.Expect(cond).NotTo(BeNil())
+				g.Expect(cond.Status).To(Equal(status))
+				g.Expect(cond.Message).To(Equal(message))
+			}, timeout, interval).Should(Succeed())
+		}
+
+		Expect(k8sClient.Create(ctx, newTest("ready"))).To(Succeed())
+		workers(2, 0, 0)
+		expectWorkers(0, metav1.ConditionFalse, "0/2 workers became ready")
+		// Pods that are only active do not count
+		Consistently(func(g Gomega) {
+			g.Expect(getTest(g, "ready").Status.ConnectedWorkers).To(BeZero())
+		}, settle, interval).Should(Succeed())
+		workers(2, 1, 0)
+		expectWorkers(1, metav1.ConditionFalse, "1/2 workers became ready")
+		workers(2, 2, 0)
+		expectWorkers(2, metav1.ConditionTrue, "2/2 workers became ready")
+		workers(0, 0, 2)
+		complete("ready-master")
+		expectPhase("ready", locustv2.PhaseSucceeded)
+		expectWorkers(2, metav1.ConditionTrue, "2/2 workers became ready")
 	})
 
 	It("creates a deleted Service again and leaves the Jobs alone", func() {

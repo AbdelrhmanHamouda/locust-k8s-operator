@@ -431,6 +431,18 @@ func TestDetectFlagConflicts_WithoutConflict(t *testing.T) {
 	assert.Empty(t, conflicts)
 }
 
+// The documentation tells users to set this flag, whose name starts like one that
+// the operator manages.
+func TestBuildMasterCommand_ExpectWorkersMaxWait(t *testing.T) {
+	for _, extraArgs := range [][]string{{"--expect-workers-max-wait=300"}, {"--expect-workers-max-wait", "300"}} {
+		assert.Empty(t, detectFlagConflicts(extraArgs))
+
+		cmd := BuildMasterCommand(&locustv2.MasterSpec{Command: testCommandSeed, ExtraArgs: extraArgs}, 5, false, logr.Discard())
+		assert.Contains(t, cmd, "--expect-workers=5")
+		assert.Equal(t, extraArgs, cmd[len(cmd)-len(extraArgs):])
+	}
+}
+
 func TestDetectFlagConflicts_WithOtelConflict(t *testing.T) {
 	extraArgs := []string{"--otel"}
 

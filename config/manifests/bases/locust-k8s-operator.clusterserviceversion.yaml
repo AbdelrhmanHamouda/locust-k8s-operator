@@ -117,10 +117,10 @@ spec:
         x-descriptors:
         - urn:alm:descriptor:io.kubernetes.conditions
       - description: |-
-          ConnectedWorkers is the approximate number of connected workers,
-          derived from the worker Job's Active pod count (Job.Status.Active).
-          This is an approximation as Kubernetes Job.Status.Active may lag behind
-          actual Locust worker connections.
+          ConnectedWorkers is the number of worker pods that became ready, from the
+          status of the worker Job. It does not go down when workers end, so a
+          finished test still shows how many there were. The operator cannot see
+          whether a worker has connected to the Locust master.
         displayName: Connected Workers
         path: connectedWorkers
         x-descriptors:
@@ -168,10 +168,10 @@ spec:
         x-descriptors:
         - urn:alm:descriptor:io.kubernetes.conditions
       - description: |-
-          ConnectedWorkers is the approximate number of connected workers,
-          derived from the worker Job's Active pod count (Job.Status.Active).
-          This is an approximation as Kubernetes Job.Status.Active may lag behind
-          actual Locust worker connections.
+          ConnectedWorkers is the number of worker pods that became ready, from the
+          status of the worker Job. It does not go down when workers end, so a
+          finished test still shows how many there were. The operator cannot see
+          whether a worker has connected to the Locust master.
         displayName: Connected Workers
         path: connectedWorkers
         x-descriptors:
