@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +33,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -387,6 +389,14 @@ func TestReconcile_NameTaken(t *testing.T) {
 	}
 }
 
+func TestNameProblem_LongOwner(t *testing.T) {
+	service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "a", OwnerReferences: []metav1.OwnerReference{
+		{Kind: "Release", Name: strings.Repeat("x", 40000), Controller: ptr.To(true)}}}}
+	conflict := nameProblem(testInPhase(locustv2.PhasePending), service, kindService)
+	assert.Contains(t, conflict.message, `belongs to Release "xxx`)
+	assert.Less(t, len(conflict.message), 2*maxQuotedLength)
+}
+
 func invalidField(name string) error {
 	return apierrors.NewInvalid(schema.GroupKind{Group: "batch", Kind: "Job"}, name, field.ErrorList{
 		field.Invalid(field.NewPath("spec", "template", "labels"), "a b", "not a label value")})
@@ -526,8 +536,7 @@ func TestReconcile_ServiceProblemDoesNotFailRunningTest(t *testing.T) {
 func TestReconcile_WorkerJobFailed(t *testing.T) {
 	lt := testInPhase(locustv2.PhaseRunning)
 	owned := ownedResources(t, lt)
-	owned[2].(*batchv1.Job).Status.Conditions = []batchv1.JobCondition{
-		{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Message: "Job has reached the specified backoff limit"}}
+	failedJob(owned[2].(*batchv1.Job))
 	r, _ := newTestReconciler(append(owned, lt)...)
 
 	current, _, err := reconcileOnce(t, r, lt)
@@ -564,6 +573,7 @@ func TestReconcile_WorkerJobFailedWithNewPod(t *testing.T) {
 	require.NotNil(t, healthy)
 	assert.Equal(t, metav1.ConditionFalse, healthy.Status)
 	assert.Contains(t, healthy.Message, "my-test-worker-x")
+	assert.Equal(t, healthy.Message, readyOf(t, current).Message)
 }
 
 func TestReconcile_FailingPod(t *testing.T) {

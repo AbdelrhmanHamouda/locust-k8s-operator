@@ -313,10 +313,10 @@ type LocustTestStatus struct {
 	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Expected Workers",xDescriptors={"urn:alm:descriptor:text"}
 	ExpectedWorkers int32 `json:"expectedWorkers,omitempty"`
 
-	// ConnectedWorkers is the approximate number of connected workers,
-	// derived from the worker Job's Active pod count (Job.Status.Active).
-	// This is an approximation as Kubernetes Job.Status.Active may lag behind
-	// actual Locust worker connections.
+	// ConnectedWorkers is the number of worker pods that became ready, from the
+	// status of the worker Job. It does not go down when workers end, so a
+	// finished test still shows how many there were. The operator cannot see
+	// whether a worker has connected to the Locust master.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Connected Workers",xDescriptors={"urn:alm:descriptor:text"}
 	ConnectedWorkers int32 `json:"connectedWorkers,omitempty"`
@@ -420,7 +420,7 @@ type LocustTestSpec struct {
 // +kubebuilder:storageversion
 // +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`,description="Current test phase"
 // +kubebuilder:printcolumn:name="Workers",type=integer,JSONPath=`.spec.worker.replicas`,description="Requested worker count"
-// +kubebuilder:printcolumn:name="Connected",type=integer,JSONPath=`.status.connectedWorkers`,description="Connected workers"
+// +kubebuilder:printcolumn:name="Connected",type=integer,JSONPath=`.status.connectedWorkers`,description="Workers that became ready"
 // +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.image`,priority=1
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 // +operator-sdk:csv:customresourcedefinitions:displayName="Locust Test",resources={{Job,v1},{Service,v1},{Pod,v1}}

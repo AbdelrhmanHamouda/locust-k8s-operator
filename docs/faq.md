@@ -144,6 +144,7 @@ Check the failure reason:
 1. **Check conditions**: `kubectl describe locusttest <test-name>` — the Status section shows why it failed
 2. **Check master logs**: `kubectl logs <test-name>-master-<hash>` — Locust errors appear here
 3. **Common causes**:
+    - **Failed requests**: The message is `Locust exited with code 1`. By default, Locust does this if a single request failed. To set your own limits, see [CI/CD Integration](tutorials/ci-cd-integration.md#step-1-prepare-the-test-script)
     - **Locustfile syntax error**: Python errors in your test script
     - **Target host unreachable**: Network connectivity issues
     - **ConfigMap not found**: Missing test files
@@ -164,9 +165,9 @@ The exception is a test whose worker Job can never be created (`NameConflict`, `
 
 ### Workers show 0/N connected
 
-The `connectedWorkers` field is an approximation from `Job.Status.Active`. Workers need time to start, pull images, and connect to the master.
+The `connectedWorkers` field counts the worker pods that became ready. Pods need time to be scheduled and to pull images. The operator cannot see whether a ready worker has connected to the Locust master, but the master logs show it.
 
-Check worker connectivity:
+Check the workers:
 
 1. **Verify worker pods are running**: `kubectl get pods -l performance-test-pod-name=<test-name>-worker`
 2. **Verify master service exists**: `kubectl get svc <test-name>-master`
@@ -174,6 +175,8 @@ Check worker connectivity:
 4. **Verify network connectivity**: Workers connect to the master on port 5557
 
 Workers typically connect within 30-60 seconds after pod startup.
+
+Locust does not start the load before all workers have connected. By default, it waits without a limit. See [If some workers never join](how-to-guides/scaling/scale-workers.md#if-some-workers-never-join).
 
 ### How do I access the Locust web UI?
 
@@ -243,6 +246,8 @@ spec:
 
 !!! warning "Reserved Flags"
     The operator manages these flags automatically: `--master`, `--worker`, `--master-host`, `--master-port`, `--expect-workers`, `--autostart`, `--autoquit`. Do not set them manually.
+
+    `--expect-workers-max-wait` is not one of them. [Set it yourself](how-to-guides/scaling/scale-workers.md#if-some-workers-never-join) if the master should give up when workers are missing.
 
 ### What resource precedence applies?
 
@@ -339,7 +344,7 @@ kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="Ready
 # Get current phase
 kubectl get locusttest my-test -o jsonpath='{.status.phase}'
 
-# Get worker count
+# Get the number of workers that became ready
 kubectl get locusttest my-test -o jsonpath='{.status.connectedWorkers}/{.status.expectedWorkers}'
 ```
 

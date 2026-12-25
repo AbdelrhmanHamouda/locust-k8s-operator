@@ -29,6 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -36,7 +37,9 @@ import (
 )
 
 const (
-	msgTestFailed = "Test failed"
+	msgTestSucceeded = "Test completed successfully"
+	msgTestFailed    = "Test failed"
+	subjectLocust    = "Locust"
 	// msgRunAgain ends the messages of failures that need a new LocustTest.
 	msgRunAgain = "To run the test again, delete the LocustTest and create it again."
 )
@@ -46,6 +49,7 @@ const (
 type observation struct {
 	now            metav1.Time
 	master, worker observedJob
+	masterExit     *containerExit   // how Locust or its pod ended on the master, nil if unknown
 	pods           *PodHealthStatus // nil if not checked
 	problem        *problem         // why a resource could not be created, if so
 }
@@ -107,10 +111,47 @@ func (j observedJob) failureMessage() string {
 	if j.gone {
 		message += " and was then deleted"
 	}
+	return message + j.finalMessage()
+}
+
+// finalMessage returns what the final condition of the Job says, after a colon,
+// or "" if it says nothing.
+func (j observedJob) finalMessage() string {
 	if c := j.finalCondition(); c != nil && c.Message != "" {
-		message += ": " + c.Message
+		return ": " + sanitise(c.Message)
 	}
-	return message
+	return ""
+}
+
+// withWorkerFailure adds to the message of a failed test that the worker Job has
+// failed too. Either can be the cause of the other: Locust fails without its
+// workers, and workers can fail without the master. The order of events does not
+// settle that, so the text does not claim it. shown is the type of pod failure
+// that the message already covers.
+func (o observation) withWorkerFailure(message, shown string) string {
+	if o.worker.finished() != batchv1.JobFailed {
+		return message
+	}
+	var workers, notShown []PodFailureInfo
+	if o.pods != nil {
+		for _, f := range o.pods.FailedPods {
+			if f.Job != o.worker.name {
+				continue
+			}
+			workers = append(workers, f)
+			if f.FailureType != shown {
+				notShown = append(notShown, f)
+			}
+		}
+	}
+	cause := o.worker.finalMessage()
+	if len(notShown) > 0 {
+		_, text := buildFailureMessage(notShown)
+		cause = ": " + truncate(text)
+	} else if len(workers) > 0 {
+		return message // it names them already
+	}
+	return strings.TrimSuffix(message, ".") + ". The worker Job also failed" + cause
 }
 
 // jobUIDs returns the UIDs of the test's Jobs.
@@ -145,8 +186,19 @@ func masterJobCreated(lt *locustv2.LocustTest) bool {
 		meta.FindStatusCondition(lt.Status.Conditions, locustv2.ConditionTypeJobsCreated) != nil
 }
 
-// outcome is the end of a test: a terminal phase, and the reason and message of
-// the Ready condition that goes with it.
+// workersReady returns how many workers became ready, as far as the Job tells. A
+// worker that ended well was ready before.
+func (j observedJob) workersReady() int32 {
+	status := j.job.Status
+	count := ptr.Deref(status.Ready, 0) + status.Succeeded
+	if status.UncountedTerminatedPods != nil {
+		count += int32(len(status.UncountedTerminatedPods.Succeeded)) //nolint:gosec // G115: limited by the number of workers
+	}
+	return count
+}
+
+// outcome is the end of a test: a terminal phase, the message of the
+// TestCompleted condition, and for a failure the reason of the Ready condition.
 type outcome struct {
 	phase   locustv2.Phase
 	reason  string
@@ -161,10 +213,15 @@ func decideOutcome(obs observation) (outcome, bool) {
 		return outcome{phase: locustv2.PhaseFailed, reason: reason, message: message}, true
 	}
 
+	masterFailed := func() (outcome, bool) {
+		message := failureMessage(obs.masterExit, obs.master)
+		return failed(locustv2.ReasonResourcesFailed, obs.withWorkerFailure(message, ""))
+	}
+
 	if result := obs.master.finished(); result == batchv1.JobComplete {
-		return outcome{phase: locustv2.PhaseSucceeded}, true
+		return outcome{phase: locustv2.PhaseSucceeded, message: successMessage(obs.masterExit)}, true
 	} else if result == batchv1.JobFailed {
-		return failed(locustv2.ReasonResourcesFailed, msgTestFailed)
+		return masterFailed()
 	}
 
 	if obs.problem != nil && obs.problem.permanent {
@@ -183,16 +240,42 @@ func decideOutcome(obs observation) (outcome, bool) {
 			"Job %q was deleted before the test finished. %s", j.name, msgRunAgain))
 	}
 
-	// The pod health check may not see this: the pods can be gone, for example
-	// after a node drain.
+	if obs.pods != nil && !obs.pods.Healthy && !obs.pods.InGracePeriod {
+		// The pod of a failed master is often seen before its Job fails
+		if obs.masterExit != nil && obs.masterExit.code != 0 {
+			return masterFailed()
+		}
+		return failed(locustv2.ReasonResourcesFailed, obs.withWorkerFailure(obs.pods.Message, obs.pods.Reason))
+	}
+
+	// After the pods, which know more. They can be gone, for example after a node
+	// drain.
 	if obs.worker.finished() == batchv1.JobFailed {
 		return failed(locustv2.ReasonResourcesFailed, obs.worker.failureMessage())
 	}
-
-	if obs.pods != nil && !obs.pods.Healthy && !obs.pods.InGracePeriod {
-		return failed(locustv2.ReasonResourcesFailed, msgTestFailed)
-	}
 	return outcome{}, false
+}
+
+func successMessage(exit *containerExit) string {
+	if exit == nil || exit.message == "" {
+		return msgTestSucceeded
+	}
+	return msgTestSucceeded + ": " + exit.message
+}
+
+// failureMessage says why the master Job failed. Locust can exit with 0 and the
+// Job still fail, for instance when the pod is evicted.
+func failureMessage(exit *containerExit, master observedJob) string {
+	switch {
+	case exit == nil:
+		return msgTestFailed + master.finalMessage()
+	case exit.unknown:
+		return msgTestFailed + exit.describePodFailure()
+	case exit.code == 0:
+		return msgTestFailed + ", but " + exit.describe(subjectLocust)
+	default:
+		return exit.describe(subjectLocust)
+	}
 }
 
 // nextStatus returns the status that follows from the current one and an
@@ -221,7 +304,7 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 		st.Phase = locustv2.PhasePending
 		st.ExpectedWorkers = lt.Spec.Worker.Replicas
 		set(locustv2.ConditionTypeReady, metav1.ConditionFalse, locustv2.ReasonResourcesCreating, "Creating resources")
-		set(locustv2.ConditionTypeWorkersConnected, metav1.ConditionFalse, locustv2.ReasonWaitingForWorkers, "Waiting for workers to connect")
+		set(locustv2.ConditionTypeWorkersConnected, metav1.ConditionFalse, locustv2.ReasonWaitingForWorkers, "Waiting for workers to become ready")
 		set(locustv2.ConditionTypeTestCompleted, metav1.ConditionFalse, locustv2.ReasonTestInProgress, "Test has not started")
 		set(locustv2.ConditionTypePodsHealthy, metav1.ConditionTrue, locustv2.ReasonPodsStarting, "Waiting for pods to start")
 	}
@@ -243,7 +326,7 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 			st.StartTime = obs.master.job.Status.StartTime
 		}
 		if end.phase == locustv2.PhaseSucceeded {
-			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionTrue, locustv2.ReasonTestSucceeded, "Test completed successfully")
+			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionTrue, locustv2.ReasonTestSucceeded, end.message)
 		} else {
 			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionTrue, locustv2.ReasonTestFailed, end.message)
 			set(locustv2.ConditionTypeReady, metav1.ConditionFalse, end.reason, end.message)
@@ -266,10 +349,12 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 		set(locustv2.ConditionTypeReady, metav1.ConditionFalse, locustv2.ReasonResourcesCreating, "Creating resources")
 	}
 
-	// Worker connection status (approximation from the worker Job)
-	if obs.worker.job != nil && !obs.worker.gone {
-		st.ConnectedWorkers = obs.worker.job.Status.Active
-		message := fmt.Sprintf("%d/%d workers connected", st.ConnectedWorkers, st.ExpectedWorkers)
+	// Whether a worker has connected to the master is not visible from outside, so
+	// this is about ready pods. The number never goes down: workers end before the
+	// master does, and a finished test should still say how many there were.
+	if obs.worker.job != nil {
+		st.ConnectedWorkers = max(st.ConnectedWorkers, obs.worker.workersReady())
+		message := fmt.Sprintf("%d/%d workers became ready", st.ConnectedWorkers, st.ExpectedWorkers)
 		if st.ConnectedWorkers >= st.ExpectedWorkers {
 			set(locustv2.ConditionTypeWorkersConnected, metav1.ConditionTrue, locustv2.ReasonAllWorkersConnected, message)
 		} else {
@@ -337,6 +422,17 @@ func (r *LocustTestReconciler) updateStatus(ctx context.Context, lt *locustv2.Lo
 	return nil
 }
 
+// testFailedMessage is the message of the TestFailed event. It includes that of
+// the TestCompleted condition if it says more than that the test failed.
+func testFailedMessage(conditions []metav1.Condition) string {
+	const message = "Load test execution failed"
+	completed := meta.FindStatusCondition(conditions, locustv2.ConditionTypeTestCompleted)
+	if completed == nil || completed.Message == "" || completed.Message == msgTestFailed {
+		return message
+	}
+	return message + ": " + completed.Message
+}
+
 // emitStatusEvents emits one event for each notable change between the previous
 // and the current status.
 func (r *LocustTestReconciler) emitStatusEvents(ctx context.Context, lt *locustv2.LocustTest, previous locustv2.LocustTestStatus) {
@@ -350,7 +446,7 @@ func (r *LocustTestReconciler) emitStatusEvents(ctx context.Context, lt *locustv
 		case locustv2.PhaseSucceeded:
 			r.Recorder.Event(lt, corev1.EventTypeNormal, "TestCompleted", "Load test completed successfully")
 		case locustv2.PhaseFailed:
-			r.Recorder.Event(lt, corev1.EventTypeWarning, "TestFailed", "Load test execution failed")
+			r.Recorder.Event(lt, corev1.EventTypeWarning, "TestFailed", testFailedMessage(lt.Status.Conditions))
 		case locustv2.PhasePending:
 			// No event for Pending - it's the initial state
 		}

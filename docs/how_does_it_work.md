@@ -93,7 +93,7 @@ If the API server refuses a resource, the `Ready` condition gives the reason. Se
 
 - Job completion status (success or failure)
 - Pod health across all master and worker pods
-- Worker connection counts (approximate, from Job status)
+- Number of worker pods that became ready
 
 **Succeeded/Failed** — Terminal states. The test has completed or encountered unrecoverable errors. The phase never changes again. Resources remain until CR deletion, or until the [job TTL](how-to-guides/configuration/configure-ttl.md) expires.
 

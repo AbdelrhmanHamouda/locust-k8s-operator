@@ -319,7 +319,7 @@ kubectl get crd locusttests.locust.io
 - [ ] LocustTest CR transitions from `Pending` → `Running` → `Succeeded`
 - [ ] Master job is created and completes successfully
 - [ ] Worker Job creates 2 worker pods
-- [ ] Workers connect to master (CONNECTED count matches WORKERS count)
+- [ ] Worker pods become ready (CONNECTED count matches WORKERS count)
 
 ### ✅ Validation Commands
 
@@ -327,7 +327,7 @@ kubectl get crd locusttests.locust.io
 # Check LocustTest status
 kubectl get locusttest demo -o jsonpath='{.status.phase}'
 
-# Verify workers connected
+# Verify that the worker pods became ready
 kubectl get locusttest demo -o jsonpath='{.status.connectedWorkers}'
 
 # Check master job succeeded
@@ -375,9 +375,15 @@ kubectl get events --sort-by='.lastTimestamp'
 
 ### Workers Don't Connect
 
-**Symptoms**: Workers remain disconnected, `CONNECTED` count is 0
+**Symptoms**: The load does not start. The `CONNECTED` count is below `WORKERS` if worker pods have not become ready. If it is not, the pods run but cannot reach the master
 
 ```bash
+# Check worker pods
+kubectl get pods -l performance-test-pod-name=demo-worker
+
+# See how many workers the master is waiting for
+kubectl logs job/demo-master
+
 # Check worker pod logs
 kubectl logs -l performance-test-pod-name=demo-worker
 

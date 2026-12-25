@@ -19,7 +19,7 @@ The operator updates `.status` on your LocustTest CR throughout its lifecycle:
 
 - **Phase:** Current state (Pending → Running → Succeeded/Failed)
 - **Conditions:** Detailed health indicators (Ready, WorkersConnected, PodsHealthy, etc.)
-- **Worker counts:** Expected vs connected workers
+- **Worker counts:** Expected workers, and worker pods that became ready
 - **Timestamps:** Start time and completion time
 
 ## Watch test progress
@@ -35,7 +35,7 @@ kubectl get locusttest my-test -w
 ```
 NAME      PHASE      WORKERS   CONNECTED   AGE
 my-test   Pending    5                     2s
-my-test   Pending    5         0           5s
+my-test   Running    5                     5s
 my-test   Running    5         3           12s
 my-test   Running    5         5           18s
 my-test   Succeeded  5         5           5m32s
@@ -48,7 +48,7 @@ my-test   Succeeded  5         5           5m32s
 | NAME | LocustTest resource name |
 | PHASE | Current lifecycle phase |
 | WORKERS | Requested worker count (from spec) |
-| CONNECTED | Active worker pods (approximation from Job status) |
+| CONNECTED | Worker pods that became ready. Empty while there are none |
 | AGE | Time since CR creation |
 
 ### Phase progression
@@ -74,7 +74,7 @@ stateDiagram-v2
 | **Succeeded** | Master job completed successfully (exit code 0) | Collect results. CR can be deleted or kept for records. |
 | **Failed** | A Job failed, pods unhealthy (after 2-minute grace period), a Job was deleted, or a resource could not be created | Check the conditions, pod logs and events. The pods may still be sending load. Delete the test to stop them, and recreate it to retry. |
 
-The phase only moves forward. `Succeeded` and `Failed` are final, and the operator never runs a test a second time.
+The phase only moves forward. `Succeeded` and `Failed` are final, and the operator does not run a finished test again.
 
 !!! warning "`Failed` does not stop the load"
     Jobs that already exist stay, so that you can read the logs of their pods. The pods may keep running, and could even start their load later. Delete the LocustTest to stop them. See [Failed does not stop the load](../../how_does_it_work.md#failed-does-not-stop-the-load).
@@ -100,13 +100,13 @@ kubectl get locusttest my-test -o jsonpath='{.status.conditions}' | jq .
     "type": "Ready",
     "status": "True",
     "reason": "ResourcesCreated",
-    "message": "All resources created successfully"
+    "message": "All resources created"
   },
   {
     "type": "WorkersConnected",
     "status": "True",
     "reason": "AllWorkersConnected",
-    "message": "5/5 workers connected"
+    "message": "5/5 workers became ready"
   },
   {
     "type": "PodsHealthy",
@@ -141,16 +141,16 @@ With `ResourceForbidden`, `ResourceCreateFailed` and `WaitingForDeletion` the te
 
 #### WorkersConnected
 
-Tracks worker connection progress.
+Tracks how many worker pods became ready.
 
 | Status | Reason | Meaning |
 |--------|--------|---------|
-| `True` | `AllWorkersConnected` | All expected workers have active pods |
+| `True` | `AllWorkersConnected` | All expected worker pods became ready |
 | `False` | `WaitingForWorkers` | Initial state, waiting for worker pods |
-| `False` | `WorkersMissing` | Some workers not yet active (message shows N/M count) |
+| `False` | `WorkersMissing` | Some worker pods have not become ready (message shows N/M count) |
 
 !!! note
-    `connectedWorkers` is an approximation from Job.Status.Active. It may briefly lag behind actual Locust master connections.
+    The operator cannot see whether a worker has connected to the Locust master. A ready pod is the closest it can get. The number does not go down when workers end, so a finished test still shows how many there were.
 
 #### PodsHealthy
 
@@ -181,6 +181,23 @@ Indicates whether the test has finished and the outcome.
 | `True` | `TestSucceeded` | Test completed successfully (master exited with code 0) |
 | `True` | `TestFailed` | Test completed with failure |
 | `False` | `TestInProgress` | Test is still running |
+
+When the test has ended, the message says why, as far as the operator knows:
+
+| Message | Meaning |
+|---------|---------|
+| `Locust exited with code 1: p95 910 ms is above 800 ms` | Locust failed. The text after the code is what your test script wrote to `/dev/termination-log`. See [CI/CD Integration](../../tutorials/ci-cd-integration.md#step-1-prepare-the-test-script) |
+| `Locust exited with code 1` | Locust failed and left no text. By default it exits with 1 if a single request failed. Errors such as a broken test script have the same code, so check the logs |
+| `Locust exited with code 137 (OOMKilled, out of memory)` | The master container ran out of memory |
+| `Test completed successfully` | Locust exited with code 0. Text from the test script follows after a colon |
+| `Test failed. The pod failed with reason OutOfcpu: ...` | Kubernetes refused or ended the master pod, and there is no exit code. The reason is that of the pod, or of its `DisruptionTarget` condition if a node was lost |
+| `Test failed: Job has reached the specified backoff limit` | The master Job failed and the operator could not find out more, usually because the pod was already gone. The text after the colon is that of the Job |
+
+If a test fails for another reason, such as a crashed worker or a deleted Job, the message describes that.
+
+If the worker Job has failed as well, `The worker Job also failed: ...` follows. Either failure can be the cause of the other, so read both.
+
+The operator shortens each text that comes from Kubernetes or a container to 1024 characters.
 
 #### JobsCreated
 
@@ -215,12 +232,16 @@ Look for the `PodsHealthy` condition in the Status section. The message field ex
 
 Messages follow the pattern: `{FailureType}: {N} pod(s) affected [{pod-names}]: {error-detail}`
 
+The message names at most 5 pods, for example `[my-test-worker-abc12, ... and 45 more]`. The error is that of the first one.
+
 **Example failure messages:**
 
 - `ImagePullError: 1 pod(s) affected [my-test-master-abc12]: ErrImagePull`
 - `ConfigurationError: 3 pod(s) affected [my-test-worker-def34, my-test-worker-ghi56, my-test-worker-jkl78]: secret "api-creds" not found. Delete the LocustTest, create or correct the Secret, then create the LocustTest again.`
 - `SchedulingError: 2 pod(s) affected [my-test-worker-mno90, my-test-worker-pqr12]: 0/3 nodes available: insufficient cpu`
-- `CrashLoopBackOff: 1 pod(s) affected [my-test-master-stu34]: CrashLoopBackOff`
+- `CrashLoopBackOff: 1 pod(s) affected [my-test-worker-stu34]: Container my-test-worker exited with code 137 (OOMKilled, out of memory)`
+
+If a container left a termination message, it follows after the exit code. The operator leaves it out if the container has `terminationMessagePolicy: FallbackToLogsOnError`, because the message could then be part of the logs.
 
 **View pod states directly:**
 
@@ -260,7 +281,7 @@ kubectl logs job/my-test-worker --max-log-requests=1
 | `PodsHealthy=False` with `ImagePullError` | Wrong image name or missing imagePullSecret | Check image name in spec, verify secret exists |
 | `PodsHealthy=False` with `ConfigurationError` | Missing ConfigMap or Secret | Verify referenced resources exist: `kubectl get configmap,secret`. Delete the LocustTest, create what is missing, then create the LocustTest again |
 | Phase transitions to `Failed` immediately | Master pod crashed on startup | Check master logs for Python errors in locustfile |
-| Workers never connect | Network policy or firewall | Verify workers can reach master service on port 5557 |
+| All worker pods are ready, but the load does not start | Network policy or firewall between workers and master | Check the master logs, and that workers can reach the master service on port 5557 |
 
 ## CI/CD integration
 
@@ -284,9 +305,13 @@ jobs:
 
       - name: Wait for test completion
         run: |
+          # True whether the test passed or failed
           kubectl wait locusttest/my-test \
-            --for=jsonpath='{.status.phase}'=Succeeded \
+            --for=condition=TestCompleted \
             --timeout=30m
+          kubectl get locusttest my-test \
+            -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
+          test "$(kubectl get locusttest my-test -o jsonpath='{.status.phase}')" = "Succeeded"
 
       - name: Check result
         if: failure()
@@ -320,6 +345,7 @@ while true; do
       ;;
     Failed)
       echo "Test failed!"
+      kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
       kubectl describe locusttest my-test
       kubectl logs job/my-test-master --tail=50
       exit 1
@@ -339,13 +365,17 @@ done
 **Wait patterns:**
 
 ```bash
-# Wait for specific phase
+# Wait until the test has ended, passed or failed
+kubectl wait locusttest/my-test --for=condition=TestCompleted --timeout=30m
+
+# Wait until the test has passed. If it fails, this waits until the timeout
 kubectl wait locusttest/my-test --for=jsonpath='{.status.phase}'=Succeeded --timeout=30m
 
 # Wait for condition
 kubectl wait locusttest/my-test --for=condition=Ready --timeout=5m
 
-# Check if test completed (success or failure)
+# Print the reason, then check whether the test passed
+kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
 PHASE=$(kubectl get locusttest my-test -o jsonpath='{.status.phase}')
 if [ "$PHASE" = "Succeeded" ]; then
   echo "Test passed"
@@ -355,15 +385,15 @@ elif [ "$PHASE" = "Failed" ]; then
 fi
 ```
 
-## Check worker connection progress
+## Check worker progress
 
-Monitor how many workers have connected to the master:
+Monitor how many worker pods became ready:
 
 ```bash
 kubectl get locusttest my-test -o jsonpath='{.status.connectedWorkers}/{.status.expectedWorkers}'
 ```
 
-**Example output:** `5/5` (all workers connected)
+**Example output:** `5/5` (all worker pods became ready)
 
 **View WorkersConnected condition:**
 
@@ -371,7 +401,7 @@ kubectl get locusttest my-test -o jsonpath='{.status.connectedWorkers}/{.status.
 kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="WorkersConnected")]}'
 ```
 
-If workers aren't connecting:
+If the number stays low, or Locust keeps waiting for workers although all pods are ready:
 
 1. **Check worker pod status:**
    ```bash
