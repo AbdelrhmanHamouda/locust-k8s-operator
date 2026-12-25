@@ -22,9 +22,10 @@ The Locust Kubernetes Operator has been completely rewritten from Java to Go. Th
 ## What Stayed the Same
 
 ### API Compatibility
-The `LocustTest` Custom Resource Definition (CRD) maintains full backward compatibility:
+The `LocustTest` Custom Resource Definition (CRD) still accepts v1 manifests:
 - Both v1 and v2 API versions are supported
-- Existing manifests continue to work without modification
+- Existing manifests continue to work without modification, as long as the conversion webhook is enabled
+- `LocustTest` objects that already exist in the cluster do not carry over, see [Migration for Users](#migration-for-users)
 - Helm chart values remain compatible (with new optional features added)
 
 ### Behavior
@@ -72,11 +73,12 @@ The CI/CD pipelines have been updated to use Go tooling:
 
 ## Migration for Users
 
-Most users will not need to make any changes. The Go operator is a drop-in replacement for the Java operator:
+Your manifests and Helm values still work, but `LocustTest` objects that the Java operator created do not carry over. The Go operator treats them as new tests, which then fail or run the load again.
 
-1. Update the operator deployment via Helm (same chart, new appVersion)
-2. Existing `LocustTest` resources continue to function
-3. Review new features in v2.0 (OpenTelemetry, enhanced volumes, separate resources per role)
+1. Wait until running tests have finished, then delete all `LocustTest` objects while the Java operator is still running
+2. Update the operator deployment via Helm (same chart, new version), with the conversion webhook enabled if you use v1 manifests
+3. Create the tests you need again from your own manifests
+4. Review new features in v2.0 (OpenTelemetry, enhanced volumes, separate resources per role)
 
 For detailed migration guidance, see the [Migration Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/) in the documentation.
 

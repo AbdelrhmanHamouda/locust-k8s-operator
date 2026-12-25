@@ -242,7 +242,7 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 | Parameter | Description | Default |
 |---|---|---|
-| `locustPods.ttlSecondsAfterFinished` | TTL for finished jobs. Set to `""` to disable. | `""` |
+| `locustPods.ttlSecondsAfterFinished` | Seconds to keep finished jobs and their pods. `0` deletes them at once, `""` keeps them. | `""` |
 
 ### Kafka Configuration
 
@@ -348,6 +348,11 @@ helm uninstall locust-operator
 ```
 
 This command will remove all the Kubernetes components associated with the chart and delete the release.
+
+!!! danger "This also deletes every LocustTest in the cluster"
+    The CRD is part of the chart. Uninstalling it deletes all LocustTests in all namespaces, together with their Jobs, pods and logs.
+
+    Save what you need, then delete the tests with `kubectl delete locusttests --all --all-namespaces` while the operator still runs. Otherwise the deletion can hang, because nothing is left to remove the operator's finalizer.
 
 ## :material-arrow-right-bold-box-outline: Next Steps
 

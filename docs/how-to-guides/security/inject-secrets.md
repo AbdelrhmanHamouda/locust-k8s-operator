@@ -330,7 +330,8 @@ kubectl exec $POD -- cat /etc/locust/certs/ca.crt
 
 | Problem | Symptom | Solution |
 |---------|---------|----------|
-| Pod stuck in `ContainerCreating` or shows `CreateContainerConfigError` | ConfigurationError condition | Verify ConfigMap/Secret exists: `kubectl get configmap,secret` |
+| Pod shows `CreateContainerConfigError` | `ConfigurationError` in the `PodsHealthy` condition, test fails after 2 minutes | Delete the LocustTest, create the missing ConfigMap or Secret, then create the LocustTest again |
+| Pod stuck in `ContainerCreating` | `FailedMount` event on the pod | Create the missing Secret. The pod then starts by itself |
 | Environment variable missing | Variable not in `printenv` output | Check spelling of ConfigMap/Secret name and key |
 | File mount empty | Directory exists but no files | Verify Secret exists and has data: `kubectl get secret <name> -o yaml` |
 | Permission denied reading file | `cat` fails with permission error | Check `readOnly: true` and Secret file permissions |

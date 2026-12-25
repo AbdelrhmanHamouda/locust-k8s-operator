@@ -18,8 +18,8 @@ package controller
 
 import (
 	"context"
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,223 +32,7 @@ import (
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 )
 
-// healthyPodStatus returns a default healthy PodHealthStatus for tests that don't test pod health.
-func healthyPodStatus() PodHealthStatus {
-	return PodHealthStatus{Healthy: true, Reason: locustv2.ReasonPodsHealthy, Message: "All pods are healthy"}
-}
-
-func TestInitializeStatus(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{
-				Replicas: 5,
-			},
-		},
-	}
-
-	reconciler := &LocustTestReconciler{}
-	reconciler.initializeStatus(lt)
-
-	assert.Equal(t, locustv2.PhasePending, lt.Status.Phase)
-	assert.Equal(t, int32(5), lt.Status.ExpectedWorkers)
-	assert.Equal(t, int32(0), lt.Status.ConnectedWorkers)
-	assert.Nil(t, lt.Status.StartTime)
-	assert.Nil(t, lt.Status.CompletionTime)
-
-	// Verify conditions are set
-	require.Len(t, lt.Status.Conditions, 4)
-
-	// Check Ready condition
-	readyCondition := findCondition(lt.Status.Conditions, locustv2.ConditionTypeReady)
-	require.NotNil(t, readyCondition)
-	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
-	assert.Equal(t, locustv2.ReasonResourcesCreating, readyCondition.Reason)
-
-	// Check WorkersConnected condition
-	workersCondition := findCondition(lt.Status.Conditions, locustv2.ConditionTypeWorkersConnected)
-	require.NotNil(t, workersCondition)
-	assert.Equal(t, metav1.ConditionFalse, workersCondition.Status)
-	assert.Equal(t, locustv2.ReasonWaitingForWorkers, workersCondition.Reason)
-
-	// Check TestCompleted condition
-	completedCondition := findCondition(lt.Status.Conditions, locustv2.ConditionTypeTestCompleted)
-	require.NotNil(t, completedCondition)
-	assert.Equal(t, metav1.ConditionFalse, completedCondition.Status)
-	assert.Equal(t, locustv2.ReasonTestInProgress, completedCondition.Reason)
-
-	// Check PodsHealthy condition
-	podsHealthyCondition := findCondition(lt.Status.Conditions, locustv2.ConditionTypePodsHealthy)
-	require.NotNil(t, podsHealthyCondition)
-	assert.Equal(t, metav1.ConditionTrue, podsHealthyCondition.Status)
-	assert.Equal(t, locustv2.ReasonPodsStarting, podsHealthyCondition.Reason)
-}
-
-func TestSetCondition(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-	}
-
-	reconciler := &LocustTestReconciler{}
-
-	// Set initial condition
-	reconciler.setCondition(lt, locustv2.ConditionTypeReady,
-		metav1.ConditionFalse, locustv2.ReasonResourcesCreating, "Creating resources")
-
-	require.Len(t, lt.Status.Conditions, 1)
-	assert.Equal(t, locustv2.ConditionTypeReady, lt.Status.Conditions[0].Type)
-	assert.Equal(t, metav1.ConditionFalse, lt.Status.Conditions[0].Status)
-	assert.Equal(t, locustv2.ReasonResourcesCreating, lt.Status.Conditions[0].Reason)
-	assert.Equal(t, int64(1), lt.Status.Conditions[0].ObservedGeneration)
-
-	// Update the same condition
-	reconciler.setCondition(lt, locustv2.ConditionTypeReady,
-		metav1.ConditionTrue, locustv2.ReasonResourcesCreated, "All resources created")
-
-	require.Len(t, lt.Status.Conditions, 1) // Should still be 1, not 2
-	assert.Equal(t, metav1.ConditionTrue, lt.Status.Conditions[0].Status)
-	assert.Equal(t, locustv2.ReasonResourcesCreated, lt.Status.Conditions[0].Reason)
-}
-
-func TestSetReady(t *testing.T) {
-	tests := []struct {
-		name           string
-		ready          bool
-		reason         string
-		message        string
-		expectedStatus metav1.ConditionStatus
-	}{
-		{
-			name:           "set ready true",
-			ready:          true,
-			reason:         locustv2.ReasonResourcesCreated,
-			message:        "All resources created",
-			expectedStatus: metav1.ConditionTrue,
-		},
-		{
-			name:           "set ready false",
-			ready:          false,
-			reason:         locustv2.ReasonResourcesFailed,
-			message:        "Failed to create resources",
-			expectedStatus: metav1.ConditionFalse,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			lt := &locustv2.LocustTest{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:       "test",
-					Namespace:  "default",
-					Generation: 1,
-				},
-			}
-
-			reconciler := &LocustTestReconciler{}
-			reconciler.setReady(lt, tt.ready, tt.reason, tt.message)
-
-			condition := findCondition(lt.Status.Conditions, locustv2.ConditionTypeReady)
-			require.NotNil(t, condition)
-			assert.Equal(t, tt.expectedStatus, condition.Status)
-			assert.Equal(t, tt.reason, condition.Reason)
-			assert.Equal(t, tt.message, condition.Message)
-		})
-	}
-}
-
-func TestDerivePhaseFromJob(t *testing.T) {
-	tests := []struct {
-		name          string
-		job           *batchv1.Job
-		expectedPhase locustv2.Phase
-	}{
-		{
-			name:          "nil job returns Pending",
-			job:           nil,
-			expectedPhase: locustv2.PhasePending,
-		},
-		{
-			name: "job with no conditions returns Pending",
-			job: &batchv1.Job{
-				Status: batchv1.JobStatus{},
-			},
-			expectedPhase: locustv2.PhasePending,
-		},
-		{
-			name: "job with active pods returns Running",
-			job: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Active: 1,
-				},
-			},
-			expectedPhase: locustv2.PhaseRunning,
-		},
-		{
-			name: "completed job returns Succeeded",
-			job: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Conditions: []batchv1.JobCondition{
-						{
-							Type:   batchv1.JobComplete,
-							Status: corev1.ConditionTrue,
-						},
-					},
-				},
-			},
-			expectedPhase: locustv2.PhaseSucceeded,
-		},
-		{
-			name: "failed job returns Failed",
-			job: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Conditions: []batchv1.JobCondition{
-						{
-							Type:   batchv1.JobFailed,
-							Status: corev1.ConditionTrue,
-						},
-					},
-				},
-			},
-			expectedPhase: locustv2.PhaseFailed,
-		},
-		{
-			// Conditions are scanned in order, so a Job carrying both must resolve
-			// to Succeeded — reporting Failed for a test that completed would send
-			// the CR to a terminal Failed phase it can never leave.
-			name: "both Complete and Failed conditions - Complete wins",
-			job: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Conditions: []batchv1.JobCondition{
-						{
-							Type:   batchv1.JobComplete,
-							Status: corev1.ConditionTrue,
-						},
-						{
-							Type:   batchv1.JobFailed,
-							Status: corev1.ConditionTrue,
-						},
-					},
-				},
-			},
-			expectedPhase: locustv2.PhaseSucceeded,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			phase := derivePhaseFromJob(tt.job)
-			assert.Equal(t, tt.expectedPhase, phase)
-		})
-	}
-}
+var testNow = metav1.NewTime(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC))
 
 // findCondition finds a condition by type in a slice of conditions.
 func findCondition(conditions []metav1.Condition, condType string) *metav1.Condition {
@@ -260,751 +44,611 @@ func findCondition(conditions []metav1.Condition, condType string) *metav1.Condi
 	return nil
 }
 
-// TestUpdateStatusFromJobs_FullStateMachine tests all phase transitions.
-func TestUpdateStatusFromJobs_FullStateMachine(t *testing.T) {
-	tests := []struct {
-		name              string
-		initialPhase      locustv2.Phase
-		masterJob         *batchv1.Job
-		workerJob         *batchv1.Job
-		expectedPhase     locustv2.Phase
-		expectedStartTime bool
-		expectedComplete  bool
-		expectedWorkers   int32
+func jobWith(active int32, conditions ...batchv1.JobConditionType) *batchv1.Job {
+	job := &batchv1.Job{Status: batchv1.JobStatus{Active: active}}
+	for _, c := range conditions {
+		job.Status.Conditions = append(job.Status.Conditions, batchv1.JobCondition{Type: c, Status: corev1.ConditionTrue})
+	}
+	return job
+}
+
+func terminating(job *batchv1.Job) *batchv1.Job {
+	job.DeletionTimestamp = &testNow
+	return job
+}
+
+// Observations of a single Job, named after its state.
+func present(name string, job *batchv1.Job) observedJob {
+	return observedJob{name: name, created: true, job: job}
+}
+func gone(name string, last *batchv1.Job) observedJob {
+	return observedJob{name: name, created: true, gone: true, job: last}
+}
+func missing(name string) observedJob    { return observedJob{name: name, created: true} }
+func notCreated(name string) observedJob { return observedJob{name: name} }
+
+func unhealthyPods(reason string) *PodHealthStatus {
+	return &PodHealthStatus{Reason: reason, Message: reason + ": 1 pod(s) affected [test-worker-xyz]"}
+}
+
+// newStatusTestCR returns a test with the initial status, moved to the given phase.
+func newStatusTestCR(phase locustv2.Phase) *locustv2.LocustTest {
+	lt := newTestLocustTestCR("test", "default")
+	lt.Status = nextStatus(lt, observation{now: testNow})
+	lt.Status.Phase = phase
+	if phase == locustv2.PhaseRunning {
+		lt.Status.StartTime = &testNow
+	}
+	return lt
+}
+
+func TestNextStatus_Initial(t *testing.T) {
+	lt := newTestLocustTestCR("test", "default")
+	status := nextStatus(lt, observation{now: testNow})
+
+	assert.Equal(t, locustv2.LocustTestStatus{}, lt.Status, "nextStatus must not change its input")
+	assert.Equal(t, locustv2.PhasePending, status.Phase)
+	assert.Equal(t, int32(3), status.ExpectedWorkers)
+	assert.Equal(t, int32(0), status.ConnectedWorkers)
+	assert.Equal(t, lt.Generation, status.ObservedGeneration)
+	assert.Nil(t, status.StartTime)
+	assert.Nil(t, status.CompletionTime)
+
+	require.Len(t, status.Conditions, 4)
+	for condType, want := range map[string]struct {
+		status metav1.ConditionStatus
+		reason string
 	}{
+		locustv2.ConditionTypeReady:            {metav1.ConditionFalse, locustv2.ReasonResourcesCreating},
+		locustv2.ConditionTypeWorkersConnected: {metav1.ConditionFalse, locustv2.ReasonWaitingForWorkers},
+		locustv2.ConditionTypeTestCompleted:    {metav1.ConditionFalse, locustv2.ReasonTestInProgress},
+		locustv2.ConditionTypePodsHealthy:      {metav1.ConditionTrue, locustv2.ReasonPodsStarting},
+	} {
+		cond := findCondition(status.Conditions, condType)
+		require.NotNil(t, cond, condType)
+		assert.Equal(t, want.status, cond.Status, condType)
+		assert.Equal(t, want.reason, cond.Reason, condType)
+		assert.Equal(t, testNow, cond.LastTransitionTime, condType)
+	}
+}
+
+func TestNextStatus_Phase(t *testing.T) {
+	const master, worker = "test-master", "test-worker"
+	running := func() *batchv1.Job { return jobWith(1) }
+	complete := func() *batchv1.Job { return jobWith(0, batchv1.JobComplete) }
+	failed := func() *batchv1.Job { return jobWith(0, batchv1.JobFailed) }
+	failedBecause := func(message string) *batchv1.Job {
+		job := failed()
+		job.Status.Conditions[0].Message = message
+		return job
+	}
+	forbidden := &problem{reason: locustv2.ReasonResourceForbidden, message: "exceeded quota"}
+
+	tests := []struct {
+		name    string
+		phase   locustv2.Phase
+		obs     observation
+		want    locustv2.Phase
+		reason  string // of the Ready condition
+		message string // part of the Ready message
+	}{
+		// Not finished
 		{
-			name:              "no jobs - stays Pending",
-			initialPhase:      locustv2.PhasePending,
-			masterJob:         nil,
-			workerJob:         nil,
-			expectedPhase:     locustv2.PhasePending,
-			expectedStartTime: false,
-			expectedComplete:  false,
-			expectedWorkers:   0,
+			name:   "nothing created yet",
+			phase:  locustv2.PhasePending,
+			obs:    observation{master: notCreated(master), worker: notCreated(worker)},
+			want:   locustv2.PhasePending,
+			reason: locustv2.ReasonResourcesCreating,
 		},
 		{
-			name:         "active master job - transitions to Running",
-			initialPhase: locustv2.PhasePending,
-			masterJob: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Active: 1,
-				},
-			},
-			workerJob: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Active: 3,
-				},
-			},
-			expectedPhase:     locustv2.PhaseRunning,
-			expectedStartTime: true,
-			expectedComplete:  false,
-			expectedWorkers:   3,
+			name:   "only the master Job created",
+			phase:  locustv2.PhasePending,
+			obs:    observation{master: present(master, running()), worker: notCreated(worker)},
+			want:   locustv2.PhasePending,
+			reason: locustv2.ReasonResourcesCreating,
 		},
 		{
-			name:         "completed master job - transitions to Succeeded",
-			initialPhase: locustv2.PhaseRunning,
-			masterJob: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Conditions: []batchv1.JobCondition{
-						{
-							Type:   batchv1.JobComplete,
-							Status: corev1.ConditionTrue,
-						},
-					},
-				},
-			},
-			workerJob: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Active: 3,
-				},
-			},
-			expectedPhase:     locustv2.PhaseSucceeded,
-			expectedStartTime: false, // already set
-			expectedComplete:  true,
-			expectedWorkers:   3,
+			name:   "both Jobs created, no active pod yet",
+			phase:  locustv2.PhasePending,
+			obs:    observation{master: present(master, jobWith(0)), worker: present(worker, jobWith(0))},
+			want:   locustv2.PhaseRunning,
+			reason: locustv2.ReasonResourcesCreated,
 		},
 		{
-			name:         "failed master job - transitions to Failed",
-			initialPhase: locustv2.PhaseRunning,
-			masterJob: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Conditions: []batchv1.JobCondition{
-						{
-							Type:   batchv1.JobFailed,
-							Status: corev1.ConditionTrue,
-						},
-					},
-				},
-			},
-			workerJob:         nil,
-			expectedPhase:     locustv2.PhaseFailed,
-			expectedStartTime: false,
-			expectedComplete:  true,
-			expectedWorkers:   0,
+			name:   "running test without an active pod stays Running",
+			phase:  locustv2.PhaseRunning,
+			obs:    observation{master: present(master, jobWith(0)), worker: present(worker, jobWith(0))},
+			want:   locustv2.PhaseRunning,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+		{
+			name:   "Jobs missing but not confirmed as deleted",
+			phase:  locustv2.PhaseRunning,
+			obs:    observation{master: missing(master), worker: missing(worker)},
+			want:   locustv2.PhaseRunning,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+		{
+			name:   "worker Job finished and deleted, master Job still ending",
+			phase:  locustv2.PhaseRunning,
+			obs:    observation{master: present(master, running()), worker: gone(worker, complete())},
+			want:   locustv2.PhaseRunning,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+		{
+			name:    "temporary problem while Pending",
+			phase:   locustv2.PhasePending,
+			obs:     observation{master: notCreated(master), worker: notCreated(worker), problem: forbidden},
+			want:    locustv2.PhasePending,
+			reason:  locustv2.ReasonResourceForbidden,
+			message: "exceeded quota",
+		},
+		{
+			name:    "temporary problem while Running",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: present(master, running()), worker: present(worker, running()), problem: forbidden},
+			want:    locustv2.PhaseRunning,
+			reason:  locustv2.ReasonResourceForbidden,
+			message: "exceeded quota",
+		},
+		{
+			name:  "pods in grace period",
+			phase: locustv2.PhaseRunning,
+			obs: observation{master: present(master, running()), worker: present(worker, running()),
+				pods: &PodHealthStatus{InGracePeriod: true, Reason: locustv2.ReasonPodsStarting}},
+			want:   locustv2.PhaseRunning,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+
+		// Result of the master Job
+		{
+			name:   "master Job complete",
+			phase:  locustv2.PhaseRunning,
+			obs:    observation{master: present(master, complete()), worker: present(worker, running())},
+			want:   locustv2.PhaseSucceeded,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+		{
+			name:   "master Job complete before the test was seen Running",
+			phase:  locustv2.PhasePending,
+			obs:    observation{master: present(master, complete()), worker: present(worker, complete())},
+			want:   locustv2.PhaseSucceeded,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+		{
+			name:    "master Job failed",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: present(master, failed()), worker: present(worker, running())},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonResourcesFailed,
+			message: "Test failed",
+		},
+		{
+			// Conditions are scanned in order, so a Job carrying both must resolve
+			// to Succeeded.
+			name:  "master Job complete and failed - Complete wins",
+			phase: locustv2.PhaseRunning,
+			obs: observation{
+				master: present(master, jobWith(0, batchv1.JobComplete, batchv1.JobFailed)), worker: present(worker, running())},
+			want:   locustv2.PhaseSucceeded,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+		{
+			name:   "master Job finished and was deleted by its TTL",
+			phase:  locustv2.PhaseRunning,
+			obs:    observation{master: gone(master, complete()), worker: gone(worker, complete())},
+			want:   locustv2.PhaseSucceeded,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+		{
+			name:   "finished master Job wins over a deleted worker Job",
+			phase:  locustv2.PhaseRunning,
+			obs:    observation{master: present(master, terminating(complete())), worker: gone(worker, nil)},
+			want:   locustv2.PhaseSucceeded,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+		{
+			name:  "finished master Job wins over unhealthy pods",
+			phase: locustv2.PhaseRunning,
+			obs: observation{master: present(master, complete()), worker: present(worker, running()),
+				pods: unhealthyPods(locustv2.ReasonPodCrashLoop)},
+			want:   locustv2.PhaseSucceeded,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+
+		// Deleted Jobs
+		{
+			name:    "master Job deleted while running",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: gone(master, running()), worker: present(worker, running())},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonJobDeleted,
+			message: `Job "test-master" was deleted before the test finished`,
+		},
+		{
+			name:    "worker Job deleted while running",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: present(master, running()), worker: gone(worker, running())},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonJobDeleted,
+			message: `Job "test-worker" was deleted before the test finished`,
+		},
+		{
+			name:    "master Job on its way out",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: present(master, terminating(running())), worker: present(worker, running())},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonJobDeleted,
+			message: `Job "test-master" was deleted before the test finished`,
+		},
+		{
+			name:    "Job deleted with unknown result",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: gone(master, nil), worker: gone(worker, nil)},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonResultUnknown,
+			message: `Job "test-master" no longer exists. It may have finished before it was deleted, so the result is unknown`,
+		},
+		{
+			name:    "master Job deleted while the worker Job cannot be created",
+			phase:   locustv2.PhasePending,
+			obs:     observation{master: gone(master, running()), worker: notCreated(worker)},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonJobDeleted,
+			message: `Job "test-master"`,
+		},
+		{
+			name:    "worker Job failed and was deleted by its TTL",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: present(master, running()), worker: gone(worker, failed())},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonResourcesFailed,
+			message: `Job "test-worker" failed`,
+		},
+
+		{
+			name:    "worker Job failed and still exists",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: present(master, running()), worker: present(worker, failedBecause("backoff limit reached"))},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonResourcesFailed,
+			message: `Job "test-worker" failed: backoff limit reached`,
+		},
+		{
+			name:    "worker Job failed, was deleted, and left its reason",
+			phase:   locustv2.PhaseRunning,
+			obs:     observation{master: present(master, running()), worker: gone(worker, failedBecause("backoff limit reached"))},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonResourcesFailed,
+			message: `Job "test-worker" failed and was then deleted: backoff limit reached`,
+		},
+		{
+			name:   "finished master Job wins over a failed worker Job",
+			phase:  locustv2.PhaseRunning,
+			obs:    observation{master: present(master, complete()), worker: present(worker, failed())},
+			want:   locustv2.PhaseSucceeded,
+			reason: locustv2.ReasonResourcesCreated,
+		},
+
+		// Other failures
+		{
+			name:  "permanent problem",
+			phase: locustv2.PhasePending,
+			obs: observation{master: notCreated(master), worker: notCreated(worker),
+				problem: &problem{reason: locustv2.ReasonNameConflict, message: "Taken.", permanent: true, advice: "Rename it."}},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonNameConflict,
+			message: "Taken. Rename it.",
+		},
+		{
+			name:  "unhealthy pods after the grace period",
+			phase: locustv2.PhaseRunning,
+			obs: observation{master: present(master, running()), worker: present(worker, running()),
+				pods: unhealthyPods(locustv2.ReasonPodImagePullError)},
+			want:    locustv2.PhaseFailed,
+			reason:  locustv2.ReasonResourcesFailed,
+			message: "Test failed",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create test LocustTest
-			lt := &locustv2.LocustTest{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:       "test",
-					Namespace:  "default",
-					Generation: 2,
-				},
-				Spec: locustv2.LocustTestSpec{
-					Worker: locustv2.WorkerSpec{
-						Replicas: 5,
-					},
-				},
-				Status: locustv2.LocustTestStatus{
-					Phase:           tt.initialPhase,
-					ExpectedWorkers: 5,
-				},
+			lt := newStatusTestCR(tt.phase)
+			tt.obs.now = metav1.NewTime(testNow.Add(time.Minute))
+
+			status := nextStatus(lt, tt.obs)
+
+			assert.Equal(t, tt.want, status.Phase)
+			ready := findCondition(status.Conditions, locustv2.ConditionTypeReady)
+			require.NotNil(t, ready)
+			assert.Equal(t, tt.reason, ready.Reason)
+			assert.Contains(t, ready.Message, tt.message)
+			assert.Equal(t, tt.reason == locustv2.ReasonResourcesCreated, ready.Status == metav1.ConditionTrue)
+
+			completed := findCondition(status.Conditions, locustv2.ConditionTypeTestCompleted)
+			require.NotNil(t, completed)
+			switch tt.want {
+			case locustv2.PhaseSucceeded:
+				assert.Equal(t, metav1.ConditionTrue, completed.Status)
+				assert.Equal(t, locustv2.ReasonTestSucceeded, completed.Reason)
+				assert.Equal(t, &tt.obs.now, status.CompletionTime)
+			case locustv2.PhaseFailed:
+				assert.Equal(t, metav1.ConditionTrue, completed.Status)
+				assert.Equal(t, locustv2.ReasonTestFailed, completed.Reason)
+				assert.Equal(t, ready.Message, completed.Message)
+				assert.Equal(t, &tt.obs.now, status.CompletionTime)
+			case locustv2.PhasePending, locustv2.PhaseRunning:
+				assert.Equal(t, metav1.ConditionFalse, completed.Status)
+				assert.Equal(t, locustv2.ReasonTestInProgress, completed.Reason)
+				assert.Nil(t, status.CompletionTime)
 			}
 
-			reconciler, _ := newTestReconciler(lt)
-			ctx := context.Background()
-
-			// Call updateStatusFromJobs
-			err := reconciler.updateStatusFromJobs(ctx, lt, tt.masterJob, tt.workerJob, healthyPodStatus())
-			require.NoError(t, err)
-
-			// Verify phase
-			assert.Equal(t, tt.expectedPhase, lt.Status.Phase)
-
-			// Verify ObservedGeneration
-			assert.Equal(t, int64(2), lt.Status.ObservedGeneration)
-
-			// Verify StartTime
-			if tt.expectedStartTime {
-				assert.NotNil(t, lt.Status.StartTime)
+			if tt.phase == locustv2.PhaseRunning {
+				assert.Equal(t, &testNow, status.StartTime, "the start time must not move")
 			}
 
-			// Verify CompletionTime and TestCompleted condition
-			if tt.expectedComplete {
-				assert.NotNil(t, lt.Status.CompletionTime)
-				completedCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypeTestCompleted)
-				require.NotNil(t, completedCond)
-				assert.Equal(t, metav1.ConditionTrue, completedCond.Status)
-				if tt.expectedPhase == locustv2.PhaseSucceeded {
-					assert.Equal(t, locustv2.ReasonTestSucceeded, completedCond.Reason)
-				} else {
-					assert.Equal(t, locustv2.ReasonTestFailed, completedCond.Reason)
-				}
-			}
-
-			// Verify worker connection count
-			assert.Equal(t, tt.expectedWorkers, lt.Status.ConnectedWorkers)
+			// The same observation again must not change anything
+			lt.Status = status
+			assert.Equal(t, status, nextStatus(lt, tt.obs))
 		})
 	}
 }
 
-// TestUpdateStatusFromJobs_PhaseTransitionEvents verifies events are emitted on phase changes.
-func TestUpdateStatusFromJobs_PhaseTransitionEvents(t *testing.T) {
-	tests := []struct {
-		name          string
-		initialPhase  locustv2.Phase
-		masterJob     *batchv1.Job
-		expectedEvent string
-	}{
-		{
-			name:         "Pending to Running emits TestStarted",
-			initialPhase: locustv2.PhasePending,
-			masterJob: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Active: 1,
-				},
-			},
-			expectedEvent: "TestStarted",
-		},
-		{
-			name:         "Running to Succeeded emits TestCompleted",
-			initialPhase: locustv2.PhaseRunning,
-			masterJob: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Conditions: []batchv1.JobCondition{
-						{
-							Type:   batchv1.JobComplete,
-							Status: corev1.ConditionTrue,
-						},
-					},
-				},
-			},
-			expectedEvent: "TestCompleted",
-		},
-		{
-			name:         "Running to Failed emits TestFailed",
-			initialPhase: locustv2.PhaseRunning,
-			masterJob: &batchv1.Job{
-				Status: batchv1.JobStatus{
-					Conditions: []batchv1.JobCondition{
-						{
-							Type:   batchv1.JobFailed,
-							Status: corev1.ConditionTrue,
-						},
-					},
-				},
-			},
-			expectedEvent: "TestFailed",
-		},
+// A finished test never changes again, whatever is observed later.
+func TestNextStatus_TerminalPhasesAreFinal(t *testing.T) {
+	observations := map[string]observation{
+		"empty":            {},
+		"jobs running":     {master: present("m", jobWith(1)), worker: present("w", jobWith(1))},
+		"master complete":  {master: present("m", jobWith(0, batchv1.JobComplete)), worker: present("w", jobWith(0))},
+		"master failed":    {master: present("m", jobWith(0, batchv1.JobFailed)), worker: present("w", jobWith(0))},
+		"jobs gone":        {master: gone("m", nil), worker: gone("w", nil)},
+		"unhealthy pods":   {pods: unhealthyPods(locustv2.ReasonPodCrashLoop)},
+		"permanent denial": {problem: &problem{reason: locustv2.ReasonResourceInvalid, permanent: true}},
 	}
+	for _, phase := range []locustv2.Phase{locustv2.PhaseSucceeded, locustv2.PhaseFailed} {
+		for name, obs := range observations {
+			t.Run(string(phase)+"/"+name, func(t *testing.T) {
+				lt := newStatusTestCR(phase)
+				lt.Generation = 7
+				obs.now = metav1.NewTime(testNow.Add(time.Hour))
+				assert.Equal(t, lt.Status, nextStatus(lt, obs))
+			})
+		}
+	}
+}
 
+func TestNextStatus_JobsCreatedCondition(t *testing.T) {
+	lt := newStatusTestCR(locustv2.PhasePending)
+	assert.False(t, masterJobCreated(lt))
+	assert.False(t, jobsCreated(lt))
+
+	lt.Status = nextStatus(lt, observation{now: testNow, master: present("m", jobWith(1)), worker: notCreated("w")})
+	cond := findCondition(lt.Status.Conditions, locustv2.ConditionTypeJobsCreated)
+	require.NotNil(t, cond)
+	assert.Equal(t, metav1.ConditionFalse, cond.Status)
+	assert.Equal(t, locustv2.ReasonWorkerJobNotCreated, cond.Reason)
+	assert.True(t, masterJobCreated(lt))
+	assert.False(t, jobsCreated(lt))
+
+	lt.Status = nextStatus(lt, observation{now: testNow, master: present("m", jobWith(1)), worker: present("w", jobWith(0))})
+	cond = findCondition(lt.Status.Conditions, locustv2.ConditionTypeJobsCreated)
+	require.NotNil(t, cond)
+	assert.Equal(t, metav1.ConditionTrue, cond.Status)
+	assert.Equal(t, locustv2.ReasonJobsCreated, cond.Reason)
+	assert.Equal(t, &testNow, lt.Status.StartTime)
+	assert.True(t, jobsCreated(lt))
+
+	// Status written by an operator that did not have the condition
+	old := newStatusTestCR(locustv2.PhasePending)
+	old.Status.StartTime = &testNow
+	assert.True(t, jobsCreated(old))
+}
+
+func TestNextStatus_Workers(t *testing.T) {
+	tests := []struct {
+		name      string
+		worker    observedJob
+		connected int32
+		reason    string
+	}{
+		{"none active", present("w", jobWith(0)), 0, locustv2.ReasonWorkersMissing},
+		{"some active", present("w", jobWith(2)), 2, locustv2.ReasonWorkersMissing},
+		{"all active", present("w", jobWith(3)), 3, locustv2.ReasonAllWorkersConnected},
+		{"Job not found", missing("w"), 0, locustv2.ReasonWaitingForWorkers},
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lt := &locustv2.LocustTest{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:       "test",
-					Namespace:  "default",
-					Generation: 1,
-				},
-				Spec: locustv2.LocustTestSpec{
-					Worker: locustv2.WorkerSpec{
-						Replicas: 3,
-					},
-				},
-				Status: locustv2.LocustTestStatus{
-					Phase:           tt.initialPhase,
-					ExpectedWorkers: 3,
-				},
-			}
+			lt := newStatusTestCR(locustv2.PhaseRunning)
+			status := nextStatus(lt, observation{now: testNow, master: present("m", jobWith(1)), worker: tt.worker})
+			assert.Equal(t, tt.connected, status.ConnectedWorkers)
+			cond := findCondition(status.Conditions, locustv2.ConditionTypeWorkersConnected)
+			require.NotNil(t, cond)
+			assert.Equal(t, tt.reason, cond.Reason)
+		})
+	}
+}
 
+func TestNextStatus_PodsHealthy(t *testing.T) {
+	obs := observation{now: testNow, master: present("m", jobWith(0, batchv1.JobComplete)), worker: present("w", jobWith(0)),
+		pods: unhealthyPods(locustv2.ReasonPodCrashLoop)}
+
+	status := nextStatus(newStatusTestCR(locustv2.PhaseRunning), obs)
+
+	// Informational once the master Job has finished
+	assert.Equal(t, locustv2.PhaseSucceeded, status.Phase)
+	cond := findCondition(status.Conditions, locustv2.ConditionTypePodsHealthy)
+	require.NotNil(t, cond)
+	assert.Equal(t, metav1.ConditionFalse, cond.Status)
+	assert.Equal(t, locustv2.ReasonPodCrashLoop, cond.Reason)
+	assert.Contains(t, cond.Message, "test-worker-xyz")
+}
+
+func TestNextStatus_SpecDrifted(t *testing.T) {
+	tests := []struct {
+		name       string
+		generation int64
+		worker     observedJob
+		drifted    bool
+	}{
+		{"spec never edited", 1, present("w", jobWith(1)), false},
+		{"spec edited while running", 3, present("w", jobWith(1)), true},
+		{"spec edited while pending", 3, notCreated("w"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := newStatusTestCR(locustv2.PhasePending)
+			lt.Generation = tt.generation
+			status := nextStatus(lt, observation{now: testNow, master: present("m", jobWith(1)), worker: tt.worker})
+			assert.Equal(t, tt.generation, status.ObservedGeneration)
+			cond := findCondition(status.Conditions, locustv2.ConditionTypeSpecDrifted)
+			if !tt.drifted {
+				assert.Nil(t, cond)
+				return
+			}
+			require.NotNil(t, cond)
+			assert.Equal(t, metav1.ConditionTrue, cond.Status)
+			assert.Equal(t, locustv2.ReasonSpecChangeIgnored, cond.Reason)
+			assert.Contains(t, cond.Message, "Delete and recreate")
+		})
+	}
+}
+
+func TestUpdateStatus_Events(t *testing.T) {
+	running := observation{master: present("m", jobWith(1)), worker: present("w", jobWith(3))}
+	with := func(change func(*observation)) observation {
+		obs := running
+		change(&obs)
+		return obs
+	}
+	tests := []struct {
+		name  string
+		phase locustv2.Phase
+		obs   observation
+		want  []string
+	}{
+		{
+			name: "Pending to Running", phase: locustv2.PhasePending, obs: running,
+			want: []string{"Normal TestStarted Load test execution started"},
+		},
+		{
+			name: "no phase change", phase: locustv2.PhaseRunning, obs: running,
+		},
+		{
+			name: "Running to Succeeded", phase: locustv2.PhaseRunning,
+			obs:  with(func(o *observation) { o.master = present("m", jobWith(0, batchv1.JobComplete)) }),
+			want: []string{"Normal TestCompleted Load test completed successfully"},
+		},
+		{
+			name: "Running to Failed", phase: locustv2.PhaseRunning,
+			obs:  with(func(o *observation) { o.master = present("m", jobWith(0, batchv1.JobFailed)) }),
+			want: []string{"Warning TestFailed Load test execution failed"},
+		},
+		{
+			name: "Job deleted", phase: locustv2.PhaseRunning,
+			obs: with(func(o *observation) { o.worker = gone("w", jobWith(3)) }),
+			want: []string{
+				"Warning TestFailed Load test execution failed",
+				`Warning JobDeleted Job "w" was deleted before the test finished. ` + msgRunAgain,
+			},
+		},
+		{
+			name: "unhealthy pods", phase: locustv2.PhaseRunning,
+			obs: with(func(o *observation) { o.pods = unhealthyPods(locustv2.ReasonPodConfigError) }),
+			want: []string{
+				"Warning TestFailed Load test execution failed",
+				"Warning PodFailure ConfigurationError: 1 pod(s) affected [test-worker-xyz]",
+			},
+		},
+		{
+			name: "temporary problem", phase: locustv2.PhasePending,
+			obs:  observation{problem: &problem{reason: locustv2.ReasonResourceForbidden, message: "exceeded quota"}},
+			want: []string{"Warning ResourceForbidden exceeded quota"},
+		},
+		{
+			name: "resource not created", phase: locustv2.PhasePending,
+			obs:  observation{problem: &problem{reason: locustv2.ReasonResourceCreateFailed, message: "timeout"}},
+			want: []string{"Warning ResourceCreateFailed timeout"},
+		},
+		{
+			name: "spec changed", phase: locustv2.PhasePending,
+			obs: observation{problem: &problem{reason: locustv2.ReasonSpecChanged, message: "changed", permanent: true}},
+			want: []string{
+				"Warning TestFailed Load test execution failed",
+				"Warning SpecChanged changed",
+			},
+		},
+		{
+			name: "result unknown", phase: locustv2.PhaseRunning,
+			obs: with(func(o *observation) { o.master = gone("m", nil) }),
+			want: []string{
+				"Warning TestFailed Load test execution failed",
+				`Warning ResultUnknown Job "m" no longer exists. It may have finished before it was deleted, so the result is unknown. ` + msgRunAgain,
+			},
+		},
+		{
+			name: "waiting for a deletion", phase: locustv2.PhasePending,
+			obs: observation{problem: &problem{reason: locustv2.ReasonWaitingForDeletion, message: "waiting"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := newStatusTestCR(tt.phase)
 			reconciler, recorder := newTestReconciler(lt)
-			ctx := context.Background()
+			require.NoError(t, reconciler.Get(context.Background(), keyOf(lt), lt))
+			tt.obs.now = testNow
 
-			// Call updateStatusFromJobs
-			err := reconciler.updateStatusFromJobs(ctx, lt, tt.masterJob, nil, healthyPodStatus())
-			require.NoError(t, err)
+			require.NoError(t, reconciler.updateStatus(context.Background(), lt, tt.obs))
+			assert.Equal(t, tt.want, collectEvents(recorder))
 
-			// Verify event was emitted
-			select {
-			case event := <-recorder.Events:
-				assert.Contains(t, event, tt.expectedEvent)
-			default:
-				t.Errorf("Expected event %s but none was emitted", tt.expectedEvent)
+			// Nothing new, so no second event. A changed message is not news either.
+			if tt.obs.problem != nil {
+				tt.obs.problem.message += " (request 2)"
 			}
+			require.NoError(t, reconciler.updateStatus(context.Background(), lt, tt.obs))
+			assert.Empty(t, collectEvents(recorder))
 		})
 	}
 }
 
-// TestUpdateStatusFromJobs_NoEventOnSamePhase verifies no event is emitted when phase doesn't change.
-func TestUpdateStatusFromJobs_NoEventOnSamePhase(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{
-				Replicas: 3,
-			},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:           locustv2.PhaseRunning,
-			ExpectedWorkers: 3,
-		},
-	}
-
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{
-			Active: 1, // Still running
-		},
-	}
-
-	reconciler, recorder := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// Call updateStatusFromJobs
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, healthyPodStatus())
-	require.NoError(t, err)
-
-	// Verify no event was emitted
-	select {
-	case event := <-recorder.Events:
-		t.Errorf("Expected no event but got: %s", event)
-	default:
-		// Correct - no event emitted
-	}
-
-	// Phase should still be Running
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
-}
-
-// TestUpdateStatusFromJobs_ObservedGeneration verifies ObservedGeneration is always updated.
-func TestUpdateStatusFromJobs_ObservedGeneration(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 5, // Higher generation
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{
-				Replicas: 3,
-			},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:              locustv2.PhaseRunning,
-			ObservedGeneration: 3, // Lower observed generation
-			ExpectedWorkers:    3,
-		},
-	}
-
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{
-			Active: 1,
-		},
-	}
-
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// Call updateStatusFromJobs
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, healthyPodStatus())
-	require.NoError(t, err)
-
-	// Verify ObservedGeneration was updated to match Generation
-	assert.Equal(t, lt.Generation, lt.Status.ObservedGeneration)
-}
-
-// TestUpdateStatusFromJobs_WorkersConnectedCondition verifies WorkersConnected condition.
-func TestUpdateStatusFromJobs_WorkersConnectedCondition(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{
-				Replicas: 5,
-			},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:           locustv2.PhaseRunning,
-			ExpectedWorkers: 5,
-		},
-	}
-
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{
-			Active: 1,
-		},
-	}
-
-	workerJob := &batchv1.Job{
-		Status: batchv1.JobStatus{
-			Active: 5, // All workers connected
-		},
-	}
-
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// Call updateStatusFromJobs
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, workerJob, healthyPodStatus())
-	require.NoError(t, err)
-
-	// Verify WorkersConnected condition
-	workersCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypeWorkersConnected)
-	require.NotNil(t, workersCond)
-	assert.Equal(t, metav1.ConditionTrue, workersCond.Status)
-	assert.Equal(t, locustv2.ReasonAllWorkersConnected, workersCond.Reason)
-	assert.Contains(t, workersCond.Message, "5/5 workers connected")
-}
-
-// TestUpdateStatusFromJobs_SpecDriftedCondition verifies SpecDrifted condition is set when Generation > 1.
-func TestUpdateStatusFromJobs_SpecDriftedCondition(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 3, // Simulating spec edits
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{
-				Replicas: 5,
-			},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:              locustv2.PhaseRunning,
-			ObservedGeneration: 1,
-			ExpectedWorkers:    5,
-		},
-	}
-
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{
-			Active: 1,
-		},
-	}
-
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// Call updateStatusFromJobs
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, healthyPodStatus())
-	require.NoError(t, err)
-
-	// Verify SpecDrifted condition exists with ConditionTrue
-	specDriftedCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypeSpecDrifted)
-	require.NotNil(t, specDriftedCond)
-	assert.Equal(t, metav1.ConditionTrue, specDriftedCond.Status)
-	assert.Equal(t, locustv2.ReasonSpecChangeIgnored, specDriftedCond.Reason)
-	assert.Contains(t, specDriftedCond.Message, "Delete and recreate")
-}
-
-// TestUpdateStatusFromJobs_NoSpecDriftedOnGeneration1 verifies SpecDrifted condition is NOT set when Generation == 1.
-func TestUpdateStatusFromJobs_NoSpecDriftedOnGeneration1(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1, // No spec edits
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{
-				Replicas: 5,
-			},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:              locustv2.PhaseRunning,
-			ObservedGeneration: 1,
-			ExpectedWorkers:    5,
-		},
-	}
-
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{
-			Active: 1,
-		},
-	}
-
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// Call updateStatusFromJobs
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, healthyPodStatus())
-	require.NoError(t, err)
-
-	// Verify SpecDrifted condition does NOT exist
-	specDriftedCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypeSpecDrifted)
-	assert.Nil(t, specDriftedCond)
-}
-
-// TestUpdateStatusFromJobs_RetryOnConflict verifies that updateStatusFromJobs retries on 409 Conflict.
-func TestUpdateStatusFromJobs_RetryOnConflict(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{
-				Replicas: 3,
-			},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:           locustv2.PhaseRunning,
-			ExpectedWorkers: 3,
-		},
-	}
-
+// After a conflict the status is derived again from the stored test, so a
+// terminal phase that was written in the meantime stays.
+func TestUpdateStatus_ConflictKeepsTerminalPhase(t *testing.T) {
+	stored := newStatusTestCR(locustv2.PhaseSucceeded)
 	scheme := newTestScheme()
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(lt).
-		WithStatusSubresource(&locustv2.LocustTest{}).
-		Build()
-	recorder := record.NewFakeRecorder(10)
-
 	cc := &conflictOnUpdateClient{
-		Client:        fakeClient,
-		conflictCount: 2, // fail twice, succeed on third attempt
+		Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(stored).
+			WithStatusSubresource(&locustv2.LocustTest{}).Build(),
+		conflictCount: 1,
 	}
+	recorder := record.NewFakeRecorder(10)
+	reconciler := &LocustTestReconciler{Client: cc, APIReader: cc, Scheme: scheme, Recorder: recorder}
 
-	reconciler := &LocustTestReconciler{
-		Client:   cc,
-		Scheme:   scheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
-	}
+	stale := newStatusTestCR(locustv2.PhasePending)
+	err := reconciler.updateStatus(context.Background(), stale,
+		observation{now: testNow, master: present("m", jobWith(1)), worker: present("w", jobWith(1))})
 
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{Active: 1},
-	}
-
-	ctx := context.Background()
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, healthyPodStatus())
 	require.NoError(t, err)
-
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
-	assert.Equal(t, 3, cc.updateCalls, "Expected 2 conflicts + 1 successful update")
+	assert.Equal(t, 1, cc.updateCalls)
+	assert.Equal(t, locustv2.PhaseSucceeded, stale.Status.Phase)
+	assert.Empty(t, collectEvents(recorder))
 }
 
-func TestUpdateStatusFromJobs_PodHealthUnhealthy_TransitionsToFailed(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{Replicas: 3},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:           locustv2.PhaseRunning,
-			ExpectedWorkers: 3,
-		},
-	}
+// After a conflict the stored test can be a later one with the same name. The
+// status of the earlier test must not be written to it.
+func TestUpdateStatus_ConflictWithLaterTest(t *testing.T) {
+	later := newStatusTestCR(locustv2.PhasePending)
+	later.UID = "later-uid"
+	reconciler, recorder := newTestReconciler(later)
+	cc := &conflictOnUpdateClient{Client: reconciler.Client, conflictCount: 1}
+	reconciler.Client = cc
 
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{Active: 1}, // Job still running
-	}
+	err := reconciler.updateStatus(context.Background(), newStatusTestCR(locustv2.PhasePending),
+		observation{now: testNow, master: present("m", jobWith(1)), worker: present("w", jobWith(1))})
 
-	unhealthyStatus := PodHealthStatus{
-		Healthy: false,
-		Reason:  locustv2.ReasonPodConfigError,
-		Message: "ConfigurationError: 1 pod(s) affected [test-master-abc]: ConfigMap not found (expected: my-configmap)",
-		FailedPods: []PodFailureInfo{
-			{Name: "test-master-abc", FailureType: locustv2.ReasonPodConfigError, ErrorMessage: "ConfigMap not found"},
-		},
-	}
-
-	reconciler, recorder := newTestReconciler(lt)
-	ctx := context.Background()
-
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, unhealthyStatus)
-	require.NoError(t, err)
-
-	// Phase should transition to Failed
-	assert.Equal(t, locustv2.PhaseFailed, lt.Status.Phase)
-
-	// PodsHealthy condition should be False
-	podsHealthyCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypePodsHealthy)
-	require.NotNil(t, podsHealthyCond)
-	assert.Equal(t, metav1.ConditionFalse, podsHealthyCond.Status)
-	assert.Equal(t, locustv2.ReasonPodConfigError, podsHealthyCond.Reason)
-	assert.Contains(t, podsHealthyCond.Message, "ConfigMap not found")
-
-	// Two events should be emitted: TestFailed and PodFailure
-	var events []string
-	for i := 0; i < 2; i++ {
-		select {
-		case event := <-recorder.Events:
-			events = append(events, event)
-		default:
-		}
-	}
-	require.Len(t, events, 2, "Expected 2 events: TestFailed and PodFailure")
-
-	// Check that both events were emitted
-	hasTestFailed := false
-	hasPodFailure := false
-	for _, event := range events {
-		if strings.Contains(event, "TestFailed") {
-			hasTestFailed = true
-		}
-		if strings.Contains(event, "PodFailure") {
-			hasPodFailure = true
-		}
-	}
-	assert.True(t, hasTestFailed, "Expected TestFailed event")
-	assert.True(t, hasPodFailure, "Expected PodFailure event")
-}
-
-func TestUpdateStatusFromJobs_PodHealthUnhealthy_DoesNotOverrideTerminalState(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{Replicas: 3},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:           locustv2.PhaseRunning,
-			ExpectedWorkers: 3,
-		},
-	}
-
-	// Master Job has completed successfully
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{
-			Conditions: []batchv1.JobCondition{
-				{
-					Type:   batchv1.JobComplete,
-					Status: corev1.ConditionTrue,
-				},
-			},
-		},
-	}
-
-	// Pods are unhealthy (e.g., worker pods terminating after completion)
-	unhealthyStatus := PodHealthStatus{
-		Healthy: false,
-		Reason:  locustv2.ReasonPodCrashLoop,
-		Message: "CrashLoopBackOff: 1 pod(s) affected [test-worker-xyz]: Container failed",
-		FailedPods: []PodFailureInfo{
-			{Name: "test-worker-xyz", FailureType: locustv2.ReasonPodCrashLoop, ErrorMessage: "Container failed"},
-		},
-	}
-
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, unhealthyStatus)
-	require.NoError(t, err)
-
-	// Phase should be Succeeded (not Failed), as terminal state takes precedence
-	assert.Equal(t, locustv2.PhaseSucceeded, lt.Status.Phase)
-
-	// PodsHealthy condition should still be set as informational
-	podsHealthyCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypePodsHealthy)
-	require.NotNil(t, podsHealthyCond)
-	assert.Equal(t, metav1.ConditionFalse, podsHealthyCond.Status)
-	assert.Equal(t, locustv2.ReasonPodCrashLoop, podsHealthyCond.Reason)
-}
-
-func TestUpdateStatusFromJobs_PodHealthImagePullError(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{Replicas: 3},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:           locustv2.PhaseRunning,
-			ExpectedWorkers: 3,
-		},
-	}
-
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{Active: 1},
-	}
-
-	unhealthyStatus := PodHealthStatus{
-		Healthy: false,
-		Reason:  locustv2.ReasonPodImagePullError,
-		Message: "ImagePullError: 2 pod(s) affected [test-worker-1, test-worker-2]: Failed to pull image locustio/locust:nonexistent",
-		FailedPods: []PodFailureInfo{
-			{Name: "test-worker-1", FailureType: locustv2.ReasonPodImagePullError, ErrorMessage: "Failed to pull image"},
-			{Name: "test-worker-2", FailureType: locustv2.ReasonPodImagePullError, ErrorMessage: "Failed to pull image"},
-		},
-	}
-
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, unhealthyStatus)
-	require.NoError(t, err)
-
-	// Phase should transition to Failed
-	assert.Equal(t, locustv2.PhaseFailed, lt.Status.Phase)
-
-	// PodsHealthy condition should have correct reason
-	podsHealthyCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypePodsHealthy)
-	require.NotNil(t, podsHealthyCond)
-	assert.Equal(t, metav1.ConditionFalse, podsHealthyCond.Status)
-	assert.Equal(t, locustv2.ReasonPodImagePullError, podsHealthyCond.Reason)
-	assert.Contains(t, podsHealthyCond.Message, "ImagePullError")
-	assert.Contains(t, podsHealthyCond.Message, "test-worker-1")
-}
-
-func TestUpdateStatusFromJobs_PodHealthCrashLoop(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{Replicas: 3},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:           locustv2.PhaseRunning,
-			ExpectedWorkers: 3,
-		},
-	}
-
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{Active: 1},
-	}
-
-	unhealthyStatus := PodHealthStatus{
-		Healthy: false,
-		Reason:  locustv2.ReasonPodCrashLoop,
-		Message: "CrashLoopBackOff: 1 pod(s) affected [test-master-xyz]: Container exited with code 1",
-		FailedPods: []PodFailureInfo{
-			{Name: "test-master-xyz", FailureType: locustv2.ReasonPodCrashLoop, ErrorMessage: "Container exited with code 1"},
-		},
-	}
-
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, unhealthyStatus)
-	require.NoError(t, err)
-
-	// Phase should transition to Failed
-	assert.Equal(t, locustv2.PhaseFailed, lt.Status.Phase)
-
-	// PodsHealthy condition should have correct reason
-	podsHealthyCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypePodsHealthy)
-	require.NotNil(t, podsHealthyCond)
-	assert.Equal(t, metav1.ConditionFalse, podsHealthyCond.Status)
-	assert.Equal(t, locustv2.ReasonPodCrashLoop, podsHealthyCond.Reason)
-	assert.Contains(t, podsHealthyCond.Message, "CrashLoopBackOff")
-}
-
-func TestUpdateStatusFromJobs_PodHealthInGracePeriod(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: locustv2.LocustTestSpec{
-			Worker: locustv2.WorkerSpec{Replicas: 3},
-		},
-		Status: locustv2.LocustTestStatus{
-			Phase:           locustv2.PhaseRunning,
-			ExpectedWorkers: 3,
-		},
-	}
-
-	masterJob := &batchv1.Job{
-		Status: batchv1.JobStatus{Active: 1},
-	}
-
-	// Pods in grace period - still healthy
-	gracePeriodStatus := PodHealthStatus{
-		Healthy:       true,
-		InGracePeriod: true,
-		Reason:        locustv2.ReasonPodsStarting,
-		Message:       "Pods are starting up",
-	}
-
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	err := reconciler.updateStatusFromJobs(ctx, lt, masterJob, nil, gracePeriodStatus)
-	require.NoError(t, err)
-
-	// Phase should stay Running
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
-
-	// PodsHealthy condition should be True with starting reason
-	podsHealthyCond := findCondition(lt.Status.Conditions, locustv2.ConditionTypePodsHealthy)
-	require.NotNil(t, podsHealthyCond)
-	assert.Equal(t, metav1.ConditionTrue, podsHealthyCond.Status)
-	assert.Equal(t, locustv2.ReasonPodsStarting, podsHealthyCond.Reason)
-	assert.Contains(t, podsHealthyCond.Message, "starting")
+	require.ErrorContains(t, err, "was replaced by a new one")
+	assert.Equal(t, 1, cc.updateCalls)
+	stored := &locustv2.LocustTest{}
+	require.NoError(t, reconciler.APIReader.Get(context.Background(), keyOf(later), stored))
+	assert.Equal(t, locustv2.PhasePending, stored.Status.Phase)
+	assert.Empty(t, collectEvents(recorder))
 }

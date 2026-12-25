@@ -259,9 +259,9 @@ kubectl logs -l performance-test-pod-name=demo-worker --prefix=true
     The `LocustTest` CR transitions through these phases:
 
     - **Pending**: Operator is creating resources (master Job, worker Job, Service)
-    - **Running**: Test is actively executing, workers are connected
+    - **Running**: The Jobs exist. Their pods start and execute the test
     - **Succeeded**: Test completed successfully (master job finished)
-    - **Failed**: Test encountered errors (check logs for details)
+    - **Failed**: Test encountered errors (check conditions and logs for details)
 
 ### Step 6: Access Locust Web UI (Optional)
 
@@ -356,7 +356,7 @@ kubectl logs -n locust-system -l app.kubernetes.io/name=locust-k8s-operator --pr
 
 ### LocustTest Stays in Pending
 
-**Symptoms**: LocustTest CR remains in `Pending` phase, no resources created
+**Symptoms**: LocustTest CR remains in `Pending` phase, Jobs missing
 
 ```bash
 # Check LocustTest details and events
@@ -368,8 +368,9 @@ kubectl get events --sort-by='.lastTimestamp'
 
 **Common causes**:
 
-- Invalid test configuration (check `spec` fields)
-- Missing ConfigMap reference
+- A quota on Jobs or Services, an admission policy or a missing permission blocks a resource (`Ready` condition with the reason `ResourceForbidden`)
+- An admission webhook is unreachable (reason `ResourceCreateFailed`)
+- Resources of an earlier test with the same name are still being deleted (reason `WaitingForDeletion`)
 - Operator not reconciling (check operator logs)
 
 ### Workers Don't Connect

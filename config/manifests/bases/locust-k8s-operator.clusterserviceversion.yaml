@@ -155,6 +155,42 @@ spec:
       - kind: Service
         name: ""
         version: v1
+      statusDescriptors:
+      - description: CompletionTime is when the test completed.
+        displayName: Completion Time
+        path: completionTime
+        x-descriptors:
+        - urn:alm:descriptor:timestamp
+      - description: Conditions represent the latest available observations of the
+          test's state.
+        displayName: Conditions
+        path: conditions
+        x-descriptors:
+        - urn:alm:descriptor:io.kubernetes.conditions
+      - description: |-
+          ConnectedWorkers is the approximate number of connected workers,
+          derived from the worker Job's Active pod count (Job.Status.Active).
+          This is an approximation as Kubernetes Job.Status.Active may lag behind
+          actual Locust worker connections.
+        displayName: Connected Workers
+        path: connectedWorkers
+        x-descriptors:
+        - urn:alm:descriptor:text
+      - description: ExpectedWorkers is the number of workers expected to connect.
+        displayName: Expected Workers
+        path: expectedWorkers
+        x-descriptors:
+        - urn:alm:descriptor:text
+      - description: Phase is the current lifecycle phase of the test.
+        displayName: Phase
+        path: phase
+        x-descriptors:
+        - urn:alm:descriptor:io.kubernetes.phase
+      - description: StartTime is when the test started.
+        displayName: Start Time
+        path: startTime
+        x-descriptors:
+        - urn:alm:descriptor:timestamp
       version: v1
   description: |
     The Locust Kubernetes Operator runs distributed [Locust](https://locust.io) load tests on Kubernetes.

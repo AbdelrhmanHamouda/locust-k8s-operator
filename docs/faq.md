@@ -49,6 +49,8 @@ kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="SpecD
 
 The test continues running with its original configuration. To apply changes, delete and recreate the CR.
 
+There is one exception. If you edit the spec after the operator has created the master Job but before the worker Job, the two would not match. The test then fails with the reason `SpecChanged`, and you have to delete and recreate it.
+
 ### How do I run the same test multiple times?
 
 Delete and recreate the CR with the same YAML:
@@ -112,12 +114,28 @@ Start conservative and observe resource usage via `kubectl top pods`. See [Confi
 
 Check in this order:
 
-1. **Check operator events**: `kubectl describe locusttest <test-name>` — look for errors in the Events section
-2. **Check pod status**: `kubectl get pods -l performance-test-name=<test-name>` — look for scheduling errors or image pull failures
-3. **Check PodsHealthy condition**: `kubectl get locusttest <test-name> -o jsonpath='{.status.conditions[?(@.type=="PodsHealthy")]}'` — the operator reports pod issues here
-4. **Check ConfigMap exists**: If using `testFiles.configMapRef`, ensure the ConfigMap exists: `kubectl get configmap <name>`
+1. **Check the Ready condition**: `kubectl get locusttest <test-name> -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'`
+    - `ResourceForbidden`: a quota on Jobs or Services, missing permissions or an admission policy refused a Job or the Service. The message says which. The operator keeps trying, so the test starts once the cause is gone.
+    - `ResourceCreateFailed`: creating a Job or the Service failed for another reason, for example because an admission webhook is unreachable. The operator keeps trying here too.
+    - `WaitingForDeletion`: resources of an earlier test with the same name are still being deleted. The test starts when they are gone.
+2. **Check operator events**: `kubectl describe locusttest <test-name>` — look for errors in the Events section
+3. **Check the operator**: if the test has no status at all, the operator is not running or does not watch this namespace
 
-The operator has a 2-minute grace period before reporting pod failures, allowing time for image pulls and startup.
+A test whose pods cannot start is `Running`, not `Pending`. The operator has a 2-minute grace period before reporting pod failures, allowing time for image pulls and startup.
+
+### My test is Running, but there are no pods
+
+A quota on CPU, memory or the number of pods, Pod Security admission or a `LimitRange` refuses the pods, not the Jobs. The operator sees no unhealthy pod, so the test stays `Running` with `PodsHealthy=True`. The events of the Jobs show the reason:
+
+```bash
+kubectl describe job <test-name>-master <test-name>-worker
+```
+
+Kubernetes keeps trying, so the pods appear once there is room for them.
+
+### Why was my test not restarted after its Job was deleted?
+
+The operator starts the load of a test once. A second run against your target could surprise you, and its results would be mixed with those of the first. If a Job is deleted before it has finished, the test becomes `Failed` with the reason `JobDeleted`. If the operator does not know how the Job ended, for example because its TTL expired while the operator was down, the reason is `ResultUnknown`. To run the test again, delete the LocustTest and create it again.
 
 ### My test shows Failed phase
 
@@ -130,6 +148,19 @@ Check the failure reason:
     - **Target host unreachable**: Network connectivity issues
     - **ConfigMap not found**: Missing test files
     - **Image pull failure**: Invalid image name or missing pull secrets
+    - **Job deleted**: The `Ready` condition has the reason `JobDeleted`
+    - **Name conflict**: The `Ready` condition has the reason `NameConflict`. Tests such as `a.b` and `a-b` use the same resource names
+
+### Does a failed test stop sending load?
+
+No. When a test becomes `Failed`, the operator leaves its Jobs in place so that you can read the logs. Their pods may keep running, and could even start their load later. Delete the LocustTest to stop them:
+
+```bash
+kubectl logs job/<test-name>-master > master.log  # if you need the logs
+kubectl delete locusttest <test-name>
+```
+
+The exception is a test whose worker Job can never be created (`NameConflict`, `ResourceInvalid` or `SpecChanged`). The operator then deletes the waiting master Job itself.
 
 ### Workers show 0/N connected
 
@@ -159,18 +190,17 @@ Then visit [http://localhost:8089](http://localhost:8089) in your browser.
 
 ### ConfigMap not found error
 
-The operator detects missing ConfigMaps via pod health monitoring and reports the issue in the `PodsHealthy` condition.
-
-You can create the ConfigMap **before or after** the LocustTest CR:
+Create ConfigMaps and Secrets **before** the LocustTest:
 
 ```bash
-# Create ConfigMap from local files
 kubectl create configmap my-test-scripts --from-file=test.py=./test.py
-
-# If LocustTest already exists, the operator detects recovery automatically
+kubectl apply -f locusttest.yaml
 ```
 
-The operator watches pod events and updates conditions when pod state changes, so it detects when ConfigMaps become available.
+What happens if one is missing depends on how the test uses it:
+
+- **Environment variables** (`env.configMapRefs`, `env.secretRefs`, `env.variables`): the pods cannot start. After the 2-minute grace period the test fails, and the `PodsHealthy` condition names the missing object. Delete the LocustTest, create the object, then create the LocustTest again. Don't create the object while the failed test still exists: its pods would start and send load, but the test stays `Failed`.
+- **Mounted files** (`testFiles`, `env.secretMounts`, `volumes`): the pods wait in `ContainerCreating`, and the test stays `Running`. The operator does not report this. `kubectl describe pod` shows a `FailedMount` event. The pods start soon after you create the missing object.
 
 ## Migration
 
@@ -178,13 +208,15 @@ The operator watches pod events and updates conditions when pod state changes, s
 
 Yes, with the conversion webhook enabled. The operator automatically converts v1 CRs to v2 internally, allowing both versions to coexist.
 
-v1 CRs continue to work with their existing configuration. See [Migration Guide](migration.md) for conversion details.
+v1 manifests continue to work with their existing configuration. Since 2.4 you can also read the status of a test through v1. See [Migration Guide](migration.md) for conversion details.
 
 ### Do I need to recreate existing v1 tests?
 
-No, existing v1 tests continue to work. However, new features (OpenTelemetry integration, environment variable injection, volume mounts) require the v2 API.
+You don't have to rewrite your v1 manifests. They still work, as long as the conversion webhook is enabled. New features (OpenTelemetry integration, environment variable injection, volume mounts) need the v2 API, so migrate the manifests when you need those or when convenient.
 
-Migrate when you need v2-only features or when convenient. See [Migration Guide](migration.md) for the conversion process.
+`LocustTest` objects that the 1.x operator created are different. Delete them before you upgrade the operator, and create the ones you need again afterwards. If you leave them, the new operator treats them as new tests. They then fail with `NameConflict`, or run the load again. See [Before You Begin](migration.md#before-you-begin).
+
+If you are upgrading from 2.x, you can keep your tests. See [Migration Guide](migration.md) for the conversion process.
 
 ## Configuration
 

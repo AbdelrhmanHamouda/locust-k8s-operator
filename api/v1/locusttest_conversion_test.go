@@ -17,6 +17,7 @@ limitations under the License.
 package v1
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -179,6 +180,42 @@ func TestRoundTrip_V1ToV2ToV1(t *testing.T) {
 	assert.Equal(t, original.Spec.WorkerReplicas, result.Spec.WorkerReplicas)
 	assert.Equal(t, original.Spec.Image, result.Spec.Image)
 	assert.Equal(t, original.Spec.ConfigMap, result.Spec.ConfigMap)
+}
+
+// A write through v1 converts the stored v2 object to v1 and back. Whatever does
+// not survive that is erased.
+func TestRoundTrip_Status(t *testing.T) {
+	now := metav1.Now()
+	status := v2.LocustTestStatus{
+		Phase:              v2.PhaseSucceeded,
+		ObservedGeneration: 2,
+		ExpectedWorkers:    3,
+		ConnectedWorkers:   1,
+		StartTime:          &now,
+		CompletionTime:     &now,
+		Conditions: []metav1.Condition{{
+			Type: v2.ConditionTypeReady, Status: metav1.ConditionTrue, ObservedGeneration: 2,
+			LastTransitionTime: now, Reason: v2.ReasonResourcesCreated, Message: "All resources created",
+		}},
+	}
+	fields := reflect.ValueOf(status)
+	for i := range fields.NumField() {
+		require.False(t, fields.Field(i).IsZero(), "set %s in this test", fields.Type().Field(i).Name)
+	}
+
+	stored := &v2.LocustTest{Status: *status.DeepCopy()}
+	v1 := &LocustTest{}
+	require.NoError(t, v1.ConvertFrom(stored))
+	assert.Equal(t, status, v1.Status)
+	result := &v2.LocustTest{}
+	require.NoError(t, v1.ConvertTo(result))
+	assert.Equal(t, status, result.Status)
+
+	// The versions must not share memory
+	stored.Status.Conditions[0].Reason = "Changed"
+	assert.Equal(t, status, v1.Status)
+	v1.Status.Conditions[0].Reason = "Changed"
+	assert.Equal(t, status, result.Status)
 }
 
 func TestConvertTo_MinimalSpec(t *testing.T) {
@@ -621,4 +658,21 @@ func TestEmptyImagePullSecretsConversion(t *testing.T) {
 
 	result4 := convertImagePullSecretsToV1([]corev1.LocalObjectReference{})
 	assert.Nil(t, result4)
+}
+
+// A converted object with another order of keys would count as an edit of the spec.
+func TestConvertAffinityToV2_StableOrder(t *testing.T) {
+	src := &LocustTestAffinity{NodeAffinity: &LocustTestNodeAffinity{
+		RequiredDuringSchedulingIgnoredDuringExecution: map[string]string{"d": "4", "b": "2", "a": "1", "e": "5", "c": "3"},
+	}}
+
+	for range 20 {
+		var keys []string
+		for _, term := range convertAffinityToV2(src).NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms {
+			for _, expr := range term.MatchExpressions {
+				keys = append(keys, expr.Key)
+			}
+		}
+		assert.Equal(t, []string{"a", "b", "c", "d", "e"}, keys)
+	}
 }

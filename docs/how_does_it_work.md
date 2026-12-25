@@ -56,11 +56,11 @@ The controller implements a phase-based state machine to track test lifecycle:
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: CR created
-    Pending --> Running: Resources created successfully
+    Pending --> Running: Both Jobs created
     Running --> Succeeded: Master Job completes (exit 0)
-    Running --> Failed: Master Job fails OR pods unhealthy
-    Pending --> Failed: Resource creation error
-    Failed --> Pending: External deletion triggers recovery
+    Running --> Failed: A Job fails or is deleted, or pods unhealthy
+    Pending --> Failed: Resource invalid, name taken or spec changed
+    Pending --> Failed: Master Job failed or deleted, or its pod unhealthy
     Succeeded --> [*]
     Failed --> [*]
 
@@ -85,7 +85,9 @@ stateDiagram-v2
 - A master Job (single pod running Locust master)
 - A worker Job (N pods running Locust workers)
 
-All resources have owner references pointing to the LocustTest CR. Once creation succeeds, the phase transitions to Running.
+All resources have owner references pointing to the LocustTest CR. Once both Jobs exist, the phase transitions to Running and never returns to Pending.
+
+If the API server refuses a resource, the `Ready` condition gives the reason. See [When a resource cannot be created](#when-a-resource-cannot-be-created).
 
 **Running** — The controller monitors:
 
@@ -93,15 +95,50 @@ All resources have owner references pointing to the LocustTest CR. Once creation
 - Pod health across all master and worker pods
 - Worker connection counts (approximate, from Job status)
 
-**Succeeded/Failed** — Terminal states. The test has completed or encountered unrecoverable errors. Resources remain until CR deletion.
+**Succeeded/Failed** — Terminal states. The test has completed or encountered unrecoverable errors. The phase never changes again. Resources remain until CR deletion, or until the [job TTL](how-to-guides/configuration/configure-ttl.md) expires.
+
+### Failed Does Not Stop the Load
+
+When a test becomes `Failed`, the operator leaves its existing Jobs alone, so you can still read the logs of their pods. Those pods may keep sending load to your target. They can even start doing so later, for example when somebody creates the Secret they were waiting for.
+
+To stop the load, delete the LocustTest. Save the logs you need first, because the pods go with it.
+
+There is one exception. If the worker Job can never be created (`NameConflict`, `ResourceInvalid` or `SpecChanged`), the operator deletes the master Job, which would only wait for workers that never come.
 
 ### Status Updates are Conflict-Safe
 
-The controller uses a **retry-on-conflict** pattern for all status updates. If two reconcile loops try to update status simultaneously (e.g., from a Job event and a Pod event), the controller automatically retries with the latest resource version. This prevents status overwrites and ensures eventual consistency.
+The controller uses a **retry-on-conflict** pattern for all status updates. If two reconcile loops try to update status simultaneously (e.g., from a Job event and a Pod event), the controller reads the stored test again and derives the status from it. A finished test therefore stays finished.
 
-### Self-Healing Behavior
+### Deleted Jobs and Services
 
-If external tools delete the Service or Jobs while the test is Running, the controller detects the missing resources and transitions back to Pending. On the next reconcile, it recreates everything from scratch. This self-healing ensures tests can recover from accidental `kubectl delete` operations.
+The operator starts the load of a test once. If a Job is deleted before it has finished, the operator does not create it again. The test becomes `Failed` with the reason `JobDeleted`, and a warning event names the Job. To run the test again, delete the LocustTest and create it again.
+
+If the operator was not running when the Job was deleted, it cannot know how the Job ended. It then waits 10 seconds and fails the test with the reason `ResultUnknown`.
+
+The `JobsCreated` condition records which Jobs the operator has created. This is how it tells a deleted Job from one that it still has to create, also after a restart.
+
+The master Service holds no state. If it is deleted while the test is running, the operator creates it again. If that does not work, the test does not fail. `Ready` is `False` with the reason until it does.
+
+### When a Resource Cannot Be Created
+
+| What happened | What the operator does |
+|---------------|------------------------|
+| The API server rejects a field of a resource as invalid | The test fails with the reason `ResourceInvalid` and the message of the API server. |
+| A quota on Jobs or Services, an admission policy or missing permissions forbid a resource | The test stays `Pending` with the reason `ResourceForbidden`. The operator tries again at growing intervals, at most about 17 minutes apart. |
+| The request fails for any other reason, for example because an admission webhook is unreachable or refuses without an error code | The test stays `Pending` with the reason `ResourceCreateFailed`. The operator tries again in the same way. |
+| The name of a resource is taken by an earlier LocustTest with the same name, or by an object that is being deleted | The test stays `Pending` with the reason `WaitingForDeletion` and starts when the name is free. |
+| The name of a resource is taken by anything else | The test fails with the reason `NameConflict`. The operator does not touch the other object. |
+| The spec was edited after the master Job was created, but before the worker Job | The test fails with the reason `SpecChanged`, because the two Jobs would not match. Delete the LocustTest and create it again. |
+
+Dots in a test name become dashes in the names of its resources, so the tests `team.api` and `team-api` cannot exist in the same namespace at the same time. The second one fails with `NameConflict`.
+
+### When the Pods Cannot Be Created
+
+A quota on CPU, memory or the number of pods does not stop the Jobs. It stops their pods. The same goes for Pod Security admission and a `LimitRange`. The test is then `Running` with `PodsHealthy=True`, although some or all of its pods do not exist. Kubernetes keeps trying to create them. The events of the Jobs say why it fails:
+
+```bash
+kubectl describe job <test-name>-master <test-name>-worker
+```
 
 ## Validation Webhooks
 
@@ -133,20 +170,16 @@ This function walks the owner chain: when a Pod event occurs, it finds the ownin
 
 ### Grace Period for Startup
 
-Pods take time to start — scheduling, image pulls, volume mounts — so the controller applies a **2-minute grace period** after the oldest pod is created. During this window, pod failures are ignored to avoid false positives during normal startup.
+Pods take time to start — scheduling, image pulls, volume mounts — so the controller applies a **2-minute grace period** after the oldest pod is created. During this window, pod failures are ignored to avoid false positives during normal startup. If the worker Job fails, the window ends early and the test fails at once.
 
 After the grace period expires, the controller analyzes all pods for:
 
 - **CrashLoopBackOff**: Container repeatedly crashing
 - **ImagePullBackOff**: Can't pull the specified image
-- **CreateContainerConfigError**: Missing ConfigMap or invalid volume mounts
+- **CreateContainerConfigError**: Missing ConfigMap or Secret, or a missing key, that an environment variable refers to
 - **Scheduling errors**: No nodes available, insufficient resources, etc.
 
-When unhealthy pods are detected, the controller adds a condition to the LocustTest status with the failure reason and affected pod names. For ConfigMap errors, it even extracts the missing ConfigMap name and suggests creating it.
-
-### Self-Healing from External Deletion
-
-If a user or automation deletes the master Service or any Job while the test is Running, the controller detects the missing resource during the next reconcile. It immediately transitions the LocustTest back to Pending and recreates all resources from scratch. This ensures tests can recover from accidental deletions without manual intervention.
+When unhealthy pods are detected, the controller adds a condition to the LocustTest status with the failure reason and affected pod names. For a missing ConfigMap or Secret, the message names the object. The test has failed by then. Delete the LocustTest, create the object, then create the LocustTest again.
 
 ## Leader Election & High Availability
 
@@ -178,7 +211,7 @@ The default Helm deployment runs **2 replicas with leader election enabled**, pr
 
 ### Immutable Tests
 
-Tests are **immutable by design**. Once a LocustTest CR is created, updates to its `spec` are **ignored** by the operator. The operator sets a `SpecDrifted` condition on the CR to indicate when spec changes have been detected but not applied.
+Tests are **immutable by design**. Once a LocustTest CR is created, updates to its `spec` are **ignored** by the operator. The operator sets a `SpecDrifted` condition on the CR to indicate when spec changes have been detected but not applied. An edit between the creation of the two Jobs is the exception: it [fails the test](#when-a-resource-cannot-be-created) with the reason `SpecChanged`.
 
 To change test parameters (image, commands, replicas, etc.), **delete and recreate** the CR:
 

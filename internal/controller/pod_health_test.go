@@ -26,6 +26,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -432,6 +433,26 @@ func TestExtractConfigMapError(t *testing.T) {
 			expected: `configmap "other-configmap" not found`,
 		},
 		{
+			name:     "missing Secret does not blame the spec ConfigMap",
+			errorMsg: `secret "api-creds" not found`,
+			lt: &locustv2.LocustTest{
+				Spec: locustv2.LocustTestSpec{
+					TestFiles: &locustv2.TestFilesConfig{ConfigMapRef: "my-configmap"},
+				},
+			},
+			expected: `secret "api-creds" not found`,
+		},
+		{
+			name:     "missing Secret key does not blame the spec ConfigMap",
+			errorMsg: "couldn't find key token in Secret default/api-creds",
+			lt: &locustv2.LocustTest{
+				Spec: locustv2.LocustTestSpec{
+					TestFiles: &locustv2.TestFilesConfig{ConfigMapRef: "my-configmap"},
+				},
+			},
+			expected: "couldn't find key token in Secret default/api-creds",
+		},
+		{
 			name:     "generic error with spec ConfigMap returns enhanced message",
 			errorMsg: "some generic config error",
 			lt: &locustv2.LocustTest{
@@ -535,17 +556,27 @@ func TestBuildFailureMessage(t *testing.T) {
 			expectedContains: []string{
 				"pod-2",
 				"config missing",
-				"Create the ConfigMap",
+				"create or correct the ConfigMap",
 			},
 		},
 		{
-			name: "ConfigError includes recovery hint",
+			name: "ConfigError says to recreate the test",
 			failures: []PodFailureInfo{
 				{Name: "pod-1", FailureType: locustv2.ReasonPodConfigError, ErrorMessage: "ConfigMap not found"},
 			},
 			expectedType: locustv2.ReasonPodConfigError,
 			expectedContains: []string{
-				"Create the ConfigMap and the pods will restart automatically",
+				"Delete the LocustTest, create or correct the ConfigMap, then create the LocustTest again.",
+			},
+		},
+		{
+			name: "missing Secret is not called a ConfigMap",
+			failures: []PodFailureInfo{
+				{Name: "pod-1", FailureType: locustv2.ReasonPodConfigError, ErrorMessage: `secret "my-configmap-credentials" not found`},
+			},
+			expectedType: locustv2.ReasonPodConfigError,
+			expectedContains: []string{
+				"Delete the LocustTest, create or correct the Secret, then create the LocustTest again.",
 			},
 		},
 		{
@@ -644,7 +675,7 @@ func TestCheckPodHealth_NoPods(t *testing.T) {
 	reconciler, _ := newTestReconciler(lt)
 	ctx := context.Background()
 
-	status, requeueDuration := reconciler.checkPodHealth(ctx, lt)
+	status, requeueDuration := reconciler.checkPodHealth(ctx, lt, nil, false)
 	assert.True(t, status.Healthy)
 	assert.Equal(t, locustv2.ReasonPodsStarting, status.Reason)
 	assert.Equal(t, "Waiting for pods to be created", status.Message)
@@ -687,7 +718,7 @@ func TestCheckPodHealth_PodsInGracePeriod(t *testing.T) {
 	reconciler, _ := newTestReconciler(lt, pod)
 	ctx := context.Background()
 
-	status, requeueDuration := reconciler.checkPodHealth(ctx, lt)
+	status, requeueDuration := reconciler.checkPodHealth(ctx, lt, nil, false)
 	assert.True(t, status.Healthy)
 	assert.True(t, status.InGracePeriod)
 	assert.Equal(t, locustv2.ReasonPodsStarting, status.Reason)
@@ -728,7 +759,7 @@ func TestCheckPodHealth_AllHealthyAfterGracePeriod(t *testing.T) {
 	reconciler, _ := newTestReconciler(lt, pod)
 	ctx := context.Background()
 
-	status, requeueDuration := reconciler.checkPodHealth(ctx, lt)
+	status, requeueDuration := reconciler.checkPodHealth(ctx, lt, nil, false)
 	assert.True(t, status.Healthy)
 	assert.Equal(t, locustv2.ReasonPodsHealthy, status.Reason)
 	assert.Equal(t, "All pods are healthy", status.Message)
@@ -775,12 +806,43 @@ func TestCheckPodHealth_FailedPodsAfterGracePeriod(t *testing.T) {
 	reconciler, _ := newTestReconciler(lt, pod)
 	ctx := context.Background()
 
-	status, requeueDuration := reconciler.checkPodHealth(ctx, lt)
+	status, requeueDuration := reconciler.checkPodHealth(ctx, lt, nil, false)
 	assert.False(t, status.Healthy)
 	assert.Equal(t, locustv2.ReasonPodConfigError, status.Reason)
 	require.Len(t, status.FailedPods, 1)
 	assert.Equal(t, "test-master-abc", status.FailedPods[0].Name)
 	assert.Equal(t, time.Duration(0), requeueDuration)
+}
+
+// Pods of a deleted test keep its labels until garbage collection is done with
+// them. They must not fail a new test with the same name.
+func TestCheckPodHealth_IgnoresPodsOfOtherJobs(t *testing.T) {
+	lt := newTestLocustTestCR("test", "default")
+	crashedPodOf := func(name string, job types.UID) *corev1.Pod {
+		return &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:              name,
+				Namespace:         "default",
+				CreationTimestamp: metav1.NewTime(time.Now().Add(-5 * time.Minute)),
+				Labels:            map[string]string{"performance-test-name": "test"},
+				OwnerReferences: []metav1.OwnerReference{
+					{APIVersion: "batch/v1", Kind: "Job", Name: "test-worker", UID: job, Controller: ptr.To(true)},
+				},
+			},
+			Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
+				Name:  "locust",
+				State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1}},
+			}}},
+		}
+	}
+	reconciler, _ := newTestReconciler(lt, crashedPodOf("old", "old-job"), crashedPodOf("own", "own-job"))
+
+	status, _ := reconciler.checkPodHealth(context.Background(), lt, []types.UID{"new-job"}, false)
+	assert.True(t, status.Healthy)
+
+	status, _ = reconciler.checkPodHealth(context.Background(), lt, []types.UID{"own-job"}, false)
+	require.Len(t, status.FailedPods, 1)
+	assert.Equal(t, "own", status.FailedPods[0].Name)
 }
 
 func TestCheckPodHealth_ListError(t *testing.T) {
@@ -811,7 +873,7 @@ func TestCheckPodHealth_ListError(t *testing.T) {
 
 	ctx := context.Background()
 
-	status, requeueDuration := reconciler.checkPodHealth(ctx, lt)
+	status, requeueDuration := reconciler.checkPodHealth(ctx, lt, nil, false)
 	assert.True(t, status.Healthy, "should return healthy on list error to avoid blocking")
 	assert.Equal(t, locustv2.ReasonPodsHealthy, status.Reason)
 	assert.Equal(t, time.Duration(0), requeueDuration)
