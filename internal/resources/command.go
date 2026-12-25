@@ -18,6 +18,7 @@ package resources
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -26,6 +27,7 @@ import (
 )
 
 const (
+	flagAutostart   = "--autostart"
 	flagOtel        = "--otel"
 	flagWorker      = "--worker"
 	flagOnlySummary = "--only-summary"
@@ -39,7 +41,7 @@ var operatorManagedFlags = map[string]bool{
 	"--master-port":        true,
 	"--master-host":        true,
 	"--expect-workers":     true,
-	"--autostart":          true,
+	flagAutostart:          true,
 	"--autoquit":           true,
 	flagOtel:               true,
 	"--enable-rebalancing": true,
@@ -128,11 +130,14 @@ func BuildMasterCommand(masterSpec *locustv2.MasterSpec, workerReplicas int32, o
 
 	// Add --autostart if enabled (default: true)
 	if masterSpec.Autostart == nil || *masterSpec.Autostart {
-		cmdParts = append(cmdParts, "--autostart")
+		cmdParts = append(cmdParts, flagAutostart)
 	}
 
-	// Add --autoquit if enabled (default: enabled with 60s timeout)
-	if masterSpec.Autoquit == nil || masterSpec.Autoquit.Enabled {
+	// Add --autoquit if enabled (default: enabled with 60s timeout). Locust exits
+	// with an error if it gets --autoquit without --autostart. Users can also pass
+	// --autostart themselves, and then still need --autoquit for the test to end.
+	autostart := slices.Contains(cmdParts, flagAutostart) || slices.Contains(masterSpec.ExtraArgs, flagAutostart)
+	if autostart && (masterSpec.Autoquit == nil || masterSpec.Autoquit.Enabled) {
 		timeout := int32(60) // default
 		if masterSpec.Autoquit != nil && masterSpec.Autoquit.Timeout >= 0 {
 			timeout = masterSpec.Autoquit.Timeout
