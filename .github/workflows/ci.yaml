@@ -49,15 +49,6 @@ jobs:
       - name: ✅ Run tests
         run: make test
 
-      - name: 📊 Report coverage
-        if: always()
-        uses: codecov/codecov-action@v7
-        with:
-          files: cover.out
-          flags: go-unit-tests
-          name: go-coverage
-          fail_ci_if_error: false
-
       # Codacy upload is gated on same-repo PRs (and push events). On fork
       # pull_requests this step would receive ${{ secrets.CODACY_PROJECT_TOKEN }}
       # in the same job that just executed attacker-controlled `make test`
@@ -70,7 +61,10 @@ jobs:
       # ("Either a project or account API token must be provided") and fails
       # the job, which is why every open Dependabot PR sits BLOCKED on a red
       # required check that has nothing to do with its dependency change.
+      # A failed upload must not fail this required check: the action downloads
+      # its script on every run, and that download can fail on its own.
       - name: 📈 Report coverage to Codacy
+        continue-on-error: true
         if: always() && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codacy/codacy-coverage-reporter-action@v1
         with:
