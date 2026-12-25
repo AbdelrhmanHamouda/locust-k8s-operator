@@ -46,6 +46,7 @@ var _ = Describe("Validation Webhook", Ordered, func() {
 		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
 		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-runtimeclass.yaml"))
 		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
+		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-thresholds.yaml"))
 	})
 
 	It("should reject CR with invalid workerReplicas (0)", func() {
@@ -68,6 +69,13 @@ var _ = Describe("Validation Webhook", Ordered, func() {
 			ContainSubstring("Invalid value"),
 			ContainSubstring("runtimeClassName"),
 		))
+	})
+
+	It("should reject CR with thresholds but without a test script in the master command", func() {
+		By("applying LocustTest CR with thresholds and no -f in master.command")
+		_, err := utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-thresholds.yaml"))
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("thresholds need the test script on the command line"))
 	})
 
 	It("should accept an empty runtimeClassName as an explicit opt-out", func() {

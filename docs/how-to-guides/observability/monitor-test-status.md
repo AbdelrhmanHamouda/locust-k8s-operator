@@ -21,6 +21,7 @@ The operator updates `.status` on your LocustTest CR throughout its lifecycle:
 - **Conditions:** Detailed health indicators (Ready, WorkersConnected, PodsHealthy, etc.)
 - **Worker counts:** Expected workers, and worker pods that became ready
 - **Timestamps:** Start time and completion time
+- **Results:** Number of requests, failure ratio and response times, for tests with [thresholds](../configuration/set-thresholds.md)
 
 ## Watch test progress
 
@@ -136,6 +137,10 @@ Indicates whether test resources were created successfully.
 | `False` | `SpecChanged` | The spec was edited after the master Job was created but before the worker Job. The test has failed. Delete and recreate it |
 | `False` | `JobDeleted` | A Job was deleted before it finished. The test has failed and the load is not started again |
 | `False` | `ResultUnknown` | A Job is gone and the operator does not know how it ended, for example because its TTL expired while the operator was down. The test has failed and the load is not started again |
+| `False` | `MasterDisrupted` | The master was stopped before Locust ended by itself, for example because its pod was evicted. The test has failed |
+| `False` | `ThresholdsInvalid` | The operator cannot check the thresholds of this test. It has failed without running. The message says what to change |
+| `False` | `ThresholdsFailed` | A result is above its [threshold](../configuration/set-thresholds.md). The test has failed |
+| `False` | `ThresholdsNotEvaluated` | Nobody knows whether the thresholds were met, for example because the master pod was gone before its results could be read. The test has failed. The message says why |
 
 With `ResourceForbidden`, `ResourceCreateFailed` and `WaitingForDeletion` the test stays `Pending`. The exception is a master Service that was deleted while the test is `Running` and can't be recreated. Whatever the reason, that doesn't fail the test. `Ready` becomes `True` again when the Service is back.
 
@@ -180,18 +185,25 @@ Indicates whether the test has finished and the outcome.
 |--------|--------|---------|
 | `True` | `TestSucceeded` | Test completed successfully (master exited with code 0) |
 | `True` | `TestFailed` | Test completed with failure |
+| `True` | `MasterDisrupted` | The master was stopped before Locust ended by itself. The test counts as failed |
+| `True` | `ThresholdsInvalid` | The operator cannot check the thresholds. The test has failed without running |
+| `True` | `ThresholdsFailed` | A result is above its [threshold](../configuration/set-thresholds.md) |
+| `True` | `ThresholdsNotEvaluated` | Nobody knows whether the thresholds were met. The test counts as failed |
 | `False` | `TestInProgress` | Test is still running |
 
 When the test has ended, the message says why, as far as the operator knows:
 
 | Message | Meaning |
 |---------|---------|
-| `Locust exited with code 1: p95 910 ms is above 800 ms` | Locust failed. The text after the code is what your test script wrote to `/dev/termination-log`. See [CI/CD Integration](../../tutorials/ci-cd-integration.md#step-1-prepare-the-test-script) |
+| `Locust exited with code 1: p95 910 ms is above 800 ms` | Locust failed. The text after the code is what your test script wrote to `/dev/termination-log`. See [CI/CD Integration](../../tutorials/ci-cd-integration.md#step-5-add-rules-of-your-own) |
 | `Locust exited with code 1` | Locust failed and left no text. By default it exits with 1 if a single request failed. Errors such as a broken test script have the same code, so check the logs |
 | `Locust exited with code 137 (OOMKilled, out of memory)` | The master container ran out of memory |
 | `Test completed successfully` | Locust exited with code 0. Text from the test script follows after a colon |
-| `Test failed. The pod failed with reason OutOfcpu: ...` | Kubernetes refused or ended the master pod, and there is no exit code. The reason is that of the pod, or of its `DisruptionTarget` condition if a node was lost |
+| `Test failed. The pod failed with reason OutOfcpu: ...` | Kubernetes refused or ended the master pod, and there is no exit code. The reason is that of the pod, or of its `DisruptionTarget` condition, for example if a node was lost |
+| `Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...` | The master pod was evicted or preempted, or its node was drained, while Locust ran. Locust stopped early, so the test does not count as passed |
 | `Test failed: Job has reached the specified backoff limit` | The master Job failed and the operator could not find out more, usually because the pod was already gone. The text after the colon is that of the Job |
+
+Tests with thresholds have [messages of their own](../configuration/set-thresholds.md#read-the-results).
 
 If a test fails for another reason, such as a crashed worker or a deleted Job, the message describes that.
 
@@ -280,6 +292,7 @@ kubectl logs job/my-test-worker --max-log-requests=1
 | Phase `Running` and `PodsHealthy=True`, but there are no pods | A quota on CPU, memory or pods, Pod Security or a `LimitRange` refuses the pods | Read the events of the Jobs: `kubectl describe job my-test-master my-test-worker` |
 | `PodsHealthy=False` with `ImagePullError` | Wrong image name or missing imagePullSecret | Check image name in spec, verify secret exists |
 | `PodsHealthy=False` with `ConfigurationError` | Missing ConfigMap or Secret | Verify referenced resources exist: `kubectl get configmap,secret`. Delete the LocustTest, create what is missing, then create the LocustTest again |
+| `Ready=False` with `ThresholdsInvalid` | The test has `thresholds`, but the master has no `-f` argument | Add `-f` to `master.command`, then delete the LocustTest and create it again |
 | Phase transitions to `Failed` immediately | Master pod crashed on startup | Check master logs for Python errors in locustfile |
 | All worker pods are ready, but the load does not start | Network policy or firewall between workers and master | Check the master logs, and that workers can reach the master service on port 5557 |
 

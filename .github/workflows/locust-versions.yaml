@@ -1,0 +1,65 @@
+# Runs the thresholds script of the operator in a real Locust master with a real
+# worker. The normal CI skips these tests, because they need Locust.
+# The docs promise Locust 2.11.0 or later, so this tests the oldest and the latest
+# version. The weekly run is there because a new version of Locust can break the
+# script without a change in this repository.
+name: 🦗 Locust Versions
+
+on:
+  pull_request:
+    paths:
+      - 'internal/thresholds/**'
+      - 'internal/locustargs/**'
+      - 'internal/resources/**'
+      - '.github/workflows/locust-versions.yaml'
+  schedule:
+    # Run weekly on Monday at 05:23 UTC
+    - cron: '23 5 * * 1'
+  workflow_dispatch: # Allow manual trigger
+
+permissions:
+  contents: read
+
+jobs:
+  thresholds-script:
+    name: 🦗 Locust ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 2.11.0
+            # The last runner that has Python 3.9
+            runner: ubuntu-24.04
+            python-version: '3.9'
+            # Locust 2.11.0 needs pkg_resources, which newer setuptools do not have
+            packages: locust==2.11.0 setuptools<80
+          - name: latest
+            runner: ubuntu-latest
+            python-version: '3.x'
+            packages: locust
+    steps:
+      - name: 📂 Checkout repo
+        uses: actions/checkout@v7
+
+      - name: 🔧 Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: 🐍 Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: 📥 Install Locust
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          python -m pip install "${packages[@]}"
+          locust --version
+
+      - name: ✅ Run the script in Locust
+        run: LOCUST_BIN="$(command -v locust)" go test ./internal/thresholds/ -run TestScript_WithLocust -count=1 -parallel 2 -timeout 10m -v

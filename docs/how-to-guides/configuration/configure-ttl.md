@@ -74,7 +74,7 @@ With `0`, Kubernetes deletes each job and its pods as soon as the job finishes. 
 Know the limits before you use it:
 
 - Pod logs are gone by the time you look for them.
-- The operator reads the exit code and the termination message of Locust when the job finishes. If the pod is gone by then, the test only has the message `Test failed` or `Test completed successfully`.
+- The operator reads the exit code and the termination message of Locust when the job finishes. If the pod is gone by then, the test only has the message `Test failed` or `Test completed successfully`, and a test with [thresholds](set-thresholds.md) fails, because its results are unknown.
 - If a worker crashes, its pods are gone before the operator can say why. The test fails, and the message only says that `Job "my-test-worker" failed and was then deleted`, plus what the job itself reported.
 - If the operator is not running at the moment a job is deleted, for example during an upgrade, it cannot know the result. It does not run the test again. The test becomes `Failed` with the reason `ResultUnknown`. The same can happen with any short TTL. A TTL that is longer than an operator restart avoids it.
 

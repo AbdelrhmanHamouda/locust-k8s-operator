@@ -1,0 +1,23 @@
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-thresholds-failed
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 2 --spawn-rate 2 --run-time 5s"
+    autoquit:
+      enabled: true
+      timeout: 0
+  worker:
+    replicas: 1
+    command: "-f /lotest/src/locustfile.py"
+  testFiles:
+    configMapRef: e2e-thresholds-configmap
+  env:
+    variables:
+      - name: E2E_FAIL_REQUESTS
+        value: "true"
+  thresholds:
+    p95: 100ms
+    failureRatio: "0%"

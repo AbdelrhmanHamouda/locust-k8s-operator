@@ -31,7 +31,9 @@ Per-release upgrade and migration notes, newest first.
 - **The operator deletes a master Job that has no use.** This happens when the worker Job can never be created (`NameConflict`, `ResourceInvalid` or `SpecChanged`). In all other cases `Failed` doesn't stop the load, and you have to delete the LocustTest. See [Failed Does Not Stop the Load](how_does_it_work.md#failed-does-not-stop-the-load).
 - **A numeric TTL of `0` takes effect.** The chart used to drop it. If `locustPods.ttlSecondsAfterFinished` or the old `config.loadGenerationJobs.ttlSecondsAfterFinished` is `0` in your values, Jobs and their logs are now deleted as soon as they finish. See [TTL of 0](how-to-guides/configuration/configure-ttl.md#ttl-of-0).
 - **`CONNECTED` counts ready workers.** Before, it counted worker pods that were pending or pulling an image, so `WorkersConnected` could be `True` before any worker ran. Now a pod has to become ready first, and the number does not go down when workers end. The message is `5/5 workers became ready` instead of `5/5 workers connected`. Names and reasons are the same. A test that is running during the upgrade keeps the number it had if that is higher.
-- **The status says why a test ended.** The message of the `TestCompleted` condition was always `Test failed` when Locust or a pod failed. Now it has the exit code and the termination message, for example `Locust exited with code 1: p95 910 ms is above 800 ms`, or it names the failed pods (at most 5). If the worker Job has failed as well as the master, it names both. The `Ready` condition and the `TestFailed` event have the same text. If a script compares these messages, use the phase or the reasons instead: they have not changed. See [CI/CD Integration](tutorials/ci-cd-integration.md) for how to write such a message.
+- **The status says why a test ended.** The message of the `TestCompleted` condition was always `Test failed` when Locust or a pod failed. Now it has the exit code and the termination message, for example `Locust exited with code 1: p95 910 ms is above 800 ms`, or it names the failed pods (at most 5). If the worker Job has failed as well as the master, it names both. The `Ready` condition and the `TestFailed` event have the same text. If a script compares these messages, use the phase or the reasons instead. See [CI/CD Integration](tutorials/ci-cd-integration.md#step-5-add-rules-of-your-own) for how to write such a message.
+- **An evicted master pod fails the test.** Before, a test could end as `Succeeded` with partial data if its master pod was evicted or preempted, or its node was drained, while Locust ran. Now it is `Failed` with the new reason `MasterDisrupted` if Kubernetes recorded in the pod why it ended. Without thresholds, a few cases can [still look like a pass](how-to-guides/configuration/set-thresholds.md#good-to-know).
+- **Tests can have thresholds.** With the new field `thresholds`, a test fails if it is too slow or has too many errors, and its figures are in `status.results`. Tests without the field run as before. A test with thresholds but without `failureRatio` does not fail because of failed requests. The new reasons are `ThresholdsFailed`, `ThresholdsNotEvaluated` and `ThresholdsInvalid`. See [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md).
 
 Tests that are running during the upgrade carry on. If a Job finishes and its TTL deletes it while the operator is being replaced, the test becomes `Failed` with the reason `ResultUnknown`. To avoid this, upgrade when no test with a short TTL is about to end.
 
@@ -469,6 +471,10 @@ While v1 CRs continue to work, migrating to v2 format is recommended to access n
     **Observability:**
     
     - `observability.openTelemetry` - OpenTelemetry configuration
+
+    **Thresholds:**
+
+    - `thresholds` - Limits for the results of the test
 
     **Recommendation**: Before rolling back from v2 to v1, backup your v2 CRs to preserve this configuration.
 

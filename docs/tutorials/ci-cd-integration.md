@@ -45,50 +45,7 @@ your-repo/
 
 The test script should be checked into your repository at `tests/locust/ecommerce_test.py` (same content from Tutorial 1). This ensures version control and consistency across pipeline runs.
 
-Locust knows the results, so let it decide whether the test passed. Add this to the end of `ecommerce_test.py`:
-
-```python
-import locust.log
-from locust import events
-from locust.runners import WorkerRunner
-
-MAX_FAIL_RATIO = 0.01  # 1%
-MAX_P95_MS = 800
-
-
-def report(message):
-    """Leave the reason where Kubernetes, and so the LocustTest, picks it up."""
-    try:
-        with open("/dev/termination-log", "w") as f:
-            f.write(message)
-    except OSError:
-        pass  # not running in Kubernetes
-
-
-@events.quitting.add_listener
-def check_thresholds(environment, **kwargs):
-    if isinstance(environment.runner, WorkerRunner):
-        return  # only the master has the full picture
-
-    stats = environment.stats.total
-    p95 = stats.get_response_time_percentile(0.95)
-    problems = []
-    if stats.num_requests == 0:
-        problems.append("no requests were made")
-    if environment.runner.exceptions:
-        problems.append("the locustfile raised an exception")
-    if locust.log.unhandled_greenlet_exception:
-        problems.append("a listener raised an exception, see the logs")
-    if stats.fail_ratio > MAX_FAIL_RATIO:
-        problems.append(f"{stats.fail_ratio:.2%} of the requests failed, the limit is {MAX_FAIL_RATIO:.2%}")
-    if p95 > MAX_P95_MS:
-        problems.append(f"p95 {p95:.0f} ms is above {MAX_P95_MS} ms")
-
-    environment.process_exit_code = 1 if problems else 0
-    report("; ".join(problems) or f"p95 {p95:.0f} ms, {stats.fail_ratio:.2%} of {stats.num_requests} requests failed")
-```
-
-When the test ends, Locust exits with code 0 or 1, and the LocustTest becomes `Succeeded` or `Failed`. The operator copies the text from `/dev/termination-log` into the status of the LocustTest. [Step 5](#step-5-change-what-makes-a-test-fail) has the details.
+The script only describes the load. What makes the test fail goes into the LocustTest, in the next step.
 
 ## Step 2: Create the GitHub Actions workflow
 
@@ -134,6 +91,8 @@ jobs:
         run: |
           # Generate unique test name with timestamp
           TEST_NAME="ecommerce-ci-$(date +%Y%m%d-%H%M%S)"
+          # The later steps need it, even if the test is rejected below
+          echo "TEST_NAME=${TEST_NAME}" >> $GITHUB_ENV
 
           kubectl apply -f - <<EOF
           apiVersion: locust.io/v2
@@ -154,10 +113,10 @@ jobs:
             worker:
               command: "--locustfile /lotest/src/ecommerce_test.py"
               replicas: 5
+            thresholds:
+              p95: 800ms
+              failureRatio: "1%"
           EOF
-
-          # Store test name for later steps
-          echo "TEST_NAME=${TEST_NAME}" >> $GITHUB_ENV
 
       - name: Wait for the result
         run: |
@@ -173,15 +132,16 @@ jobs:
       - name: Collect test results
         if: always()  # Run even if test fails
         run: |
-          # Get master pod logs (job/ selector works because master always has exactly 1 pod)
-          kubectl logs job/${TEST_NAME}-master > results.log
-
           # Get test status YAML
           kubectl get locusttest ${TEST_NAME} -o yaml > test-status.yaml
 
           # Display summary
           echo "=== Test Summary ==="
           kubectl get locusttest ${TEST_NAME}
+
+          # Get master pod logs (job/ selector works because master always has exactly 1 pod).
+          # This comes last, because it fails and ends the step if the pod is gone.
+          kubectl logs job/${TEST_NAME}-master > results.log
 
       - name: Upload test artifacts
         if: always()
@@ -205,7 +165,9 @@ jobs:
 - **Unique test names**: `$(date +%Y%m%d-%H%M%S)` prevents name conflicts
 - **Idempotent ConfigMap**: `--dry-run=client -o yaml | kubectl apply` updates existing ConfigMap
 - **Result collection**: Logs and YAML saved as GitHub artifacts
-- **Pass or fail**: The test script decides, and the pipeline log shows the reason
+- **Pass or fail**: `thresholds` decides, and the pipeline log shows the reason
+
+The test becomes `Failed` if the 95th percentile of the response time is above 800 ms or more than 1% of the requests failed. Without `failureRatio`, failed requests alone would not fail it. `thresholds` needs version 2.4.0 or later of the operator, and Locust 2.11.0 or later. [Set pass/fail thresholds](../how-to-guides/configuration/set-thresholds.md) describes all limits.
 
 ## Step 3: Configure GitHub secrets
 
@@ -248,28 +210,65 @@ After completion (or failure), download artifacts:
 
 The artifact contains:
 - `results.log` — Full Locust master output with statistics
-- `test-status.yaml` — Complete LocustTest CR status
+- `test-status.yaml` — Complete LocustTest CR status, with the figures of the test under `status.results`
 
-## Step 5: Change what makes a test fail
-
-The function `check_thresholds` from step 1 holds the rules. Change the two limits at the top, or add rules of your own. [`environment.stats`](https://docs.locust.io/en/stable/api.html#locust.stats.RequestStats) has the figures for all requests (`total`) and for each endpoint (`get("GET /products", "GET")`).
+## Step 5: Add rules of your own
 
 The step "Wait for the result" prints the message of the `TestCompleted` condition:
 
 | Result | Message |
 |--------|---------|
-| Too slow | `Locust exited with code 1: p95 910 ms is above 800 ms` |
-| Too many errors | `Locust exited with code 1: 3.40% of the requests failed, the limit is 1.00%` |
-| Passed | `Test completed successfully: p95 310 ms, 0.12% of 48210 requests failed` |
+| Too slow | `p95 910ms is above 800ms` |
+| Too many errors | `3.4% of requests failed, the limit is 1%` |
+| Passed | `Test completed successfully: 48210 requests, 0.12% failed, p50 85ms, p95 310ms, p99 480ms` |
+
+The limits apply to all requests together. For anything else, such as a limit for one endpoint, let the test script decide as well. Add this to the end of `ecommerce_test.py`:
+
+```python
+from locust import events
+from locust.runners import WorkerRunner
+
+MAX_PRODUCTS_P95_MS = 400
+
+
+def report(message):
+    """Leave the reason where Kubernetes, and so the LocustTest, picks it up."""
+    try:
+        with open("/dev/termination-log", "w") as f:
+            f.write(message)
+    except OSError:
+        pass  # not running in Kubernetes
+
+
+@events.quitting.add_listener
+def check_products(environment, **kwargs):
+    if isinstance(environment.runner, WorkerRunner):
+        return  # only the master has the full picture
+
+    products = environment.stats.get("GET /products", "GET")
+    p95 = products.get_response_time_percentile(0.95)
+    if products.num_requests == 0:
+        problem = "no requests were made"
+    elif p95 > MAX_PRODUCTS_P95_MS:
+        problem = f"p95 {p95:.0f} ms is above {MAX_PRODUCTS_P95_MS} ms"
+    else:
+        return
+
+    environment.process_exit_code = 1
+    report(f"GET /products: {problem}")
+```
+
+If only this rule fails, the message is `Test failed: the test script set exit code 1. Message of the test script: GET /products: p95 520 ms is above 400 ms`. [`environment.stats`](https://docs.locust.io/en/stable/api.html#locust.stats.RequestStats) has the figures for each endpoint and for all requests (`total`).
 
 Good to know:
 
-- **Without such a function, one failed request fails the test.** Locust then exits with code 1 if any request failed or the test script raised an exception. The Locust option `--exit-code-on-error` changes that code. It has no effect once the script sets `process_exit_code`.
-- **Keep the message short, and free of secrets.** Everybody who can read the LocustTest can read it. Kubernetes keeps 4096 bytes. The operator puts them on one line and shows the first 1024 characters. Leave out text from the tested system, such as response bodies, because the pipeline prints the message.
+- **Without `thresholds`, one failed request fails the test.** Locust then exits with code 1 if any request failed or a task raised an exception. The Locust option `--exit-code-on-error` changes that code. With `thresholds`, the option has no effect.
+- **The function also works without `thresholds`**, for example with a version of Locust before 2.11.0. Then set `environment.process_exit_code` to 0 or 1 in every case, and check `total.num_requests`, `total.fail_ratio`, `environment.runner.exceptions` and `locust.log.unhandled_greenlet_exception` yourself. The message is `Locust exited with code 1: ` and your text.
+- **Keep the text short, and free of secrets.** Everybody who can read the LocustTest can read it. The operator puts it on one line and shortens it if it is long. Leave out text from the tested system, such as response bodies, because the pipeline prints the message.
 - **You can run the same script on your machine.** There, `/dev/termination-log` normally cannot be written, and the script ignores that. In a pod, Kubernetes creates the file so that any user can write to it, also when the container does not run as root.
-- **The rules run whenever Locust quits, not only after the full run time.** A run that is cut short, for instance because somebody stops Locust, can still pass. The number of requests in the message shows how much was sent.
-- **Some failures have only an exit code.** With a syntax error, for instance, Locust quits before it can run the rules. The reason is in `results.log`.
-- **The script does not see exceptions in listeners on the workers**, such as a listener for `request`. They are in the logs of the workers.
+- **The limits are checked whenever Locust quits, not only after the full run time.** A run that the test script cuts short, for instance with `environment.runner.quit()`, can still pass. The number of requests in the message shows how much was sent.
+- **Some failures have only an exit code.** With a syntax error, for instance, Locust quits before it can check the limits. The reason is in `results.log`.
+- **Exceptions in listeners on the workers do not reach the master**, such as in a listener for `request`. The worker then exits with code 2, which normally fails the test, and the exception is in the logs of the worker. Before version 2.47.0, Locust does not count an exception in `on_start` of a user class.
 - **Locust waits for all workers before it starts.** If a worker pod cannot start, the test usually fails after 2 minutes. In some cases it stays `Running`, and the step above fails after 10 minutes. See [If some workers never join](../how-to-guides/scaling/scale-workers.md#if-some-workers-never-join) for a shorter limit.
 
 ## What you learned

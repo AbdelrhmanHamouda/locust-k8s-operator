@@ -220,6 +220,7 @@ nav:
           - Mount volumes: how-to-guides/configuration/mount-volumes.md
           - Configure Kafka integration: how-to-guides/configuration/configure-kafka.md
           - Configure automatic cleanup: how-to-guides/configuration/configure-ttl.md
+          - Set pass/fail thresholds: how-to-guides/configuration/set-thresholds.md
       - Observability:
           - Configure OpenTelemetry: how-to-guides/observability/configure-opentelemetry.md
           - Monitor test status: how-to-guides/observability/monitor-test-status.md

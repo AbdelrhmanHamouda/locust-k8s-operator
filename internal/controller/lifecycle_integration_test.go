@@ -33,6 +33,8 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -366,6 +368,104 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		fail("race-master")
 		expectCompleted(expectPhase("race", locustv2.PhaseFailed), locustv2.ReasonTestFailed,
 			"Locust exited with code 1: too slow")
+	})
+
+	Context("with thresholds", func() {
+		// newThresholds returns a test as a user would write it
+		newThresholds := func(name string, values map[string]any) *unstructured.Unstructured {
+			lt := newTest(name)
+			content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(lt)
+			Expect(err).NotTo(HaveOccurred())
+			obj := &unstructured.Unstructured{Object: content}
+			obj.SetGroupVersionKind(locustv2.GroupVersion.WithKind(kindLocustTest))
+			unstructured.RemoveNestedField(obj.Object, "status")
+			Expect(unstructured.SetNestedMap(obj.Object, values, "spec", "thresholds")).To(Succeed())
+			return obj
+		}
+
+		It("records the results of a test that passed", func() {
+			Expect(k8sClient.Create(ctx, newThresholds("within", map[string]any{"p95": "0.5s", "failureRatio": "1%"}))).To(Succeed())
+			exitPod("within-master", 0, resultOf("0"))
+			complete("within-master")
+
+			lt := expectPhase("within", locustv2.PhaseSucceeded)
+			expectCompleted(lt, locustv2.ReasonTestSucceeded,
+				"Test completed successfully: 48210 requests, 0.12% failed, p50 85ms, p95 312ms, p99 480ms")
+			Expect(lt.Status.Results).To(HaveField("FailureRatio", "0.12%"))
+			Expect(lt.Status.Results.P99Milliseconds).To(HaveValue(BeEquivalentTo(480)))
+		})
+
+		It("says which limits were exceeded", func() {
+			Expect(k8sClient.Create(ctx, newThresholds("above", map[string]any{"p95": "300ms", "failureRatio": "0.1%"}))).To(Succeed())
+			exitPod("above-master", 1, resultOf("1"))
+			fail("above-master")
+
+			const message = "p95 312ms is above 300ms; 0.12% of requests failed, the limit is 0.1%"
+			lt := expectPhase("above", locustv2.PhaseFailed)
+			expectCompleted(lt, locustv2.ReasonThresholdsFailed, message)
+			expectReady(lt, metav1.ConditionFalse, locustv2.ReasonThresholdsFailed, message)
+			Expect(lt.Status.Results).To(HaveField("Requests", BeEquivalentTo(48210)))
+		})
+
+		It("does not pass a test whose pod is gone", func() {
+			Expect(k8sClient.Create(ctx, newThresholds("unread", map[string]any{"p95": "300ms"}))).To(Succeed())
+			complete("unread-master")
+
+			lt := expectPhase("unread", locustv2.PhaseFailed)
+			expectReady(lt, metav1.ConditionFalse, locustv2.ReasonThresholdsNotEvaluated, msgPodGone+". "+msgRunAgain)
+			Expect(lt.Status.Results).To(BeNil())
+		})
+
+		// The API server has to accept results without response times
+		It("says why a limit could not be checked", func() {
+			Expect(k8sClient.Create(ctx, newThresholds("untimed", map[string]any{"p95": "300ms"}))).To(Succeed())
+			exitPod("untimed-master", 1, resultOf("1", `"p50":85,"p95":312,"p99":480`, `"p50":null,"p95":null,"p99":null`))
+			fail("untimed-master")
+
+			lt := expectPhase("untimed", locustv2.PhaseFailed)
+			expectCompleted(lt, locustv2.ReasonThresholdsNotEvaluated,
+				"The thresholds could not be evaluated: p95 is unknown, because too few requests reported a response time")
+			Expect(lt.Status.Results).To(HaveField("Requests", BeEquivalentTo(48210)))
+			Expect(lt.Status.Results.P95Milliseconds).To(BeNil())
+		})
+
+		// The CRD has to do this, since the webhook is optional
+		DescribeTable("only accepts valid limits",
+			func(values map[string]any, message string) {
+				err := k8sClient.Create(ctx, newThresholds("limits", values), client.DryRunAll)
+				if message == "" {
+					Expect(err).NotTo(HaveOccurred())
+				} else {
+					Expect(err).To(MatchError(apierrors.IsInvalid, "IsInvalid"))
+					Expect(err.Error()).To(ContainSubstring(message))
+				}
+			},
+			Entry("all", map[string]any{"p50": "200ms", "p95": "1m30s", "p99": "1.5s", "failureRatio": "0.25%"}, ""),
+			Entry("the lowest", map[string]any{"p50": "1ms", "p95": "0.001s", "p99": "1.5ms"}, ""),
+			Entry("no errors", map[string]any{"failureRatio": "0%"}, ""),
+			Entry("everything may fail", map[string]any{"failureRatio": "100%"}, ""),
+			Entry("none", map[string]any{}, "should have at least 1 properties"),
+			Entry("only an unknown one", map[string]any{"p75": "1s"}, "should have at least 1 properties"),
+			Entry("no unit", map[string]any{"p95": "500"}, "spec.thresholds.p95"),
+			Entry("a number", map[string]any{"p95": int64(500)}, "spec.thresholds.p95"),
+			Entry("a space", map[string]any{"p95": "500 ms"}, "spec.thresholds.p95"),
+			Entry("days", map[string]any{"p95": "1d"}, "spec.thresholds.p95"),
+			Entry("empty", map[string]any{"p95": ""}, "spec.thresholds.p95"),
+			Entry("zero", map[string]any{"p99": "0s"}, "must be at least 1ms"),
+			Entry("below a millisecond", map[string]any{"p50": "0.9ms"}, "must be at least 1ms"),
+			Entry("microseconds", map[string]any{"p50": "5000us"}, "spec.thresholds.p50"),
+			Entry("microseconds as Go writes them", map[string]any{"p95": "5000µs"}, "spec.thresholds.p95"),
+			Entry("nanoseconds", map[string]any{"p99": "5000000ns"}, "spec.thresholds.p99"),
+			Entry("negative", map[string]any{"p95": "-1s"}, "spec.thresholds.p95"),
+			// Go cannot read this one, so it would stop the operator from listing any test
+			Entry("too long for a duration", map[string]any{"p95": "9999999999999h"}, "spec.thresholds.p95"),
+			Entry("no percent sign", map[string]any{"failureRatio": "0.01"}, "spec.thresholds.failureRatio"),
+			Entry("above 100%", map[string]any{"failureRatio": "100.1%"}, "spec.thresholds.failureRatio"),
+			Entry("three digits", map[string]any{"failureRatio": "101%"}, "spec.thresholds.failureRatio"),
+			Entry("below 0%", map[string]any{"failureRatio": "-1%"}, "spec.thresholds.failureRatio"),
+			Entry("too many decimals", map[string]any{"failureRatio": "0.00001%"}, "spec.thresholds.failureRatio"),
+			Entry("empty ratio", map[string]any{"failureRatio": ""}, "spec.thresholds.failureRatio"),
+		)
 	})
 
 	It("does not wait for the pod of a finished Job that is gone", func() {

@@ -293,8 +293,96 @@ type OpenTelemetryConfig struct {
 }
 
 // ============================================
+// THRESHOLDS
+// ============================================
+
+// ThresholdsConfig defines the limits that the results of a test have to stay
+// within. They apply to all requests of the test together. A value that is equal
+// to its limit passes.
+// +kubebuilder:validation:MinProperties=1
+type ThresholdsConfig struct {
+	// P50 is the limit for the median response time, for example 200ms.
+	// +optional
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(h|m|s|ms))+$`
+	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1ms')",message="must be at least 1ms"
+	P50 *metav1.Duration `json:"p50,omitempty"`
+
+	// P95 is the limit for the 95th percentile of the response time, for example
+	// 500ms.
+	// +optional
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(h|m|s|ms))+$`
+	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1ms')",message="must be at least 1ms"
+	P95 *metav1.Duration `json:"p95,omitempty"`
+
+	// P99 is the limit for the 99th percentile of the response time, for example
+	// 1.5s.
+	// +optional
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(h|m|s|ms))+$`
+	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1ms')",message="must be at least 1ms"
+	P99 *metav1.Duration `json:"p99,omitempty"`
+
+	// FailureRatio is the limit for the share of requests that failed, as a
+	// percentage from 0% to 100% with up to 4 decimals, for example 1% or 0.5%.
+	// Without it, failed requests alone do not fail the test.
+	// +optional
+	// +kubebuilder:validation:Pattern=`^(100(\.0{1,4})?|[0-9]{1,2}(\.[0-9]{1,4})?)%$`
+	FailureRatio string `json:"failureRatio,omitempty"`
+}
+
+// DurationLimit is one of the limits for the response time.
+// +kubebuilder:object:generate=false
+type DurationLimit struct {
+	Name  string
+	Value *metav1.Duration
+}
+
+// Durations returns the limits for the response time, also those that are not
+// set, in the order of the API.
+func (t *ThresholdsConfig) Durations() []DurationLimit {
+	return []DurationLimit{{"p50", t.P50}, {"p95", t.P95}, {"p99", t.P99}}
+}
+
+// ============================================
 // STATUS
 // ============================================
+
+// TestResults are the figures of a finished test, over all of its requests.
+type TestResults struct {
+	// Requests is the number of requests.
+	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Requests",xDescriptors={"urn:alm:descriptor:text"}
+	Requests int64 `json:"requests"`
+
+	// Failures is the number of requests that failed.
+	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Failed Requests",xDescriptors={"urn:alm:descriptor:text"}
+	Failures int64 `json:"failures"`
+
+	// FailureRatio is the share of requests that failed, for example 0.12%.
+	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Failure Ratio",xDescriptors={"urn:alm:descriptor:text"}
+	FailureRatio string `json:"failureRatio"`
+
+	// RequestsPerSecond is the average over the whole test, for example 160.7.
+	RequestsPerSecond string `json:"requestsPerSecond"`
+
+	// P50Milliseconds is the median response time. Like the other two, it is not set
+	// if no request had a response time.
+	// +optional
+	P50Milliseconds *int64 `json:"p50Milliseconds,omitempty"`
+
+	// P95Milliseconds is the 95th percentile of the response time.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="95th Percentile (ms)",xDescriptors={"urn:alm:descriptor:text"}
+	P95Milliseconds *int64 `json:"p95Milliseconds,omitempty"`
+
+	// P99Milliseconds is the 99th percentile of the response time.
+	// +optional
+	P99Milliseconds *int64 `json:"p99Milliseconds,omitempty"`
+}
 
 // LocustTestStatus defines the observed state of LocustTest.
 type LocustTestStatus struct {
@@ -330,6 +418,11 @@ type LocustTestStatus struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Completion Time",xDescriptors={"urn:alm:descriptor:timestamp"}
 	CompletionTime *metav1.Time `json:"completionTime,omitempty"`
+
+	// Results has the figures of a finished test. It is only filled for tests with
+	// thresholds, and not if the master pod could not be read.
+	// +optional
+	Results *TestResults `json:"results,omitempty"`
 
 	// Conditions represent the latest available observations of the test's state.
 	// +optional
@@ -408,6 +501,14 @@ type LocustTestSpec struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Observability",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Observability *ObservabilityConfig `json:"observability,omitempty"`
+
+	// Thresholds are limits for the results. The test fails if one is exceeded, if
+	// no request was made, if a task raised an exception, or if the master was
+	// stopped early. The master needs a -f or --locustfile argument and Locust
+	// 2.11.0 or later.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Thresholds"
+	Thresholds *ThresholdsConfig `json:"thresholds,omitempty"`
 }
 
 // ============================================
@@ -421,6 +522,8 @@ type LocustTestSpec struct {
 // +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`,description="Current test phase"
 // +kubebuilder:printcolumn:name="Workers",type=integer,JSONPath=`.spec.worker.replicas`,description="Requested worker count"
 // +kubebuilder:printcolumn:name="Connected",type=integer,JSONPath=`.status.connectedWorkers`,description="Workers that became ready"
+// +kubebuilder:printcolumn:name="P95(ms)",type=integer,JSONPath=`.status.results.p95Milliseconds`,description="95th percentile of the response time, for tests with thresholds",priority=1
+// +kubebuilder:printcolumn:name="Failures",type=string,JSONPath=`.status.results.failureRatio`,description="Share of failed requests, for tests with thresholds",priority=1
 // +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.image`,priority=1
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 // +operator-sdk:csv:customresourcedefinitions:displayName="Locust Test",resources={{Job,v1},{Service,v1},{Pod,v1}}

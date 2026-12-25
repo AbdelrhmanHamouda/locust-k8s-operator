@@ -90,6 +90,23 @@ const (
 	ReasonTestFailed     = "TestFailed"
 )
 
+// Condition reasons for both the TestCompleted and the Ready condition.
+const (
+	// ReasonMasterDisrupted means that Kubernetes or somebody else stopped the
+	// master before Locust ended by itself, for instance with an eviction. The test
+	// has failed.
+	ReasonMasterDisrupted = "MasterDisrupted"
+	// ReasonThresholdsInvalid means that the operator cannot check the thresholds
+	// of this test, for instance because the master has no -f argument. The test
+	// has failed without running.
+	ReasonThresholdsInvalid = "ThresholdsInvalid"
+	// ReasonThresholdsFailed means that a result is above its limit.
+	ReasonThresholdsFailed = "ThresholdsFailed"
+	// ReasonThresholdsNotEvaluated means that Locust ended without a usable
+	// result, so nobody knows whether the thresholds were met.
+	ReasonThresholdsNotEvaluated = "ThresholdsNotEvaluated"
+)
+
 // Condition reasons for SpecDrifted condition.
 const (
 	ReasonSpecChangeIgnored = "SpecChangeIgnored"
