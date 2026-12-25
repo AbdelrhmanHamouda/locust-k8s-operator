@@ -19,6 +19,7 @@ package v2
 import (
 	"context"
 	"fmt"
+	"path"
 	"strings"
 
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -69,6 +70,11 @@ func (v *LocustTestCustomValidator) ValidateCreate(ctx context.Context, lt *Locu
 // ValidateUpdate implements admission.Validator.
 func (v *LocustTestCustomValidator) ValidateUpdate(ctx context.Context, oldLt, newLt *LocustTest) (admission.Warnings, error) {
 	locusttestlog.Info("validate update", "name", newLt.Name)
+	if !newLt.DeletionTimestamp.IsZero() {
+		// Only finalizers are left to remove. A test that was created while the
+		// webhook was off must not be stuck because of its spec.
+		return nil, nil
+	}
 	return validateLocustTest(newLt)
 }
 
@@ -137,9 +143,9 @@ func getReservedPaths(lt *LocustTest) []string {
 // PathConflicts checks if two paths would conflict.
 // Conflict occurs if one path is a prefix of the other.
 func PathConflicts(path1, path2 string) bool {
-	// Normalize paths by removing trailing slashes
-	p1 := strings.TrimSuffix(path1, "/")
-	p2 := strings.TrimSuffix(path2, "/")
+	// As the kubelet sees them, and without the slash at the end that only "/" has then
+	p1 := strings.TrimSuffix(path.Clean("/"+path1), "/")
+	p2 := strings.TrimSuffix(path.Clean("/"+path2), "/")
 
 	// Check if either is a prefix of the other
 	return p1 == p2 ||
@@ -166,6 +172,11 @@ func validateLocustTest(lt *LocustTest) (admission.Warnings, error) {
 
 	// Validate OTel configuration
 	if err := validateOTelConfig(lt); err != nil {
+		return nil, err
+	}
+
+	// Validate what thresholds need from the rest of the spec
+	if err := ValidateThresholds(lt); err != nil {
 		return nil, err
 	}
 
@@ -259,10 +270,10 @@ func validateVolumeName(lt *LocustTest, name string) error {
 }
 
 // validateMountPath checks if a mount path conflicts with reserved paths.
-func validateMountPath(path string, reservedPaths []string) error {
+func validateMountPath(mountPath string, reservedPaths []string) error {
 	for _, reserved := range reservedPaths {
-		if PathConflicts(path, reserved) {
-			return fmt.Errorf("volumeMount path %q conflicts with reserved path %q", path, reserved)
+		if PathConflicts(mountPath, reserved) {
+			return fmt.Errorf("volumeMount path %q conflicts with reserved path %q", mountPath, reserved)
 		}
 	}
 	return nil

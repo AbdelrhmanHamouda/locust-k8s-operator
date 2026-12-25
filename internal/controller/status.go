@@ -34,6 +34,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 const (
@@ -203,25 +204,29 @@ type outcome struct {
 	phase   locustv2.Phase
 	reason  string
 	message string
+	results *locustv2.TestResults // only for tests with thresholds
+}
+
+// completedReason returns the reason of the TestCompleted condition for a failure.
+func (o outcome) completedReason() string {
+	switch o.reason {
+	case locustv2.ReasonMasterDisrupted, locustv2.ReasonThresholdsInvalid,
+		locustv2.ReasonThresholdsFailed, locustv2.ReasonThresholdsNotEvaluated:
+		return o.reason
+	}
+	return locustv2.ReasonTestFailed
 }
 
 // decideOutcome returns how the test ended, or false if it has not. The order
-// matters: a finished master Job is the result of the test, whatever else went
-// wrong around it.
-func decideOutcome(obs observation) (outcome, bool) {
+// matters: a finished master is the result of the test, whatever else went wrong
+// around it.
+func decideOutcome(lt *locustv2.LocustTest, obs observation) (outcome, bool) {
 	failed := func(reason, message string) (outcome, bool) {
 		return outcome{phase: locustv2.PhaseFailed, reason: reason, message: message}, true
 	}
 
-	masterFailed := func() (outcome, bool) {
-		message := failureMessage(obs.masterExit, obs.master)
-		return failed(locustv2.ReasonResourcesFailed, obs.withWorkerFailure(message, ""))
-	}
-
-	if result := obs.master.finished(); result == batchv1.JobComplete {
-		return outcome{phase: locustv2.PhaseSucceeded, message: successMessage(obs.masterExit)}, true
-	} else if result == batchv1.JobFailed {
-		return masterFailed()
+	if result := obs.master.finished(); result != "" {
+		return masterOutcome(lt, obs, result == batchv1.JobComplete), true
 	}
 
 	if obs.problem != nil && obs.problem.permanent {
@@ -240,20 +245,63 @@ func decideOutcome(obs observation) (outcome, bool) {
 			"Job %q was deleted before the test finished. %s", j.name, msgRunAgain))
 	}
 
-	if obs.pods != nil && !obs.pods.Healthy && !obs.pods.InGracePeriod {
+	podsFailed := obs.pods != nil && !obs.pods.Healthy && !obs.pods.InGracePeriod
+	if !podsFailed && obs.worker.finished() != batchv1.JobFailed {
+		return outcome{}, false
+	}
+	end := outcome{phase: locustv2.PhaseFailed, reason: locustv2.ReasonResourcesFailed}
+	if exit := obs.masterExit; exit != nil {
 		// The pod of a failed master is often seen before its Job fails
-		if obs.masterExit != nil && obs.masterExit.code != 0 {
-			return masterFailed()
+		if exit.code != 0 || exit.podFailure != "" {
+			return masterOutcome(lt, obs, false), true
 		}
-		return failed(locustv2.ReasonResourcesFailed, obs.withWorkerFailure(obs.pods.Message, obs.pods.Reason))
+		if exit.report != nil {
+			end.results = exit.report.Results()
+		}
 	}
-
-	// After the pods, which know more. They can be gone, for example after a node
+	// The pods know more than the Job. They can be gone, for example after a node
 	// drain.
-	if obs.worker.finished() == batchv1.JobFailed {
-		return failed(locustv2.ReasonResourcesFailed, obs.worker.failureMessage())
+	end.message = obs.worker.failureMessage()
+	if podsFailed {
+		end.message = obs.withWorkerFailure(obs.pods.Message, obs.pods.Reason)
 	}
-	return outcome{}, false
+	return end, true
+}
+
+// masterOutcome returns how a test ended whose master is done. complete says
+// whether its Job is.
+func masterOutcome(lt *locustv2.LocustTest, obs observation, complete bool) outcome {
+	reason := locustv2.ReasonResourcesFailed
+	if obs.masterExit != nil && obs.masterExit.podFailure != "" {
+		// Locust was stopped early, so its results are not those of the whole test.
+		// If it exits with 0, its Job can still be Failed or Complete: that depends
+		// on what the Job controller sees first.
+		complete, reason = false, locustv2.ReasonMasterDisrupted
+	}
+	end := outcome{phase: locustv2.PhaseSucceeded, message: successMessage(obs.masterExit)}
+	if !complete {
+		end = outcome{
+			phase:   locustv2.PhaseFailed,
+			reason:  reason,
+			message: failureMessage(obs.masterExit, obs.master),
+		}
+	}
+	if obs.master.job != nil {
+		if limits := thresholds.LimitsOf(obs.master.job); limits != nil {
+			end = applyThresholds(end, limits, obs.masterExit)
+			if end.phase == locustv2.PhaseSucceeded && len(limits) == 0 {
+				end.phase, end.reason, end.message = locustv2.PhaseFailed, locustv2.ReasonThresholdsNotEvaluated, msgLimitsDamaged
+			}
+		} else if complete && lt.Spec.Thresholds != nil && lt.Generation == 1 {
+			// An operator that does not know thresholds created the Job. In a later
+			// generation somebody may have added them, which has no effect.
+			end = outcome{phase: locustv2.PhaseFailed, reason: locustv2.ReasonThresholdsNotEvaluated, message: msgCreatedWithout}
+		}
+	}
+	if end.phase == locustv2.PhaseFailed {
+		end.message = obs.withWorkerFailure(end.message, "")
+	}
+	return end
 }
 
 func successMessage(exit *containerExit) string {
@@ -263,8 +311,8 @@ func successMessage(exit *containerExit) string {
 	return msgTestSucceeded + ": " + exit.message
 }
 
-// failureMessage says why the master Job failed. Locust can exit with 0 and the
-// Job still fail, for instance when the pod is evicted.
+// failureMessage says why the master failed. Locust can exit with 0 and the test
+// still fail, for instance when the pod is evicted.
 func failureMessage(exit *containerExit, master observedJob) string {
 	switch {
 	case exit == nil:
@@ -317,18 +365,19 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 		set(locustv2.ConditionTypeJobsCreated, metav1.ConditionFalse, locustv2.ReasonWorkerJobNotCreated, "Master Job created, worker Job not created yet")
 	}
 
-	end, ended := decideOutcome(obs)
+	end, ended := decideOutcome(lt, obs)
 	switch {
 	case ended:
 		st.Phase = end.phase
 		st.CompletionTime = &obs.now
+		st.Results = end.results
 		if st.StartTime == nil && obs.master.job != nil {
 			st.StartTime = obs.master.job.Status.StartTime
 		}
 		if end.phase == locustv2.PhaseSucceeded {
 			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionTrue, locustv2.ReasonTestSucceeded, end.message)
 		} else {
-			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionTrue, locustv2.ReasonTestFailed, end.message)
+			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionTrue, end.completedReason(), end.message)
 			set(locustv2.ConditionTypeReady, metav1.ConditionFalse, end.reason, end.message)
 		}
 	case bothCreated:
@@ -468,7 +517,7 @@ func (r *LocustTestReconciler) emitStatusEvents(ctx context.Context, lt *locustv
 		case locustv2.ReasonJobDeleted, locustv2.ReasonResultUnknown,
 			locustv2.ReasonSpecChanged, locustv2.ReasonNameConflict,
 			locustv2.ReasonResourceInvalid, locustv2.ReasonResourceForbidden,
-			locustv2.ReasonResourceCreateFailed:
+			locustv2.ReasonResourceCreateFailed, locustv2.ReasonThresholdsInvalid:
 			r.Recorder.Event(lt, corev1.EventTypeWarning, ready.Reason, ready.Message)
 			log.Info("Test has a problem", "reason", ready.Reason, "message", ready.Message)
 		}

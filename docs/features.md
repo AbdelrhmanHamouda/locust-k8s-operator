@@ -27,7 +27,7 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
     ---
 
-    Integrate performance testing directly into your CI/CD pipelines. Automate the deployment, execution, and teardown of your Locust tests for continuous performance validation.
+    Integrate performance testing directly into your CI/CD pipelines. Automate the deployment, execution, and teardown of your Locust tests for continuous performance validation. [Thresholds](how-to-guides/configuration/set-thresholds.md) fail a test that is too slow or has too many errors.
 
     [:octicons-arrow-right-24: CI/CD integration tutorial](tutorials/ci-cd-integration.md)
 

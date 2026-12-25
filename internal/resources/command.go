@@ -20,9 +20,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/locustargs"
 	"github.com/go-logr/logr"
 )
 
@@ -48,51 +48,6 @@ var operatorManagedFlags = map[string]bool{
 	flagOnlySummary:        true,
 }
 
-// splitCommand splits a command into arguments at whitespace. A single or double
-// quote at the start of an argument, or directly after a '=', keeps the text up
-// to the matching quote together, and both quotes are removed. Any other quote
-// is an ordinary character, so don't and {"user":"a"} stay as they are. Nothing
-// else is special, not even a backslash or '#', so this is not a shell parser.
-// If a quote is never closed, it is taken literally and the command is split at
-// whitespace only.
-func splitCommand(command string) []string {
-	args := []string{}
-	var arg strings.Builder
-	inArg := false   // true once the current argument started, even if it is empty
-	quote := rune(0) // the open quote character, or 0
-	prev := rune(0)
-
-	for _, r := range command {
-		switch {
-		case quote != 0 && r == quote:
-			quote = 0
-		case quote != 0:
-			arg.WriteRune(r)
-		case (r == '"' || r == '\'') && (!inArg || prev == '='):
-			quote = r
-			inArg = true
-		case unicode.IsSpace(r):
-			if inArg {
-				args = append(args, arg.String())
-				arg.Reset()
-				inArg = false
-			}
-		default:
-			arg.WriteRune(r)
-			inArg = true
-		}
-		prev = r
-	}
-
-	if quote != 0 {
-		return strings.Fields(command)
-	}
-	if inArg {
-		args = append(args, arg.String())
-	}
-	return args
-}
-
 // detectFlagConflicts checks if extraArgs contain operator-managed flags.
 // Returns a slice of conflicting arguments.
 func detectFlagConflicts(extraArgs []string) []string {
@@ -115,7 +70,7 @@ func detectFlagConflicts(extraArgs []string) []string {
 func BuildMasterCommand(masterSpec *locustv2.MasterSpec, workerReplicas int32, otelEnabled bool, logger logr.Logger) []string {
 	var cmdParts []string
 	// Split command seed into individual args at append time
-	cmdParts = append(cmdParts, splitCommand(masterSpec.Command)...)
+	cmdParts = append(cmdParts, locustargs.Split(masterSpec.Command)...)
 
 	// Add --otel flag if enabled (must come before other flags)
 	if otelEnabled {
@@ -169,7 +124,7 @@ func BuildMasterCommand(masterSpec *locustv2.MasterSpec, workerReplicas int32, o
 func BuildWorkerCommand(commandSeed string, masterHost string, otelEnabled bool, extraArgs []string, logger logr.Logger) []string {
 	var cmdParts []string
 	// Split command seed into individual args at append time
-	cmdParts = append(cmdParts, splitCommand(commandSeed)...)
+	cmdParts = append(cmdParts, locustargs.Split(commandSeed)...)
 
 	// Add --otel flag if enabled (must come before other flags)
 	if otelEnabled {

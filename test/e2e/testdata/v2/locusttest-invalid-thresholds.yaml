@@ -1,0 +1,15 @@
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-test-invalid-thresholds
+spec:
+  master:
+    command: "--users 1 --spawn-rate 1"
+  worker:
+    replicas: 1
+    command: "-f /lotest/src/locustfile.py"
+  image: locustio/locust:latest
+  testFiles:
+    configMapRef: e2e-test-configmap
+  thresholds:
+    p95: 500ms

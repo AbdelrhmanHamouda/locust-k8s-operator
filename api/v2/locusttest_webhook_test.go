@@ -51,6 +51,14 @@ func TestPathConflicts_NoConflict(t *testing.T) {
 	assert.False(t, PathConflicts("/lotest/src2", "/lotest/src"))
 }
 
+func TestPathConflicts_NotClean(t *testing.T) {
+	for _, path := range []string{"/lotest//src", "/lotest/./src/a", "/lotest/other/../src", "/lotest/src/..", "//lotest/src", "lotest/src", "/", ""} {
+		assert.True(t, PathConflicts(path, "/lotest/src"), path)
+		assert.True(t, PathConflicts("/lotest/src", path), path)
+	}
+	assert.False(t, PathConflicts("/lotest/src/../other", "/lotest/src"))
+}
+
 func TestPathConflicts_TrailingSlash(t *testing.T) {
 	// Trailing slashes should be normalized
 	assert.True(t, PathConflicts("/lotest/src/", "/lotest/src"))

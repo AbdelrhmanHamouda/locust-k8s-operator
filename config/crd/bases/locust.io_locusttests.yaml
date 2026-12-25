@@ -278,6 +278,49 @@ spec:
                 - Succeeded
                 - Failed
                 type: string
+              results:
+                description: |-
+                  Results has the figures of a finished test. It is only filled for tests with
+                  thresholds, and not if the master pod could not be read.
+                properties:
+                  failureRatio:
+                    description: FailureRatio is the share of requests that failed,
+                      for example 0.12%.
+                    type: string
+                  failures:
+                    description: Failures is the number of requests that failed.
+                    format: int64
+                    type: integer
+                  p50Milliseconds:
+                    description: |-
+                      P50Milliseconds is the median response time. Like the other two, it is not set
+                      if no request had a response time.
+                    format: int64
+                    type: integer
+                  p95Milliseconds:
+                    description: P95Milliseconds is the 95th percentile of the response
+                      time.
+                    format: int64
+                    type: integer
+                  p99Milliseconds:
+                    description: P99Milliseconds is the 99th percentile of the response
+                      time.
+                    format: int64
+                    type: integer
+                  requests:
+                    description: Requests is the number of requests.
+                    format: int64
+                    type: integer
+                  requestsPerSecond:
+                    description: RequestsPerSecond is the average over the whole test,
+                      for example 160.7.
+                    type: string
+                required:
+                - failureRatio
+                - failures
+                - requests
+                - requestsPerSecond
+                type: object
               startTime:
                 description: StartTime is when the test started.
                 format: date-time
@@ -301,6 +344,16 @@ spec:
       jsonPath: .status.connectedWorkers
       name: Connected
       type: integer
+    - description: 95th percentile of the response time, for tests with thresholds
+      jsonPath: .status.results.p95Milliseconds
+      name: P95(ms)
+      priority: 1
+      type: integer
+    - description: Share of failed requests, for tests with thresholds
+      jsonPath: .status.results.failureRatio
+      name: Failures
+      priority: 1
+      type: string
     - jsonPath: .spec.image
       name: Image
       priority: 1
@@ -2157,6 +2210,51 @@ spec:
                     default: /lotest/src
                     description: SrcMountPath is the mount path for test files.
                     type: string
+                type: object
+              thresholds:
+                description: |-
+                  Thresholds are limits for the results. The test fails if one is exceeded, if
+                  no request was made, if a task raised an exception, or if the master was
+                  stopped early. The master needs a -f or --locustfile argument and Locust
+                  2.11.0 or later.
+                minProperties: 1
+                properties:
+                  failureRatio:
+                    description: |-
+                      FailureRatio is the limit for the share of requests that failed, as a
+                      percentage from 0% to 100% with up to 4 decimals, for example 1% or 0.5%.
+                      Without it, failed requests alone do not fail the test.
+                    pattern: ^(100(\.0{1,4})?|[0-9]{1,2}(\.[0-9]{1,4})?)%$
+                    type: string
+                  p50:
+                    description: P50 is the limit for the median response time, for
+                      example 200ms.
+                    maxLength: 64
+                    pattern: ^([0-9]+(\.[0-9]+)?(h|m|s|ms))+$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be at least 1ms
+                      rule: duration(self) >= duration('1ms')
+                  p95:
+                    description: |-
+                      P95 is the limit for the 95th percentile of the response time, for example
+                      500ms.
+                    maxLength: 64
+                    pattern: ^([0-9]+(\.[0-9]+)?(h|m|s|ms))+$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be at least 1ms
+                      rule: duration(self) >= duration('1ms')
+                  p99:
+                    description: |-
+                      P99 is the limit for the 99th percentile of the response time, for example
+                      1.5s.
+                    maxLength: 64
+                    pattern: ^([0-9]+(\.[0-9]+)?(h|m|s|ms))+$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be at least 1ms
+                      rule: duration(self) >= duration('1ms')
                 type: object
               volumeMounts:
                 description: VolumeMounts for the locust container with target selection.
@@ -4437,6 +4535,49 @@ spec:
                 - Succeeded
                 - Failed
                 type: string
+              results:
+                description: |-
+                  Results has the figures of a finished test. It is only filled for tests with
+                  thresholds, and not if the master pod could not be read.
+                properties:
+                  failureRatio:
+                    description: FailureRatio is the share of requests that failed,
+                      for example 0.12%.
+                    type: string
+                  failures:
+                    description: Failures is the number of requests that failed.
+                    format: int64
+                    type: integer
+                  p50Milliseconds:
+                    description: |-
+                      P50Milliseconds is the median response time. Like the other two, it is not set
+                      if no request had a response time.
+                    format: int64
+                    type: integer
+                  p95Milliseconds:
+                    description: P95Milliseconds is the 95th percentile of the response
+                      time.
+                    format: int64
+                    type: integer
+                  p99Milliseconds:
+                    description: P99Milliseconds is the 99th percentile of the response
+                      time.
+                    format: int64
+                    type: integer
+                  requests:
+                    description: Requests is the number of requests.
+                    format: int64
+                    type: integer
+                  requestsPerSecond:
+                    description: RequestsPerSecond is the average over the whole test,
+                      for example 160.7.
+                    type: string
+                required:
+                - failureRatio
+                - failures
+                - requests
+                - requestsPerSecond
+                type: object
               startTime:
                 description: StartTime is when the test started.
                 format: date-time

@@ -165,6 +165,7 @@ func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 	// - volumes, volumeMounts
 	// - security (podSecurityContext, containerSecurityContext)
 	// - observability (OpenTelemetry config)
+	// - thresholds
 
 	return nil
 }

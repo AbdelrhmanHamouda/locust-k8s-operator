@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/funcr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	batchv1 "k8s.io/api/batch/v1"
@@ -38,6 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
@@ -125,6 +127,27 @@ func jobUIDsByName(t *testing.T, r *LocustTestReconciler) map[string]types.UID {
 		uids[job.Name] = job.UID
 	}
 	return uids
+}
+
+// Building a Job logs what the user overrides. A running test must not repeat that
+// on every reconcile.
+func TestReconcile_BuildsTheJobsOnce(t *testing.T) {
+	lt := testInPhase("")
+	lt.Spec.Master.ExtraArgs = []string{"--master-port=9999"}
+	r, _ := newTestReconciler(lt)
+	var warnings int
+	ctx := logf.IntoContext(context.Background(), funcr.New(func(_, args string) {
+		if strings.Contains(args, "extraArgs override operator-managed flags") {
+			warnings++
+		}
+	}, funcr.Options{}))
+
+	for range 3 {
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: keyOf(lt)})
+		require.NoError(t, err)
+	}
+	assert.Len(t, jobUIDsByName(t, r), 2)
+	assert.Equal(t, 1, warnings)
 }
 
 func TestReconcile_JobNotInCacheYetIsNotDeleted(t *testing.T) {

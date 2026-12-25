@@ -1,0 +1,1 @@
+{"version":1,"userExitCode":3,"terminated":false,"requests":337,"failures":33,"failureRatio":0.09792284866468842,"requestsPerSecond":78.5,"p50":35.0,"p95":50.0,"p99":150.0,"exceptions":0,"masterException":false,"exitCode":3,"userMessage":"checkout is \"too slow\""}

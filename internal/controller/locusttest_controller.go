@@ -41,6 +41,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 const (
@@ -168,7 +169,7 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 	// Create nothing for a test that has ended, or may have: a worker Job without
 	// its master Job would be of no use.
 	jobMissing := obs.master.missing() || obs.worker.missing()
-	_, ended := decideOutcome(obs)
+	_, ended := decideOutcome(lt, obs)
 	var createErr error
 	if !ended && !jobMissing && obs.problem == nil {
 		createErr = r.createMissing(ctx, lt, &obs)
@@ -179,8 +180,13 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 		pods, requeueAfter := r.checkPodHealth(ctx, lt, obs.jobUIDs(), obs.worker.finished() == batchv1.JobFailed)
 		obs.pods, podsRequeue = &pods, requeueAfter
 	}
-	if _, ended = decideOutcome(obs); ended {
-		obs.masterExit = r.findMasterExit(ctx, lt, obs.master)
+	if _, ended = decideOutcome(lt, obs); ended {
+		obs.masterExit, err = r.findMasterExit(ctx, lt, obs.master)
+		if err != nil && obs.master.finished() != "" && thresholds.LimitsOf(obs.master.job) != nil {
+			// An entrypoint of the image can hide the exit code of Locust. Then only the
+			// result in the pod says that a limit was exceeded.
+			return ctrl.Result{}, fmt.Errorf("failed to read the results of the test: %w", err)
+		}
 	}
 
 	// Before the status, because a finished test is not looked at again
