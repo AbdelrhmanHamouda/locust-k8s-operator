@@ -92,6 +92,18 @@ func TestBuildMasterJob(t *testing.T) {
 	assert.Equal(t, "default", job.Namespace)
 }
 
+func TestBuildJob_Generation(t *testing.T) {
+	lt := newTestLocustTest()
+	lt.Generation = 12
+
+	master := BuildMasterJob(lt, newTestConfig(), logr.Discard())
+	assert.Equal(t, map[string]string{"locust.io/generation": "12"}, master.Annotations)
+	assert.NotContains(t, master.Spec.Template.Annotations, "locust.io/generation")
+
+	worker := BuildWorkerJob(lt, newTestConfig(), logr.Discard())
+	assert.Empty(t, worker.Annotations)
+}
+
 func TestBuildMasterJob_Parallelism(t *testing.T) {
 	lt := newTestLocustTest()
 	cfg := newTestConfig()

@@ -20,10 +20,13 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -43,6 +46,9 @@ const (
 	msgAllPodsHealthy                = "All pods are healthy"
 )
 
+// secretRegex matches the kubelet's messages about a missing Secret or key.
+var secretRegex = regexp.MustCompile(`(?:^secrets? "|in Secret )`)
+
 // PodHealthStatus represents the aggregated health status of all pods for a LocustTest.
 type PodHealthStatus struct {
 	Healthy       bool
@@ -60,8 +66,12 @@ type PodFailureInfo struct {
 }
 
 // checkPodHealth analyzes all pods owned by the LocustTest and returns their health status.
+// jobs are the UIDs of the test's Jobs. Pods of other Jobs carry the same label when
+// they are left over from an earlier test with the same name, and are ignored.
+// workerFailed says that the worker Job failed, which ends the grace period: its
+// pods can say why.
 // Returns PodHealthStatus and optional requeue duration (for grace period handling).
-func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.LocustTest) (PodHealthStatus, time.Duration) {
+func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.LocustTest, jobs []types.UID, workerFailed bool) (PodHealthStatus, time.Duration) {
 	log := logf.FromContext(ctx)
 
 	// List all pods owned by this LocustTest
@@ -83,6 +93,11 @@ func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.
 		}, 0
 	}
 
+	podList.Items = slices.DeleteFunc(podList.Items, func(pod corev1.Pod) bool {
+		owner := metav1.GetControllerOf(&pod)
+		return owner != nil && owner.Kind == kindJob && !slices.Contains(jobs, owner.UID)
+	})
+
 	// No pods yet - this is normal during initial creation
 	if len(podList.Items) == 0 {
 		return PodHealthStatus{
@@ -96,7 +111,7 @@ func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.
 	oldestPodCreation := findOldestPodCreationTime(podList.Items)
 	gracePeriodRemaining := podStartupGracePeriod - time.Since(oldestPodCreation)
 
-	if gracePeriodRemaining > 0 {
+	if gracePeriodRemaining > 0 && !workerFailed {
 		log.V(1).Info("Pods in startup grace period", "remaining", gracePeriodRemaining)
 		return PodHealthStatus{
 			Healthy:       true,
@@ -241,6 +256,11 @@ func analyzeContainerStatus(podName string, status corev1.ContainerStatus, isIni
 
 // extractConfigMapError enhances ConfigMap error messages with the expected ConfigMap name from spec.
 func extractConfigMapError(errorMsg string, lt *locustv2.LocustTest) string {
+	// The ConfigMap from the spec has nothing to do with a Secret problem
+	if mentionsSecret(errorMsg) {
+		return errorMsg
+	}
+
 	// Try to extract ConfigMap name from error message
 	// Common patterns:
 	// - "configmap \"name\" not found"
@@ -323,12 +343,23 @@ func buildFailureMessage(failures []PodFailureInfo) (string, string) {
 		exampleError,
 	)
 
-	// Add recovery hint for config errors
+	// Say what to do about config errors. The kubelet would start the pods once
+	// the object exists, but by then the test has failed for good.
 	if primaryType == locustv2.ReasonPodConfigError {
-		message += ". Create the ConfigMap and the pods will restart automatically."
+		object := "ConfigMap"
+		if mentionsSecret(exampleError) {
+			object = "Secret"
+		}
+		message += fmt.Sprintf(". Delete the LocustTest, create or correct the %s, then create the LocustTest again.", object)
 	}
 
 	return primaryType, message
+}
+
+// mentionsSecret reports whether a kubelet message is about a Secret, such as
+// `secret "x" not found` or "couldn't find key a in Secret default/x".
+func mentionsSecret(message string) bool {
+	return secretRegex.MatchString(message)
 }
 
 // findOldestPodCreationTime returns the creation time of the oldest pod in the list.

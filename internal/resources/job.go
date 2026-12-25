@@ -19,6 +19,7 @@ package resources
 import (
 	"fmt"
 	"log"
+	"strconv"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
@@ -36,7 +37,9 @@ func BuildMasterJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, logger 
 	otelEnabled := IsOTelEnabled(lt)
 	command := BuildMasterCommand(&lt.Spec.Master, lt.Spec.Worker.Replicas, otelEnabled, logger)
 
-	return buildJob(lt, cfg, Master, nodeName, command)
+	job := buildJob(lt, cfg, Master, nodeName, command)
+	job.Annotations = map[string]string{AnnotationGeneration: strconv.FormatInt(lt.Generation, 10)}
+	return job
 }
 
 // BuildWorkerJob creates a Kubernetes Job for the Locust worker nodes.

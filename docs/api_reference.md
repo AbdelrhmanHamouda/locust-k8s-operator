@@ -207,19 +207,26 @@ See [Configure pod security settings](how-to-guides/security/configure-pod-secur
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: CR Created
-    Pending --> Running: Master Job active
+    Pending --> Running: Both Jobs created
     Running --> Succeeded: Master Job completed
-    Running --> Failed: Master Job failed
-    Pending --> Failed: Pod health check failed (after grace period)
+    Running --> Failed: Master or worker Job failed
     Running --> Failed: Pod health check failed (after grace period)
+    Running --> Failed: Job deleted
+    Pending --> Failed: Resource invalid, name taken or spec changed
+    Pending --> Failed: Master Job failed or deleted, or its pod unhealthy
 ```
 
 | Phase | Meaning | What to do |
 |-------|---------|------------|
-| `Pending` | Resources are being created (Service, master Job, worker Job). Initial state after CR creation. Also set during recovery after external resource deletion. | Wait for resources to be scheduled. Check events if stuck. |
-| `Running` | Master Job has at least one active pod. Test execution is in progress. `startTime` is set on this transition. | Monitor worker connections and test progress. |
+| `Pending` | Resources are being created (Service, master Job, worker Job). Initial state after CR creation. A test never returns to it. | If the test stays here, check the `Ready` condition. |
+| `Running` | Both Jobs exist. Their pods may still be starting. `startTime` is set on this transition. | Monitor worker connections and test progress. |
 | `Succeeded` | Master Job completed successfully (exit code 0). `completionTime` is set. | Collect results. CR can be deleted or kept for records. |
-| `Failed` | Master Job failed, or pod health checks detected persistent failures after the 2-minute grace period. `completionTime` is set. | Check pod logs and events for failure details. Delete and recreate to retry. |
+| `Failed` | A Job failed, pod health checks detected persistent failures after the 2-minute grace period, a Job was deleted, or a resource could not be created. `completionTime` is set. | Check the `Ready` and `PodsHealthy` conditions, pod logs and events. The pods may still be sending load. Delete the test to stop them, and recreate it to retry. |
+
+`Succeeded` and `Failed` are final. The operator does not change a finished test and does not run it again.
+
+!!! warning "`Failed` does not stop the load"
+    Jobs that already exist stay, and their pods may keep running or start later. Delete the LocustTest to stop them. See [Failed does not stop the load](how_does_it_work.md#failed-does-not-stop-the-load).
 
 The operator waits 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during normal startup activities like image pulling, volume mounting, and scheduling.
 
@@ -232,6 +239,16 @@ The operator waits 2 minutes after pod creation before reporting pod health fail
 | `True` | `ResourcesCreated` | All resources (Service, Jobs) created successfully |
 | `False` | `ResourcesCreating` | Resources are being created |
 | `False` | `ResourcesFailed` | Test failed, resources in error state |
+| `False` | `ResourceForbidden` | A quota on Jobs or Services, missing permissions or an admission policy refused a resource. The operator keeps trying |
+| `False` | `ResourceCreateFailed` | A resource could not be created for another reason, for example because an admission webhook is unreachable. The operator keeps trying |
+| `False` | `WaitingForDeletion` | A resource with the same name is still being deleted, usually that of an earlier LocustTest. The test starts when it is gone |
+| `False` | `ResourceInvalid` | The API server rejected a field of a resource as invalid. The test has failed. The message contains the answer of the API server |
+| `False` | `NameConflict` | A resource with the same name exists and belongs to something else. The test has failed. The message names the resource and its owner |
+| `False` | `SpecChanged` | The spec was edited after the master Job was created but before the worker Job. The test has failed. Delete and recreate it |
+| `False` | `JobDeleted` | A Job was deleted before it finished. The test has failed and the load is not started again |
+| `False` | `ResultUnknown` | A Job is gone and the operator does not know how it ended, for example because its TTL expired while the operator was down. The test has failed and the load is not started again |
+
+With `ResourceForbidden`, `ResourceCreateFailed` and `WaitingForDeletion` the test stays `Pending`. The exception is a master Service that was deleted while the test is `Running` and can't be recreated. Whatever the reason, that doesn't fail the test. `Ready` becomes `True` again when the Service is back.
 
 **WorkersConnected**
 
@@ -256,10 +273,19 @@ The operator waits 2 minutes after pod creation before reporting pod health fail
 | `True` | `PodsHealthy` | All pods running normally |
 | `True` | `PodsStarting` | Within 2-minute grace period (not yet checking) |
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
-| `False` | `ConfigurationError` | ConfigMap or Secret not found |
+| `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |
 | `False` | `SchedulingError` | Pod cannot be scheduled (node affinity, resources) |
 | `False` | `CrashLoopBackOff` | Container repeatedly crashing |
 | `False` | `InitializationError` | Init container failed |
+
+**JobsCreated**
+
+Appears once the master Job has been created.
+
+| Status | Reason | Meaning |
+|--------|--------|---------|
+| `True` | `JobsCreated` | The master and worker Jobs have been created. It stays `True` after they are deleted |
+| `False` | `WorkerJobNotCreated` | The master Job has been created, the worker Job has not |
 
 **SpecDrifted**
 
@@ -269,6 +295,22 @@ The operator waits 2 minutes after pod creation before reporting pod health fail
 
 !!! info
     The `SpecDrifted` condition only appears when a user edits the CR spec after initial creation. It serves as a reminder that tests are immutable.
+
+#### Events
+
+The operator emits these events on the LocustTest:
+
+| Type | Reason | When |
+|------|--------|------|
+| Normal | `Created` | A Service or Job was created |
+| Normal | `TestStarted` | The test became `Running` |
+| Normal | `TestCompleted` | The test became `Succeeded` |
+| Warning | `TestFailed` | The test became `Failed` |
+| Warning | `PodFailure` | The pod health check found a problem |
+| Warning | `JobDeleted`, `ResultUnknown`, `NameConflict`, `SpecChanged`, `ResourceInvalid`, `ResourceForbidden`, `ResourceCreateFailed` | The `Ready` condition got this reason |
+| Warning | `ResourceDeleted` | The master Service was deleted and has been created again |
+| Normal | `Deleted` | The master Job was deleted, because the worker Job can never be created |
+| Normal | `Deleting` | The LocustTest is being deleted |
 
 #### Checking Status
 
@@ -465,6 +507,10 @@ spec:
 | `annotations` | PodAnnotations | No | - | Annotations with `master` and `worker` maps |
 | `affinity` | LocustTestAffinity | No | - | Custom affinity structure |
 | `tolerations` | []LocustTestToleration | No | - | Custom toleration structure |
+
+### Status (v1)
+
+Since 2.4 a v1 object has the same `status` as the v2 object, see [Status Fields](#status-fields). Up to 2.3 it had none, and any write through `locust.io/v1` erased the status of the test.
 
 ### v1 Example
 

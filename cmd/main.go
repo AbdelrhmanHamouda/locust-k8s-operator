@@ -427,9 +427,10 @@ func registerControllersAndWebhooks(mgr ctrl.Manager, enableWebhooks bool) error
 		"tolerationsInjection", cfg.EnableTolerationsCRInjection)
 
 	if err := (&controller.LocustTestReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
-		Config: cfg,
+		APIReader: mgr.GetAPIReader(),
+		Client:    mgr.GetClient(),
+		Scheme:    mgr.GetScheme(),
+		Config:    cfg,
 		// controller-runtime v0.24 deprecated GetEventRecorderFor in favour of
 		// GetEventRecorder. That is not a drop-in swap: it returns the
 		// events.k8s.io/v1 recorder, whose interface has no Event method and

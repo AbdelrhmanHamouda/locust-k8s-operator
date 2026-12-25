@@ -116,7 +116,7 @@ locustPods:
   # Must be a valid DNS-1123 subdomain; the operator refuses to start otherwise.
   runtimeClassName: ""
 
-  # -- Job TTL after completion (empty = Kubernetes default)
+  # -- Seconds to keep finished Jobs and their pods (0 = delete at once, empty = keep)
   ttlSecondsAfterFinished: ""
 
   # -- Metrics exporter sidecar (for v1 API / non-OTel mode)

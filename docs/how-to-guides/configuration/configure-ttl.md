@@ -60,12 +60,22 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 | Value | Duration | Use case |
 |-------|----------|----------|
-| `0` | Immediate | Use with caution -- risk of race condition with log collection |
+| `0` | Immediate | When you only need the phase of the test. [Logs are lost](#ttl-of-0) |
 | `300` | 5 minutes | Quick tests where results are exported immediately |
 | `3600` | 1 hour | Standard tests with manual result review |
 | `7200` | 2 hours | Long tests with delayed result analysis |
 | `86400` | 24 hours | Tests requiring extensive post-analysis |
 | `""` (empty) | Never | Development or when using external cleanup |
+
+### TTL of 0
+
+With `0`, Kubernetes deletes each job and its pods as soon as the job finishes. The operator still records whether the test succeeded: the notification about a deleted job carries its final state.
+
+Know the limits before you use it:
+
+- Pod logs and exit codes are gone by the time you look for them.
+- If a worker crashes, its pods are gone before the operator can say why. The test fails, and the message only says that `Job "my-test-worker" failed and was then deleted`, plus what the job itself reported.
+- If the operator is not running at the moment a job is deleted, for example during an upgrade, it cannot know the result. It does not run the test again. The test becomes `Failed` with the reason `ResultUnknown`. The same can happen with any short TTL. A TTL that is longer than an operator restart avoids it.
 
 ## Disable TTL
 
@@ -207,6 +217,8 @@ Kubernetes TTL controller monitors finished jobs:
 3. TTL countdown starts
 4. After TTL seconds, controller deletes job
 5. Cascading deletion removes dependent pods
+
+The phase of a finished test does not change when its jobs are deleted.
 
 **Important:** TTL countdown starts when the job finishes, not when it starts.
 

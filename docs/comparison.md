@@ -146,7 +146,7 @@ The operator provides additional capabilities like automated cleanup, validation
 
 ### From v1 Operator to v2 Operator
 
-If you're already using v1 of the Locust Kubernetes Operator, migration to v2 is seamless:
+If you're already using v1 of the Locust Kubernetes Operator, you can keep your manifests. [Delete existing tests before the upgrade](migration.md#before-you-begin), because they don't carry over. What you get:
 
 - **Backward compatibility**: v1 CRs continue to work via automatic conversion webhook
 - **New features**: Access OpenTelemetry, secret injection, volume mounting, separate resource specs

@@ -58,13 +58,14 @@ func newTestReconciler(objs ...client.Object) (*LocustTestReconciler, *record.Fa
 		WithObjects(objs...).
 		WithStatusSubresource(&locustv2.LocustTest{}).
 		Build()
-	recorder := record.NewFakeRecorder(10)
+	recorder := record.NewFakeRecorder(20)
 
 	return &LocustTestReconciler{
-		Client:   fakeClient,
-		Scheme:   scheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
+		Client:    fakeClient,
+		APIReader: fakeClient,
+		Scheme:    scheme,
+		Config:    newTestOperatorConfig(),
+		Recorder:  recorder,
 	}, recorder
 }
 
@@ -93,15 +94,15 @@ func newTestOperatorConfig() *config.OperatorConfig {
 	}
 }
 
-// newTestLocustTestCR creates a test LocustTest CR.
-// drainEvents empties the recorder's buffered events so that later assertions
-// only observe events emitted after this point.
-func drainEvents(recorder *record.FakeRecorder) {
+// collectEvents returns and removes the recorder's buffered events.
+func collectEvents(recorder *record.FakeRecorder) []string {
+	var events []string
 	for {
 		select {
-		case <-recorder.Events:
+		case event := <-recorder.Events:
+			events = append(events, event)
 		default:
-			return
+			return events
 		}
 	}
 }
@@ -112,16 +113,12 @@ func drainEvents(recorder *record.FakeRecorder) {
 // ResourceDeleted queued behind an unrelated one.
 func assertNoResourceDeletedEvent(t *testing.T, recorder *record.FakeRecorder, msg string) {
 	t.Helper()
-	for {
-		select {
-		case event := <-recorder.Events:
-			assert.NotContains(t, event, "ResourceDeleted", msg)
-		default:
-			return
-		}
+	for _, event := range collectEvents(recorder) {
+		assert.NotContains(t, event, "ResourceDeleted", msg)
 	}
 }
 
+// newTestLocustTestCR creates a test LocustTest CR.
 func newTestLocustTestCR(name, namespace string) *locustv2.LocustTest {
 	return &locustv2.LocustTest{
 		ObjectMeta: metav1.ObjectMeta{
@@ -148,6 +145,7 @@ func newTestLocustTestCR(name, namespace string) *locustv2.LocustTest {
 
 func TestReconcile_NotFound(t *testing.T) {
 	reconciler, _ := newTestReconciler()
+	reconciler.deletedJobs.lookup(types.NamespacedName{Namespace: "default", Name: "nonexistent"}, "uid", "nonexistent-master", time.Now())
 
 	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
 		NamespacedName: types.NamespacedName{
@@ -158,6 +156,7 @@ func TestReconcile_NotFound(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Equal(t, ctrl.Result{}, result)
+	assert.Empty(t, reconciler.deletedJobs.jobs, "memory is freed when the test is gone")
 }
 
 func TestReconcile_CreateResources(t *testing.T) {
@@ -199,19 +198,13 @@ func TestReconcile_CreateResources(t *testing.T) {
 	}, workerJob)
 	assert.NoError(t, err)
 
-	// Verify events recorded (3 resources created)
-	eventCount := 0
-	for {
-		select {
-		case event := <-recorder.Events:
-			assert.Contains(t, event, "Created")
-			eventCount++
-		default:
-			goto done
-		}
-	}
-done:
-	assert.Equal(t, 3, eventCount, "Expected 3 creation events")
+	// Verify events recorded (3 resources created, then the test started)
+	assert.Equal(t, []string{
+		"Normal Created Created Service my-test-master",
+		"Normal Created Created Job my-test-master",
+		"Normal Created Created Job my-test-worker",
+		"Normal TestStarted Load test execution started",
+	}, collectEvents(recorder))
 }
 
 func TestReconcile_PendingPhaseCreatesResourcesRegardlessOfGeneration(t *testing.T) {
@@ -414,20 +407,10 @@ func TestReconcile_EventRecording(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Collect all events
-	var events []string
-	for {
-		select {
-		case event := <-recorder.Events:
-			events = append(events, event)
-		default:
-			goto done
-		}
-	}
-done:
+	events := collectEvents(recorder)
 
-	// Should have 3 events: Service, Master Job, Worker Job
-	assert.Len(t, events, 3)
+	// Should have 4 events: Service, Master Job, Worker Job, test started
+	assert.Len(t, events, 4)
 
 	// Verify event content
 	serviceEventFound := false
@@ -610,21 +593,12 @@ func (e *errorClient) Create(ctx context.Context, obj client.Object, opts ...cli
 }
 
 func TestReconcile_GetError(t *testing.T) {
-	scheme := newTestScheme()
-	fakeClient := fake.NewClientBuilder().WithScheme(scheme).Build()
-	recorder := record.NewFakeRecorder(10)
+	reconciler, _ := newTestReconciler()
 
 	// Wrap with error client that returns an error on Get
-	errClient := &errorClient{
-		Client:   fakeClient,
+	reconciler.Client = &errorClient{
+		Client:   reconciler.Client,
 		getError: apierrors.NewInternalError(fmt.Errorf("internal server error")),
-	}
-
-	reconciler := &LocustTestReconciler{
-		Client:   errClient,
-		Scheme:   scheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
 	}
 
 	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
@@ -640,24 +614,12 @@ func TestReconcile_GetError(t *testing.T) {
 
 func TestReconcile_CreateServiceError(t *testing.T) {
 	lt := newTestLocustTestCR("error-test", "default")
-	scheme := newTestScheme()
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(lt).
-		Build()
-	recorder := record.NewFakeRecorder(10)
+	reconciler, _ := newTestReconciler(lt)
 
 	// Wrap with error client that returns an error on Create
-	errClient := &errorClient{
-		Client:      fakeClient,
+	reconciler.Client = &errorClient{
+		Client:      reconciler.Client,
 		createError: apierrors.NewInternalError(fmt.Errorf("failed to create")),
-	}
-
-	reconciler := &LocustTestReconciler{
-		Client:   errClient,
-		Scheme:   scheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
 	}
 
 	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
@@ -689,25 +651,13 @@ func (s *sequentialErrorClient) Create(ctx context.Context, obj client.Object, o
 
 func TestReconcile_CreateMasterJobError(t *testing.T) {
 	lt := newTestLocustTestCR("job-error-test", "default")
-	scheme := newTestScheme()
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(lt).
-		Build()
-	recorder := record.NewFakeRecorder(10)
+	reconciler, _ := newTestReconciler(lt)
 
 	// Error after first create (Service succeeds, Master Job fails)
-	errClient := &sequentialErrorClient{
-		Client:           fakeClient,
+	reconciler.Client = &sequentialErrorClient{
+		Client:           reconciler.Client,
 		errorAfterCreate: 1,
 		createError:      apierrors.NewInternalError(fmt.Errorf("failed to create job")),
-	}
-
-	reconciler := &LocustTestReconciler{
-		Client:   errClient,
-		Scheme:   scheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
 	}
 
 	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
@@ -723,25 +673,13 @@ func TestReconcile_CreateMasterJobError(t *testing.T) {
 
 func TestReconcile_CreateWorkerJobError(t *testing.T) {
 	lt := newTestLocustTestCR("worker-error-test", "default")
-	scheme := newTestScheme()
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(lt).
-		Build()
-	recorder := record.NewFakeRecorder(10)
+	reconciler, _ := newTestReconciler(lt)
 
 	// Error after second create (Service and Master Job succeed, Worker Job fails)
-	errClient := &sequentialErrorClient{
-		Client:           fakeClient,
+	reconciler.Client = &sequentialErrorClient{
+		Client:           reconciler.Client,
 		errorAfterCreate: 2,
 		createError:      apierrors.NewInternalError(fmt.Errorf("failed to create worker job")),
-	}
-
-	reconciler := &LocustTestReconciler{
-		Client:   errClient,
-		Scheme:   scheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
 	}
 
 	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
@@ -791,10 +729,11 @@ func TestCreateResource_SetControllerReferenceError(t *testing.T) {
 	recorder := record.NewFakeRecorder(10)
 
 	reconciler := &LocustTestReconciler{
-		Client:   fakeClient,
-		Scheme:   badScheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
+		Client:    fakeClient,
+		APIReader: fakeClient,
+		Scheme:    badScheme,
+		Config:    newTestOperatorConfig(),
+		Recorder:  recorder,
 	}
 
 	svc := &corev1.Service{
@@ -804,303 +743,15 @@ func TestCreateResource_SetControllerReferenceError(t *testing.T) {
 		},
 	}
 
-	err := reconciler.createResource(context.Background(), lt, svc, "Service")
+	_, _, err := createOwned(context.Background(), reconciler, lt, kindService, svc, &corev1.Service{})
 	assert.Error(t, err)
-}
-
-func TestReconcile_ExternalDeletion_MasterService(t *testing.T) {
-	lt := newTestLocustTestCR("my-test", "default")
-	reconciler, recorder := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// First reconcile - creates resources and transitions to Running
-	_, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Drain creation events from first reconcile
-	for i := 0; i < 3; i++ {
-		select {
-		case <-recorder.Events:
-			// Drain creation events (Service, Master Job, Worker Job)
-		default:
-		}
-	}
-
-	// Refetch CR to get updated status
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
-
-	// Manually delete the master Service
-	masterService := &corev1.Service{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test-master",
-		Namespace: "default",
-	}, masterService)
-	require.NoError(t, err)
-	err = reconciler.Delete(ctx, masterService)
-	require.NoError(t, err)
-
-	// Second reconcile - should detect deletion and reset to Pending
-	result, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-	assert.Greater(t, result.RequeueAfter, time.Duration(0), "Should requeue after detecting deletion")
-
-	// Check that Warning event was recorded
-	select {
-	case event := <-recorder.Events:
-		assert.Contains(t, event, "Warning")
-		assert.Contains(t, event, "ResourceDeleted")
-		assert.Contains(t, event, "Service")
-		assert.Contains(t, event, "my-test-master")
-	default:
-		t.Fatal("Expected Warning event for external deletion")
-	}
-
-	// Refetch CR to check Phase was reset
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhasePending, lt.Status.Phase, "Phase should be reset to Pending")
-
-	// Third reconcile - should recreate the Service (self-healing)
-	_, err = reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Verify Service exists again
-	masterService = &corev1.Service{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test-master",
-		Namespace: "default",
-	}, masterService)
-	assert.NoError(t, err, "Service should be recreated")
-
-	// Refetch CR to check Phase transitioned back to Running
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase, "Phase should be Running after recreation")
-}
-
-func TestReconcile_ExternalDeletion_MasterJob(t *testing.T) {
-	lt := newTestLocustTestCR("my-test", "default")
-	reconciler, recorder := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// First reconcile - creates resources and transitions to Running
-	_, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Drain creation events from first reconcile
-	for i := 0; i < 3; i++ {
-		select {
-		case <-recorder.Events:
-			// Drain creation events (Service, Master Job, Worker Job)
-		default:
-		}
-	}
-
-	// Refetch CR to get updated status
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
-
-	// Manually delete the master Job
-	masterJob := &batchv1.Job{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test-master",
-		Namespace: "default",
-	}, masterJob)
-	require.NoError(t, err)
-	err = reconciler.Delete(ctx, masterJob)
-	require.NoError(t, err)
-
-	// Second reconcile - should detect deletion and reset to Pending
-	result, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-	assert.Greater(t, result.RequeueAfter, time.Duration(0), "Should requeue after detecting deletion")
-
-	// Check that Warning event was recorded
-	select {
-	case event := <-recorder.Events:
-		assert.Contains(t, event, "Warning")
-		assert.Contains(t, event, "ResourceDeleted")
-		assert.Contains(t, event, "Job")
-		assert.Contains(t, event, "my-test-master")
-	default:
-		t.Fatal("Expected Warning event for external deletion")
-	}
-
-	// Refetch CR to check Phase was reset
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhasePending, lt.Status.Phase, "Phase should be reset to Pending")
-
-	// Third reconcile - should recreate the Job (self-healing)
-	_, err = reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Verify Job exists again
-	masterJob = &batchv1.Job{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test-master",
-		Namespace: "default",
-	}, masterJob)
-	assert.NoError(t, err, "Master Job should be recreated")
-
-	// Refetch CR to check Phase transitioned back to Running
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase, "Phase should be Running after recreation")
-}
-
-func TestReconcile_ExternalDeletion_WorkerJob(t *testing.T) {
-	lt := newTestLocustTestCR("my-test", "default")
-	reconciler, recorder := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// First reconcile - creates resources and transitions to Running
-	_, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Drain creation events from first reconcile
-	for i := 0; i < 3; i++ {
-		select {
-		case <-recorder.Events:
-			// Drain creation events (Service, Master Job, Worker Job)
-		default:
-		}
-	}
-
-	// Refetch CR to get updated status
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
-
-	// Manually delete the worker Job
-	workerJob := &batchv1.Job{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test-worker",
-		Namespace: "default",
-	}, workerJob)
-	require.NoError(t, err)
-	err = reconciler.Delete(ctx, workerJob)
-	require.NoError(t, err)
-
-	// Second reconcile - should detect deletion and reset to Pending
-	result, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-	assert.Greater(t, result.RequeueAfter, time.Duration(0), "Should requeue after detecting deletion")
-
-	// Check that Warning event was recorded
-	select {
-	case event := <-recorder.Events:
-		assert.Contains(t, event, "Warning")
-		assert.Contains(t, event, "ResourceDeleted")
-		assert.Contains(t, event, "Job")
-		assert.Contains(t, event, "my-test-worker")
-	default:
-		t.Fatal("Expected Warning event for external deletion")
-	}
-
-	// Refetch CR to check Phase was reset
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhasePending, lt.Status.Phase, "Phase should be reset to Pending")
-
-	// Third reconcile - should recreate the Job (self-healing)
-	_, err = reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Verify Job exists again
-	workerJob = &batchv1.Job{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test-worker",
-		Namespace: "default",
-	}, workerJob)
-	assert.NoError(t, err, "Worker Job should be recreated")
-
-	// Refetch CR to check Phase transitioned back to Running
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase, "Phase should be Running after recreation")
 }
 
 // Regression test for the recovery loop with dotted CR names: resources are
 // created via resources.NodeName (dots replaced with dashes), so the existence
 // checks must look them up by the same sanitized name. Before the fix,
-// checkResourcesExist used the raw CR name, saw NotFound on every reconcile,
-// and reset a healthy Running test to Pending forever.
+// the check used the raw CR name, saw NotFound on every reconcile, and reset a
+// healthy Running test to Pending forever.
 func TestReconcile_DottedName_NoSpuriousRecovery(t *testing.T) {
 	lt := newTestLocustTestCR("my-test.v2", "default")
 	reconciler, recorder := newTestReconciler(lt)
@@ -1124,7 +775,7 @@ func TestReconcile_DottedName_NoSpuriousRecovery(t *testing.T) {
 	require.NoError(t, err, "master Service should exist under the sanitized name")
 
 	// Drain creation events from first reconcile
-	drainEvents(recorder)
+	collectEvents(recorder)
 
 	// Mark the Jobs as actively running so status derivation keeps Running
 	for _, jobName := range []string{"my-test-v2-master", "my-test-v2-worker"} {
@@ -1181,7 +832,7 @@ func TestReconcile_TerminalPhase_SkipsRecoveryAfterCleanup(t *testing.T) {
 	require.NoError(t, err)
 
 	// Drain creation events from first reconcile
-	drainEvents(recorder)
+	collectEvents(recorder)
 
 	// Simulate a completed test
 	err = reconciler.Get(ctx, types.NamespacedName{
@@ -1247,8 +898,7 @@ func (g *getErrorForTypeClient) Get(ctx context.Context, key client.ObjectKey, o
 // A transient API failure while checking whether owned resources still exist
 // must surface as a reconcile error so controller-runtime retries with backoff.
 // Only NotFound means "externally deleted"; treating any other error the same
-// way would reset a healthy Running test to Pending and re-create its Jobs
-// every time the API server hiccups — restarting the load test under the user.
+// way would fail a healthy Running test every time the API server hiccups.
 func TestReconcile_ResourceCheckTransientError_DoesNotTriggerRecovery(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
@@ -1265,13 +915,8 @@ func TestReconcile_ResourceCheckTransientError_DoesNotTriggerRecovery(t *testing
 			lt.Status.ExpectedWorkers = lt.Spec.Worker.Replicas
 
 			// Seed every owned resource so the existence checks run to the point
-			// the injected error fires; a missing Service would short-circuit the
-			// walk as a genuine external deletion before the Job is ever fetched.
-			owned := []client.Object{lt,
-				&corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "transient-test-master", Namespace: "default"}},
-				&batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "transient-test-master", Namespace: "default"}},
-				&batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "transient-test-worker", Namespace: "default"}},
-			}
+			// the injected error fires.
+			owned := append([]client.Object{lt}, ownedResources(t, lt)...)
 
 			scheme := newTestScheme()
 			fakeClient := fake.NewClientBuilder().
@@ -1306,8 +951,7 @@ func TestReconcile_ResourceCheckTransientError_DoesNotTriggerRecovery(t *testing
 			assertNoResourceDeletedEvent(t, recorder,
 				"a transient API error is not an external deletion")
 
-			// Phase must be untouched: a reset to Pending would recreate the Jobs
-			// and restart the running load test.
+			// Phase must be untouched
 			updated := &locustv2.LocustTest{}
 			require.NoError(t, fakeClient.Get(ctx, types.NamespacedName{
 				Name:      "transient-test",
@@ -1351,31 +995,18 @@ func (w *conflictStatusWriter) Update(ctx context.Context, obj client.Object, op
 	return w.SubResourceWriter.Update(ctx, obj, opts...)
 }
 
-func TestCreateResources_RetryOnConflict(t *testing.T) {
+func TestUpdateStatus_RetryOnConflict(t *testing.T) {
 	lt := newTestLocustTestCR("conflict-test", "default")
-	// Pre-set Phase to Pending so initializeStatus is skipped
+	// Pre-set Phase to Pending so the initial status update is skipped
 	lt.Status.Phase = locustv2.PhasePending
 	lt.Status.ExpectedWorkers = lt.Spec.Worker.Replicas
 
-	scheme := newTestScheme()
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(lt).
-		WithStatusSubresource(&locustv2.LocustTest{}).
-		Build()
-	recorder := record.NewFakeRecorder(10)
-
+	reconciler, _ := newTestReconciler(lt)
 	cc := &conflictOnUpdateClient{
-		Client:        fakeClient,
+		Client:        reconciler.Client,
 		conflictCount: 1, // fail once, succeed on second attempt
 	}
-
-	reconciler := &LocustTestReconciler{
-		Client:   cc,
-		Scheme:   scheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
-	}
+	reconciler.Client = cc
 
 	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
 		NamespacedName: types.NamespacedName{
@@ -1394,66 +1025,6 @@ func TestCreateResources_RetryOnConflict(t *testing.T) {
 	}, lt)
 	require.NoError(t, err)
 	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
-}
-
-func TestReconcile_ExternalDeletion_RetryOnConflict(t *testing.T) {
-	lt := newTestLocustTestCR("conflict-del", "default")
-	// Pre-set to Running phase with resources "already created"
-	lt.Status.Phase = locustv2.PhaseRunning
-	lt.Status.ExpectedWorkers = lt.Spec.Worker.Replicas
-	lt.Status.ObservedGeneration = lt.Generation
-
-	// Create master Job and worker Job, but NOT master Service (simulates external deletion)
-	masterJob := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "conflict-del-master",
-			Namespace: "default",
-		},
-	}
-	workerJob := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "conflict-del-worker",
-			Namespace: "default",
-		},
-	}
-
-	scheme := newTestScheme()
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(lt, masterJob, workerJob).
-		WithStatusSubresource(&locustv2.LocustTest{}).
-		Build()
-	recorder := record.NewFakeRecorder(10)
-
-	cc := &conflictOnUpdateClient{
-		Client:        fakeClient,
-		conflictCount: 1, // fail once, succeed on second attempt
-	}
-
-	reconciler := &LocustTestReconciler{
-		Client:   cc,
-		Scheme:   scheme,
-		Config:   newTestOperatorConfig(),
-		Recorder: recorder,
-	}
-
-	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "conflict-del",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-	assert.Greater(t, result.RequeueAfter, time.Duration(0), "Should requeue after detecting deletion")
-	assert.Equal(t, 2, cc.updateCalls, "Expected 1 conflict + 1 successful update")
-
-	// Verify phase was reset to Pending despite the conflict
-	err = cc.Get(context.Background(), types.NamespacedName{
-		Name:      "conflict-del",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhasePending, lt.Status.Phase)
 }
 
 func TestReconcile_FinalizerAddedOnFirstReconcile(t *testing.T) {
@@ -1493,13 +1064,8 @@ func TestReconcile_FinalizerDeletion(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Drain creation events (3 resource Created events)
-	for i := 0; i < 3; i++ {
-		select {
-		case <-recorder.Events:
-		default:
-		}
-	}
+	// Drain the events of the first reconcile
+	collectEvents(recorder)
 
 	// Delete the CR (sets DeletionTimestamp, finalizer keeps it alive)
 	updated := &locustv2.LocustTest{}
@@ -1851,9 +1417,10 @@ func TestMapPodToLocustTest(t *testing.T) {
 			fakeClient := builder.Build()
 
 			reconciler := &LocustTestReconciler{
-				Client: fakeClient,
-				Scheme: scheme,
-				Config: newTestOperatorConfig(),
+				Client:    fakeClient,
+				APIReader: fakeClient,
+				Scheme:    scheme,
+				Config:    newTestOperatorConfig(),
 			}
 
 			ctx := context.Background()

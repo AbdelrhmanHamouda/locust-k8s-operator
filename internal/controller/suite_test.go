@@ -36,6 +36,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
 	locustv1 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v1"
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -71,9 +72,11 @@ var _ = BeforeSuite(func() {
 	ctx, cancel = context.WithCancel(context.TODO())
 
 	By("bootstrapping test environment")
-	// Use the main CRD with v2 as storage version.
-	// The controller now uses v2 API directly, so no conversion is needed.
+	// Use the main CRD with v2 as storage version. The controller uses the v2 API
+	// directly. For the specs that use v1, envtest points the CRD at the conversion
+	// webhook of the manager below, because the scheme can convert LocustTests.
 	testEnv = &envtest.Environment{
+		Scheme:                scheme.Scheme,
 		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases")},
 		ErrorIfCRDPathMissing: true,
 	}
@@ -83,13 +86,8 @@ var _ = BeforeSuite(func() {
 		testEnv.BinaryAssetsDirectory = getFirstFoundEnvTestBinaryDir()
 	}
 
-	var err error
-	cfg, err = testEnv.Start()
-	Expect(err).NotTo(HaveOccurred())
-	Expect(cfg).NotTo(BeNil())
-
 	// Register schemes
-	err = locustv1.AddToScheme(scheme.Scheme)
+	err := locustv1.AddToScheme(scheme.Scheme)
 	Expect(err).NotTo(HaveOccurred())
 	err = locustv2.AddToScheme(scheme.Scheme)
 	Expect(err).NotTo(HaveOccurred())
@@ -100,12 +98,22 @@ var _ = BeforeSuite(func() {
 
 	// +kubebuilder:scaffold:scheme
 
+	cfg, err = testEnv.Start()
+	Expect(err).NotTo(HaveOccurred())
+	Expect(cfg).NotTo(BeNil())
+
 	// Create manager
+	webhookOptions := testEnv.WebhookInstallOptions
 	k8sManager, err := ctrl.NewManager(cfg, ctrl.Options{
 		Scheme: scheme.Scheme,
 		Metrics: metricsserver.Options{
 			BindAddress: "0", // Disable metrics for tests
 		},
+		WebhookServer: webhook.NewServer(webhook.Options{
+			Host:    webhookOptions.LocalServingHost,
+			Port:    webhookOptions.LocalServingPort,
+			CertDir: webhookOptions.LocalServingCertDir,
+		}),
 	})
 	Expect(err).NotTo(HaveOccurred())
 
@@ -113,14 +121,16 @@ var _ = BeforeSuite(func() {
 	operatorConfig, err := config.LoadConfig()
 	Expect(err).NotTo(HaveOccurred())
 	err = (&LocustTestReconciler{
-		Client: k8sManager.GetClient(),
-		Scheme: k8sManager.GetScheme(),
-		Config: operatorConfig,
+		Client:    k8sManager.GetClient(),
+		APIReader: k8sManager.GetAPIReader(),
+		Scheme:    k8sManager.GetScheme(),
+		Config:    operatorConfig,
 		// See cmd/main.go: GetEventRecorder is not a drop-in replacement.
 		//nolint:staticcheck // SA1019: deliberate, see cmd/main.go
 		Recorder: k8sManager.GetEventRecorderFor("locust-controller"),
 	}).SetupWithManager(k8sManager)
 	Expect(err).NotTo(HaveOccurred())
+	Expect((&locustv2.LocustTest{}).SetupWebhookWithManager(k8sManager)).To(Succeed())
 
 	// Start manager in background goroutine
 	go func() {

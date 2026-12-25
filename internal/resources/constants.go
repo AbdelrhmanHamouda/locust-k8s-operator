@@ -64,6 +64,9 @@ const (
 
 // Job constants
 const (
+	// AnnotationGeneration is set on the master Job. It holds the generation of
+	// the LocustTest that the Job was built from.
+	AnnotationGeneration = "locust.io/generation"
 	// BackoffLimit is the number of retries before marking a job as failed.
 	BackoffLimit = 0
 	// MasterReplicaCount is the fixed replica count for master (always 1).

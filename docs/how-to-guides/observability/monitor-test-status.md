@@ -58,19 +58,26 @@ Tests move through these phases:
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: CR created
-    Pending --> Running: Master pod active
+    Pending --> Running: Both Jobs created
     Running --> Succeeded: Test completed (exit 0)
-    Running --> Failed: Master failed or pods unhealthy
+    Running --> Failed: Master or worker Job failed
     Running --> Failed: Pod health check failed (after grace period)
-    Pending --> Failed: Pod health check failed
+    Running --> Failed: Job deleted
+    Pending --> Failed: Resource invalid, name taken or spec changed
+    Pending --> Failed: Master Job failed or deleted, or its pod unhealthy
 ```
 
 | Phase | Meaning | What to do |
 |-------|---------|------------|
-| **Pending** | Resources creating (Service, Jobs), pods scheduling | Wait for resources to schedule. Check events if stuck >2 minutes. |
-| **Running** | Master pod active, test executing | Monitor worker connections and test progress. |
+| **Pending** | Resources creating (Service, Jobs) | If the test stays here, check the `Ready` condition. |
+| **Running** | Both Jobs exist. Pods may still be starting | Monitor worker connections and test progress. |
 | **Succeeded** | Master job completed successfully (exit code 0) | Collect results. CR can be deleted or kept for records. |
-| **Failed** | Master job failed or pods unhealthy (after 2-minute grace period) | Check pod logs and events. Delete and recreate to retry. |
+| **Failed** | A Job failed, pods unhealthy (after 2-minute grace period), a Job was deleted, or a resource could not be created | Check the conditions, pod logs and events. The pods may still be sending load. Delete the test to stop them, and recreate it to retry. |
+
+The phase only moves forward. `Succeeded` and `Failed` are final, and the operator never runs a test a second time.
+
+!!! warning "`Failed` does not stop the load"
+    Jobs that already exist stay, so that you can read the logs of their pods. The pods may keep running, and could even start their load later. Delete the LocustTest to stop them. See [Failed does not stop the load](../../how_does_it_work.md#failed-does-not-stop-the-load).
 
 !!! note "Grace period"
     The operator waits 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during image pulls and startup.
@@ -121,6 +128,16 @@ Indicates whether test resources were created successfully.
 | `True` | `ResourcesCreated` | All resources (Service, Jobs) created successfully |
 | `False` | `ResourcesCreating` | Resources are being created |
 | `False` | `ResourcesFailed` | Test failed, resources in error state |
+| `False` | `ResourceForbidden` | A quota on Jobs or Services, missing permissions or an admission policy refused a resource. The operator keeps trying |
+| `False` | `ResourceCreateFailed` | A resource could not be created for another reason, for example because an admission webhook is unreachable. The operator keeps trying |
+| `False` | `WaitingForDeletion` | A resource with the same name is still being deleted, usually that of an earlier LocustTest. The test starts when it is gone |
+| `False` | `ResourceInvalid` | The API server rejected a field of a resource as invalid. The test has failed. The message contains the answer of the API server |
+| `False` | `NameConflict` | A resource with the same name exists and belongs to something else. The test has failed. The message names the resource and its owner |
+| `False` | `SpecChanged` | The spec was edited after the master Job was created but before the worker Job. The test has failed. Delete and recreate it |
+| `False` | `JobDeleted` | A Job was deleted before it finished. The test has failed and the load is not started again |
+| `False` | `ResultUnknown` | A Job is gone and the operator does not know how it ended, for example because its TTL expired while the operator was down. The test has failed and the load is not started again |
+
+With `ResourceForbidden`, `ResourceCreateFailed` and `WaitingForDeletion` the test stays `Pending`. The exception is a master Service that was deleted while the test is `Running` and can't be recreated. Whatever the reason, that doesn't fail the test. `Ready` becomes `True` again when the Service is back.
 
 #### WorkersConnected
 
@@ -144,7 +161,7 @@ Detects pod-level failures (crashes, scheduling issues, image pull errors).
 | `True` | `PodsHealthy` | All pods running normally |
 | `True` | `PodsStarting` | Within 2-minute grace period (not yet checking health) |
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
-| `False` | `ConfigurationError` | ConfigMap or Secret referenced in CR not found |
+| `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |
 | `False` | `SchedulingError` | Pod cannot be scheduled (node affinity, insufficient resources) |
 | `False` | `CrashLoopBackOff` | Container repeatedly crashing |
 | `False` | `InitializationError` | Init container failed |
@@ -164,6 +181,15 @@ Indicates whether the test has finished and the outcome.
 | `True` | `TestSucceeded` | Test completed successfully (master exited with code 0) |
 | `True` | `TestFailed` | Test completed with failure |
 | `False` | `TestInProgress` | Test is still running |
+
+#### JobsCreated
+
+Appears once the master Job has been created. It records which Jobs the operator created and stays `True` after they are deleted.
+
+| Status | Reason | Meaning |
+|--------|--------|---------|
+| `True` | `JobsCreated` | The master and worker Jobs have been created |
+| `False` | `WorkerJobNotCreated` | The master Job has been created, the worker Job has not |
 
 #### SpecDrifted
 
@@ -192,7 +218,7 @@ Messages follow the pattern: `{FailureType}: {N} pod(s) affected [{pod-names}]: 
 **Example failure messages:**
 
 - `ImagePullError: 1 pod(s) affected [my-test-master-abc12]: ErrImagePull`
-- `ConfigurationError: 3 pod(s) affected [my-test-worker-def34, my-test-worker-ghi56, my-test-worker-jkl78]: Secret "api-creds" not found`
+- `ConfigurationError: 3 pod(s) affected [my-test-worker-def34, my-test-worker-ghi56, my-test-worker-jkl78]: secret "api-creds" not found. Delete the LocustTest, create or correct the Secret, then create the LocustTest again.`
 - `SchedulingError: 2 pod(s) affected [my-test-worker-mno90, my-test-worker-pqr12]: 0/3 nodes available: insufficient cpu`
 - `CrashLoopBackOff: 1 pod(s) affected [my-test-master-stu34]: CrashLoopBackOff`
 
@@ -223,9 +249,16 @@ kubectl logs job/my-test-worker --max-log-requests=1
 
 | Symptom | Likely cause | How to investigate |
 |---------|--------------|-------------------|
-| Phase stuck in `Pending` | Pods not scheduling | `kubectl describe pod` for scheduling errors |
+| Phase stuck in `Pending` | Quota on Jobs or Services, permissions, an admission policy or webhook, or resources of an earlier test | Read the message of the `Ready` condition: `kubectl describe locusttest` |
+| `Ready=False` with `JobDeleted` | Somebody or something deleted a Job of the test | Delete the LocustTest and create it again |
+| `Ready=False` with `ResultUnknown` | A Job was deleted while the operator was down, often by a short TTL | Look for the result in your metrics. To run the test again, delete the LocustTest and create it again |
+| `Ready=False` with `SpecChanged` | The spec was edited while the operator was creating the Jobs | Delete the LocustTest and create it again |
+| Phase `Failed`, but the target still gets load | `Failed` does not stop the pods | Delete the LocustTest |
+| `Ready=False` with `NameConflict` | Another test maps to the same resource names, for example `a.b` and `a-b` | Create the test under another name |
+| Phase `Running`, pods stay in `ContainerCreating` | A mounted ConfigMap or Secret is missing | `kubectl describe pod` |
+| Phase `Running` and `PodsHealthy=True`, but there are no pods | A quota on CPU, memory or pods, Pod Security or a `LimitRange` refuses the pods | Read the events of the Jobs: `kubectl describe job my-test-master my-test-worker` |
 | `PodsHealthy=False` with `ImagePullError` | Wrong image name or missing imagePullSecret | Check image name in spec, verify secret exists |
-| `PodsHealthy=False` with `ConfigurationError` | Missing ConfigMap or Secret | Verify referenced resources exist: `kubectl get configmap,secret` |
+| `PodsHealthy=False` with `ConfigurationError` | Missing ConfigMap or Secret | Verify referenced resources exist: `kubectl get configmap,secret`. Delete the LocustTest, create what is missing, then create the LocustTest again |
 | Phase transitions to `Failed` immediately | Master pod crashed on startup | Check master logs for Python errors in locustfile |
 | Workers never connect | Network policy or firewall | Verify workers can reach master service on port 5557 |
 

@@ -49,9 +49,12 @@ webhooks:
         name: {{ include "locust-k8s-operator.fullname" . }}-webhook
         namespace: {{ .Release.Namespace }}
         path: /validate-locust-io-v2-locusttest
+    # The handler only decodes v2. With "Equivalent" the API server converts a v1
+    # object to v2 before the call, so v1 must not be listed here.
+    matchPolicy: Equivalent
     rules:
       - apiGroups: ["locust.io"]
-        apiVersions: ["v1", "v2"]
+        apiVersions: ["v2"]
         operations: ["CREATE", "UPDATE"]
         resources: ["locusttests"]
     # No side effects - webhook only validates, doesn't modify external state

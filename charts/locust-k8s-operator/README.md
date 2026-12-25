@@ -2,14 +2,14 @@
 
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/locust-k8s-operator)](https://artifacthub.io/packages/helm/locust-k8s-operator/locust-k8s-operator)
 
-Production-ready Kubernetes operator for distributed Locust load testing with native OpenTelemetry support, high availability, and automatic v1→v2 migration.
+Production-ready Kubernetes operator for distributed Locust load testing with native OpenTelemetry support, high availability, and support for v1 manifests.
 
 ## ✨ Features
 
 - **🚀 Complete Go Rewrite**: 4x memory reduction, 60x faster startup
 - **📊 Native OpenTelemetry**: Built-in metrics, traces, and optional collector deployment
 - **🔒 High Availability**: Leader election support for multi-replica deployments
-- **🔄 Zero-Downtime Migration**: Automatic conversion webhooks for v1→v2 upgrades
+- **🔄 v1 Manifests Still Work**: An optional conversion webhook accepts `locust.io/v1`
 - **💚 Pod Health Monitoring**: Automatic pod recovery and health checks
 - **🛡️ Production-Ready**: Comprehensive RBAC, security contexts, and resource management
 
@@ -65,20 +65,11 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 ## 🔄 Migrating from v1.x
 
-The operator includes automatic conversion webhooks for zero-downtime migration:
+Your v1 manifests keep working if you enable the conversion webhook, which needs cert-manager. `LocustTest` objects that already exist in the cluster don't carry over: delete them before the upgrade, and create the ones you need again afterwards.
 
-```bash
-# Install v2 with webhooks enabled
-helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
-  --set webhook.enabled=true \
-  --set webhook.certManager.enabled=true
-
-# Your existing v1 LocustTest resources will be automatically converted
-```
+The 1.x chart installed the CRD outside the Helm release, so a plain `helm upgrade` stops with `invalid ownership metadata`. Follow the steps in the [migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#v1-v2-javago-rewrite).
 
 The `config.*` values of the v1 chart are deprecated but still work. An old key applies only while the new key has its default value; otherwise the new key wins. Setting a new key to its default therefore does not override the old one, so delete old keys once you have moved them.
-
-For detailed migration guide, see: https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/
 
 ## 📚 Documentation
 
