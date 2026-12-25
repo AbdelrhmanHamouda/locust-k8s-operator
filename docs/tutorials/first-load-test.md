@@ -129,8 +129,8 @@ ecommerce-load   Succeeded  5          5           5m22s
 
 ### What the phases mean
 
-- **Pending**: Kubernetes is scheduling the pods
-- **Running**: Test is active, workers are connected and generating load
+- **Pending**: The operator is creating the master and worker Jobs
+- **Running**: The Jobs exist. The pods start, the workers connect and generate load
 - **Succeeded**: Test completed successfully (ran for full 5 minutes)
 
 You can also check individual pods:

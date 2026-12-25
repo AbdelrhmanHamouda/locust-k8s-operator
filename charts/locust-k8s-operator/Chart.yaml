@@ -1,6 +1,6 @@
 apiVersion: v2
 name: locust-k8s-operator
-description: Production-ready Kubernetes operator for distributed Locust load testing with native OpenTelemetry, HA support, and automatic v1→v2 migration
+description: Production-ready Kubernetes operator for distributed Locust load testing with native OpenTelemetry, high availability and v1 manifest support
 icon: https://raw.githubusercontent.com/AbdelrhmanHamouda/locust-k8s-operator/master/docs/assets/images/favicon.png
 
 # Keywords for Artifact Hub search discoverability
@@ -27,7 +27,7 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 2.4.6
+version: 2.4.10
 
 # This is the version number of the application being deployed. This version number should be
 # incremented each time you make changes to the application. Versions are not expected to

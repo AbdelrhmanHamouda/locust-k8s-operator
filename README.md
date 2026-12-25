@@ -75,7 +75,7 @@ Or from the repository:
 helm install locust-operator charts/locust-k8s-operator/
 ```
 
-Already running `locust.io/v1` resources? They keep working through the conversion webhook, and the [migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/) walks through moving to `v2`. The v1 API is deprecated and slated for removal in v3.
+Already have `locust.io/v1` manifests? They keep working through the conversion webhook, and the [migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/) walks through moving to `v2`. The v1 API is deprecated and slated for removal in v3.
 
 ### Development
 

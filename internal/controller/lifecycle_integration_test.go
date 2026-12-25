@@ -1,0 +1,579 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	admissionv1 "k8s.io/api/admission/v1"
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+
+	locustv1 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v1"
+	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+)
+
+// createJobs matches the requests that create a Job.
+var createJobs = admissionregistrationv1.RuleWithOperations{
+	Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Create},
+	Rule: admissionregistrationv1.Rule{
+		APIGroups: []string{"batch"}, APIVersions: []string{"v1"}, Resources: []string{"jobs"},
+	},
+}
+
+// envtest runs neither the Job controller nor garbage collection. These specs
+// play both parts: they write Job statuses and delete what belongs to a deleted
+// LocustTest.
+var _ = Describe("LocustTest Lifecycle", func() {
+	const settle = "1s" // long enough for the operator to act on an event
+
+	var (
+		namespace string
+		counter   int
+	)
+
+	BeforeEach(func() {
+		counter++
+		namespace = fmt.Sprintf("lifecycle-%d", counter)
+		Expect(k8sClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: namespace}})).To(Succeed())
+	})
+
+	key := func(name string) types.NamespacedName {
+		return types.NamespacedName{Namespace: namespace, Name: name}
+	}
+	newTest := func(name string) *locustv2.LocustTest {
+		return &locustv2.LocustTest{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+			Spec: locustv2.LocustTestSpec{
+				Image:  "locustio/locust:old",
+				Master: locustv2.MasterSpec{Command: "locust -f /lotest/src/test.py"},
+				Worker: locustv2.WorkerSpec{Command: "locust -f /lotest/src/test.py", Replicas: 2},
+			},
+		}
+	}
+	getTest := func(g Gomega, name string) *locustv2.LocustTest {
+		lt := &locustv2.LocustTest{}
+		g.Expect(k8sClient.Get(ctx, key(name), lt)).To(Succeed())
+		return lt
+	}
+	getJob := func(g Gomega, name string) *batchv1.Job {
+		job := &batchv1.Job{}
+		g.Expect(k8sClient.Get(ctx, key(name), job)).To(Succeed())
+		return job
+	}
+	jobExists := func(name string) bool {
+		err := k8sClient.Get(ctx, key(name), &batchv1.Job{})
+		Expect(client.IgnoreNotFound(err)).To(Succeed())
+		return err == nil
+	}
+	expectPhase := func(name string, phase locustv2.Phase) *locustv2.LocustTest {
+		GinkgoHelper()
+		var lt *locustv2.LocustTest
+		Eventually(func(g Gomega) {
+			lt = getTest(g, name)
+			g.Expect(lt.Status.Phase).To(Equal(phase))
+		}, timeout, interval).Should(Succeed())
+		return lt
+	}
+	expectReady := func(lt *locustv2.LocustTest, status metav1.ConditionStatus, reason string, messageParts ...string) {
+		GinkgoHelper()
+		ready := findCondition(lt.Status.Conditions, locustv2.ConditionTypeReady)
+		Expect(ready).NotTo(BeNil())
+		Expect(ready.Status).To(Equal(status))
+		Expect(ready.Reason).To(Equal(reason))
+		for _, part := range messageParts {
+			Expect(ready.Message).To(ContainSubstring(part))
+		}
+	}
+	setActive := func(name string, active int32) {
+		GinkgoHelper()
+		Eventually(func(g Gomega) {
+			job := getJob(g, name)
+			if job.Status.StartTime == nil {
+				now := metav1.Now()
+				job.Status.StartTime = &now
+			}
+			job.Status.Active = active
+			g.Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+		}, timeout, interval).Should(Succeed())
+	}
+	complete := func(name string) {
+		GinkgoHelper()
+		Eventually(func(g Gomega) {
+			job := getJob(g, name)
+			now := metav1.Now()
+			if job.Status.StartTime == nil { // immutable once set
+				job.Status.StartTime = &now
+			}
+			job.Status.CompletionTime = &now
+			job.Status.Active, job.Status.Succeeded = 0, 1
+			job.Status.Conditions = []batchv1.JobCondition{
+				{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: now},
+				{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: now},
+			}
+			g.Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+		}, timeout, interval).Should(Succeed())
+	}
+	deleteNow := func(obj client.Object, name string) {
+		GinkgoHelper()
+		obj.SetName(name)
+		obj.SetNamespace(namespace)
+		Expect(k8sClient.Delete(ctx, obj, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+	}
+	// eventCount returns how often the operator emitted an event for a test.
+	eventCount := func(name, reason string) func() int32 {
+		return func() int32 {
+			events := &corev1.EventList{}
+			Expect(k8sClient.List(ctx, events, client.InNamespace(namespace))).To(Succeed())
+			var count int32
+			for _, e := range events.Items {
+				if e.InvolvedObject.Name == name && e.Reason == reason {
+					count += e.Count
+				}
+			}
+			return count
+		}
+	}
+
+	// setQuota limits the number of Jobs in the namespace. The quota controller
+	// does not run, so this also writes the status.
+	const jobCount = corev1.ResourceName("count/jobs.batch")
+	setQuota := func(hard, used string) {
+		GinkgoHelper()
+		quota := &corev1.ResourceQuota{ObjectMeta: metav1.ObjectMeta{Name: "jobs", Namespace: namespace}}
+		_, err := controllerutil.CreateOrUpdate(ctx, k8sClient, quota, func() error {
+			quota.Spec.Hard = corev1.ResourceList{jobCount: resource.MustParse(hard)}
+			return nil
+		})
+		Expect(err).NotTo(HaveOccurred())
+		quota.Status.Hard = quota.Spec.Hard
+		quota.Status.Used = corev1.ResourceList{jobCount: resource.MustParse(used)}
+		Expect(k8sClient.Status().Update(ctx, quota)).To(Succeed())
+	}
+	// createProbe asks the API server whether it would accept a Job.
+	createProbe := func() error {
+		return k8sClient.Create(ctx, &batchv1.Job{
+			ObjectMeta: metav1.ObjectMeta{Name: "probe", Namespace: namespace},
+			Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+				RestartPolicy: corev1.RestartPolicyNever,
+				Containers:    []corev1.Container{{Name: "probe", Image: "probe"}},
+			}}},
+		}, client.DryRunAll)
+	}
+	// waitForReason waits until the Ready condition is False with this reason.
+	waitForReason := func(name, reason string, messageParts ...string) *locustv2.LocustTest {
+		GinkgoHelper()
+		var lt *locustv2.LocustTest
+		Eventually(func(g Gomega) {
+			lt = getTest(g, name)
+			ready := findCondition(lt.Status.Conditions, locustv2.ConditionTypeReady)
+			g.Expect(ready).NotTo(BeNil())
+			g.Expect(ready.Reason).To(Equal(reason))
+		}, timeout, interval).Should(Succeed())
+		expectReady(lt, metav1.ConditionFalse, reason, messageParts...)
+		return lt
+	}
+
+	It("moves through the phases once, whatever the Jobs report", func() {
+		watcher, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		w, err := watcher.Watch(ctx, &locustv2.LocustTestList{}, client.InNamespace(namespace))
+		Expect(err).NotTo(HaveOccurred())
+		defer w.Stop()
+
+		Expect(k8sClient.Create(ctx, newTest("phases"))).To(Succeed())
+
+		// No active pod yet, then some, then none again
+		setActive("phases-worker", 1)
+		setActive("phases-master", 1)
+		setActive("phases-worker", 0)
+		setActive("phases-master", 0)
+		complete("phases-master")
+
+		var phases []locustv2.Phase
+		Eventually(func(g Gomega) {
+			for {
+				select {
+				case e := <-w.ResultChan():
+					lt, ok := e.Object.(*locustv2.LocustTest)
+					g.Expect(ok).To(BeTrue())
+					if len(phases) == 0 || phases[len(phases)-1] != lt.Status.Phase {
+						phases = append(phases, lt.Status.Phase)
+					}
+				default:
+					g.Expect(phases).To(ContainElement(locustv2.PhaseSucceeded))
+					return
+				}
+			}
+		}, timeout, interval).Should(Succeed())
+		Expect(phases).To(Equal([]locustv2.Phase{"", locustv2.PhasePending, locustv2.PhaseRunning, locustv2.PhaseSucceeded}))
+	})
+
+	It("emits TestStarted once", func() {
+		Expect(k8sClient.Create(ctx, newTest("started"))).To(Succeed())
+		setActive("started-master", 1)
+		expectPhase("started", locustv2.PhaseRunning)
+		Eventually(eventCount("started", "TestStarted"), timeout, interval).Should(BeEquivalentTo(1))
+		setActive("started-master", 0)
+		Consistently(eventCount("started", "TestStarted"), settle, interval).Should(BeEquivalentTo(1))
+	})
+
+	DescribeTable("fails a running test whose Job is deleted, and does not run it again",
+		func(mode string) {
+			name := "deleted-" + mode
+			Expect(k8sClient.Create(ctx, newTest(name))).To(Succeed())
+			setActive(name+"-master", 1)
+			setActive(name+"-worker", 2)
+			lt := expectPhase(name, locustv2.PhaseRunning)
+
+			// An edited spec must not find its way into a new Job either
+			original := lt.DeepCopy()
+			lt.Spec.Image = "locustio/locust:new"
+			Expect(k8sClient.Patch(ctx, lt, client.MergeFrom(original))).To(Succeed())
+			deleteNow(&batchv1.Job{}, name+"-"+mode)
+
+			lt = expectPhase(name, locustv2.PhaseFailed)
+			expectReady(lt, metav1.ConditionFalse, locustv2.ReasonJobDeleted, fmt.Sprintf("Job %q was deleted", name+"-"+mode))
+			Expect(findCondition(lt.Status.Conditions, locustv2.ConditionTypeTestCompleted).Reason).To(Equal(locustv2.ReasonTestFailed))
+			Eventually(eventCount(name, locustv2.ReasonJobDeleted), timeout, interval).Should(BeEquivalentTo(1))
+			Consistently(func() bool { return jobExists(name + "-" + mode) }, settle, interval).Should(BeFalse())
+			Expect(getTest(Default, name).Status.Phase).To(Equal(locustv2.PhaseFailed))
+		},
+		Entry("master Job", "master"),
+		Entry("worker Job", "worker"),
+	)
+
+	It("does not run a finished test again when its Jobs are cleaned up", func() {
+		Expect(k8sClient.Create(ctx, newTest("cleanup"))).To(Succeed())
+		complete("cleanup-master")
+		expectPhase("cleanup", locustv2.PhaseSucceeded)
+
+		deleteNow(&batchv1.Job{}, "cleanup-master")
+		deleteNow(&batchv1.Job{}, "cleanup-worker")
+		Consistently(func(g Gomega) {
+			g.Expect(jobExists("cleanup-master")).To(BeFalse())
+			g.Expect(jobExists("cleanup-worker")).To(BeFalse())
+			g.Expect(getTest(g, "cleanup").Status.Phase).To(Equal(locustv2.PhaseSucceeded))
+		}, settle, interval).Should(Succeed())
+	})
+
+	It("records the result of Jobs that are deleted as soon as they finish", func() {
+		// As with ttlSecondsAfterFinished: 0
+		Expect(k8sClient.Create(ctx, newTest("ttl-zero"))).To(Succeed())
+		setActive("ttl-zero-master", 1)
+		expectPhase("ttl-zero", locustv2.PhaseRunning)
+
+		complete("ttl-zero-worker")
+		deleteNow(&batchv1.Job{}, "ttl-zero-worker")
+		complete("ttl-zero-master")
+		deleteNow(&batchv1.Job{}, "ttl-zero-master")
+
+		expectPhase("ttl-zero", locustv2.PhaseSucceeded)
+		Consistently(func() bool { return jobExists("ttl-zero-master") || jobExists("ttl-zero-worker") }, settle, interval).Should(BeFalse())
+	})
+
+	It("creates a deleted Service again and leaves the Jobs alone", func() {
+		Expect(k8sClient.Create(ctx, newTest("service"))).To(Succeed())
+		setActive("service-master", 1)
+		expectPhase("service", locustv2.PhaseRunning)
+		master, worker := getJob(Default, "service-master"), getJob(Default, "service-worker")
+
+		deleteNow(&corev1.Service{}, "service-master")
+
+		Eventually(func() error {
+			return k8sClient.Get(ctx, key("service-master"), &corev1.Service{})
+		}, timeout, interval).Should(Succeed())
+		Eventually(eventCount("service", "ResourceDeleted"), timeout, interval).Should(BeEquivalentTo(1))
+		Expect(getJob(Default, "service-master").UID).To(Equal(master.UID))
+		Expect(getJob(Default, "service-worker").UID).To(Equal(worker.UID))
+		Expect(getTest(Default, "service").Status.Phase).To(Equal(locustv2.PhaseRunning))
+	})
+
+	It("does not use the Jobs of another test whose name maps to the same names", func() {
+		Expect(k8sClient.Create(ctx, newTest("a.b"))).To(Succeed())
+		first := expectPhase("a.b", locustv2.PhaseRunning)
+		master := getJob(Default, "a-b-master")
+		Expect(metav1.IsControlledBy(master, first)).To(BeTrue())
+
+		Expect(k8sClient.Create(ctx, newTest("a-b"))).To(Succeed())
+
+		second := expectPhase("a-b", locustv2.PhaseFailed)
+		expectReady(second, metav1.ConditionFalse, locustv2.ReasonNameConflict, `"a-b-master"`, `LocustTest "a.b"`)
+		Eventually(eventCount("a-b", locustv2.ReasonNameConflict), timeout, interval).Should(BeEquivalentTo(1))
+
+		// The first test is not affected, also when the second one goes
+		Expect(k8sClient.Delete(ctx, second)).To(Succeed())
+		Consistently(func(g Gomega) {
+			g.Expect(getJob(g, "a-b-master").ResourceVersion).To(Equal(master.ResourceVersion))
+			g.Expect(getTest(g, "a.b").Status.Phase).To(Equal(locustv2.PhaseRunning))
+		}, settle, interval).Should(Succeed())
+	})
+
+	It("waits for the resources of an earlier test with the same name", func() {
+		Expect(k8sClient.Create(ctx, newTest("again"))).To(Succeed())
+		first := expectPhase("again", locustv2.PhaseRunning)
+		Expect(k8sClient.Delete(ctx, first)).To(Succeed())
+		Eventually(func() bool {
+			return apierrors.IsNotFound(k8sClient.Get(ctx, key("again"), &locustv2.LocustTest{}))
+		}, timeout, interval).Should(BeTrue())
+
+		Expect(k8sClient.Create(ctx, newTest("again"))).To(Succeed())
+		waitForReason("again", locustv2.ReasonWaitingForDeletion)
+		Expect(getTest(Default, "again").Status.Phase).To(Equal(locustv2.PhasePending))
+
+		// What garbage collection does
+		deleteNow(&batchv1.Job{}, "again-worker")
+		deleteNow(&batchv1.Job{}, "again-master")
+		deleteNow(&corev1.Service{}, "again-master")
+
+		second := expectPhase("again", locustv2.PhaseRunning)
+		expectReady(second, metav1.ConditionTrue, locustv2.ReasonResourcesCreated)
+		Expect(metav1.IsControlledBy(getJob(Default, "again-master"), second)).To(BeTrue())
+		Expect(metav1.IsControlledBy(getJob(Default, "again-worker"), second)).To(BeTrue())
+	})
+
+	It("fails a test whose Job the API server rejects as invalid", func() {
+		lt := newTest("invalid")
+		lt.Spec.Master.Labels = map[string]string{"team": "not a label value"}
+		Expect(k8sClient.Create(ctx, lt)).To(Succeed())
+
+		lt = expectPhase("invalid", locustv2.PhaseFailed)
+		expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourceInvalid, `Job "invalid-master"`, "not a label value")
+		Eventually(eventCount("invalid", locustv2.ReasonResourceInvalid), timeout, interval).Should(BeEquivalentTo(1))
+	})
+
+	It("reports a quota that blocks the Jobs, and starts the test once it allows them", func() {
+		setQuota("0", "0")
+		Eventually(createProbe, timeout, interval).Should(MatchError(apierrors.IsForbidden, "IsForbidden"))
+
+		Expect(k8sClient.Create(ctx, newTest("quota"))).To(Succeed())
+		waitForReason("quota", locustv2.ReasonResourceForbidden, "exceeded quota")
+		Expect(getTest(Default, "quota").Status.Phase).To(Equal(locustv2.PhasePending))
+
+		setQuota("2", "0")
+		lt := expectPhase("quota", locustv2.PhaseRunning)
+		expectReady(lt, metav1.ConditionTrue, locustv2.ReasonResourcesCreated)
+		Eventually(eventCount("quota", locustv2.ReasonResourceForbidden), timeout, interval).Should(BeEquivalentTo(1))
+	})
+
+	It("keeps the result of a finished test when it is written through v1", func() {
+		v1Test := func() *locustv1.LocustTest {
+			GinkgoHelper()
+			lt := &locustv1.LocustTest{}
+			Expect(k8sClient.Get(ctx, key("v1"), lt)).To(Succeed())
+			return lt
+		}
+		patchV1 := func(change func(*locustv1.LocustTest)) {
+			GinkgoHelper()
+			lt := v1Test()
+			original := lt.DeepCopy()
+			change(lt)
+			Expect(k8sClient.Patch(ctx, lt, client.MergeFrom(original))).To(Succeed())
+		}
+
+		// The conversion webhook may still be starting
+		Eventually(func() error {
+			return k8sClient.Create(ctx, &locustv1.LocustTest{
+				ObjectMeta: metav1.ObjectMeta{Name: "v1", Namespace: namespace},
+				Spec: locustv1.LocustTestSpec{
+					Image: "locustio/locust:old", MasterCommandSeed: "locust", WorkerCommandSeed: "locust", WorkerReplicas: 2,
+				},
+			})
+		}, timeout, interval).Should(Succeed())
+		expectPhase("v1", locustv2.PhaseRunning)
+		complete("v1-master")
+		finished := expectPhase("v1", locustv2.PhaseSucceeded)
+		Expect(v1Test().Status).To(Equal(finished.Status), "v1 must show the whole status")
+
+		// As after ttlSecondsAfterFinished
+		deleteNow(&batchv1.Job{}, "v1-master")
+		deleteNow(&batchv1.Job{}, "v1-worker")
+
+		patchV1(func(lt *locustv1.LocustTest) { lt.Labels = map[string]string{"team": "a"} })
+		Expect(getTest(Default, "v1").Status).To(Equal(finished.Status))
+		patchV1(func(lt *locustv1.LocustTest) { lt.Spec.Image = "locustio/locust:new" })
+		Expect(getTest(Default, "v1").Spec.Image).To(Equal("locustio/locust:new"))
+
+		Consistently(func(g Gomega) {
+			g.Expect(getTest(g, "v1").Status).To(Equal(finished.Status))
+			g.Expect(jobExists("v1-master")).To(BeFalse())
+			g.Expect(jobExists("v1-worker")).To(BeFalse())
+		}, "2s", interval).Should(Succeed())
+	})
+
+	It("waits while an admission policy refuses the Jobs, and starts the test once it allows them", func() {
+		inNamespace := &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: namespace}}
+		policy := &admissionregistrationv1.ValidatingAdmissionPolicy{
+			ObjectMeta: metav1.ObjectMeta{Name: namespace},
+			Spec: admissionregistrationv1.ValidatingAdmissionPolicySpec{
+				MatchConstraints: &admissionregistrationv1.MatchResources{ResourceRules: []admissionregistrationv1.NamedRuleWithOperations{
+					{RuleWithOperations: createJobs}}},
+				// Without a reason, the API server answers "Invalid"
+				Validations: []admissionregistrationv1.Validation{{Expression: "false", Message: "not in this namespace"}},
+			},
+		}
+		binding := &admissionregistrationv1.ValidatingAdmissionPolicyBinding{
+			ObjectMeta: metav1.ObjectMeta{Name: namespace},
+			Spec: admissionregistrationv1.ValidatingAdmissionPolicyBindingSpec{
+				PolicyName:        namespace,
+				ValidationActions: []admissionregistrationv1.ValidationAction{admissionregistrationv1.Deny},
+				MatchResources:    &admissionregistrationv1.MatchResources{NamespaceSelector: inNamespace},
+			},
+		}
+		Expect(k8sClient.Create(ctx, policy)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, policy))).To(Succeed()) })
+		Expect(k8sClient.Create(ctx, binding)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, binding))).To(Succeed()) })
+		// A policy that is not compiled yet is refused as Forbidden
+		Eventually(createProbe, "20s", interval).Should(MatchError(apierrors.IsInvalid, "IsInvalid"))
+
+		Expect(k8sClient.Create(ctx, newTest("policy"))).To(Succeed())
+		waitForReason("policy", locustv2.ReasonResourceForbidden, `Job "policy-master"`, "not in this namespace")
+		Expect(getTest(Default, "policy").Status.Phase).To(Equal(locustv2.PhasePending))
+
+		Expect(k8sClient.Delete(ctx, binding)).To(Succeed())
+		Eventually(createProbe, "20s", interval).Should(Succeed())
+		var lt *locustv2.LocustTest
+		Eventually(func(g Gomega) { // the retry backoff has grown by now
+			lt = getTest(g, "policy")
+			g.Expect(lt.Status.Phase).To(Equal(locustv2.PhaseRunning))
+		}, "40s", interval).Should(Succeed())
+		expectReady(lt, metav1.ConditionTrue, locustv2.ReasonResourcesCreated)
+		Eventually(eventCount("policy", locustv2.ReasonResourceForbidden), timeout, interval).Should(BeEquivalentTo(1))
+	})
+
+	DescribeTable("does not fail a test because of an admission webhook",
+		func(name, reason string, result *metav1.Status) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				review := admissionv1.AdmissionReview{}
+				if err := json.NewDecoder(r.Body).Decode(&review); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				review.Response = &admissionv1.AdmissionResponse{UID: review.Request.UID, Result: result}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(review)
+			}))
+			DeferCleanup(server.Close)
+			webhook := &admissionregistrationv1.ValidatingWebhookConfiguration{
+				ObjectMeta: metav1.ObjectMeta{Name: namespace},
+				Webhooks: []admissionregistrationv1.ValidatingWebhook{{
+					Name:  "deny.example.com",
+					Rules: []admissionregistrationv1.RuleWithOperations{createJobs},
+					ClientConfig: admissionregistrationv1.WebhookClientConfig{
+						URL:      &server.URL,
+						CABundle: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}),
+					},
+					NamespaceSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: namespace}},
+					SideEffects:             ptr.To(admissionregistrationv1.SideEffectClassNone),
+					AdmissionReviewVersions: []string{"v1"},
+				}},
+			}
+			Expect(k8sClient.Create(ctx, webhook)).To(Succeed())
+			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, webhook)).To(Succeed()) })
+			Eventually(createProbe, timeout, interval).Should(MatchError(ContainSubstring("not today")))
+
+			Expect(k8sClient.Create(ctx, newTest(name))).To(Succeed())
+			waitForReason(name, reason, "not today")
+			Consistently(func(g Gomega) {
+				g.Expect(getTest(g, name).Status.Phase).To(Equal(locustv2.PhasePending))
+			}, settle, interval).Should(Succeed())
+			Eventually(eventCount(name, reason), timeout, interval).Should(BeEquivalentTo(1))
+		},
+		Entry("that answers 422", "hook-422", locustv2.ReasonResourceForbidden,
+			&metav1.Status{Code: http.StatusUnprocessableEntity, Message: "not today"}),
+		Entry("that names an invalid field", "hook-field", locustv2.ReasonResourceForbidden,
+			&metav1.Status{Code: http.StatusUnprocessableEntity, Reason: metav1.StatusReasonInvalid, Message: "not today",
+				Details: &metav1.StatusDetails{Causes: []metav1.StatusCause{{Field: "spec.template.spec.containers[0].image"}}}}),
+		Entry("that gives no code", "hook-400", locustv2.ReasonResourceCreateFailed,
+			&metav1.Status{Message: "not today"}),
+	)
+
+	It("deletes the master Job of a test whose worker Job is rejected", func() {
+		lt := newTest("no-worker")
+		lt.Spec.Worker.Labels = map[string]string{"team": "not a label value"}
+		Expect(k8sClient.Create(ctx, lt)).To(Succeed())
+
+		lt = expectPhase("no-worker", locustv2.PhaseFailed)
+		expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourceInvalid, `Job "no-worker-worker"`, "not a label value")
+		Expect(jobExists("no-worker-master")).To(BeFalse())
+		Eventually(eventCount("no-worker", "Deleted"), timeout, interval).Should(BeEquivalentTo(1))
+
+		// The deletion event must not change the reason, or bring the Job back
+		Consistently(func(g Gomega) {
+			g.Expect(getTest(g, "no-worker").Status).To(Equal(lt.Status))
+			g.Expect(jobExists("no-worker-master")).To(BeFalse())
+		}, settle, interval).Should(Succeed())
+	})
+
+	It("fails a test whose spec is edited between the creation of its Jobs", func() {
+		setQuota("1", "0")
+		Expect(k8sClient.Create(ctx, newTest("edited"))).To(Succeed())
+		lt := waitForReason("edited", locustv2.ReasonResourceForbidden, `Job "edited-worker"`)
+		Expect(getJob(Default, "edited-master").Annotations).To(HaveKeyWithValue("locust.io/generation", "1"))
+
+		original := lt.DeepCopy()
+		lt.Spec.Worker.Replicas = 1
+		Expect(k8sClient.Patch(ctx, lt, client.MergeFrom(original))).To(Succeed())
+
+		lt = expectPhase("edited", locustv2.PhaseFailed)
+		expectReady(lt, metav1.ConditionFalse, locustv2.ReasonSpecChanged, `"edited-master"`, `"edited-worker"`, "delete the LocustTest and create it again")
+		Expect(jobExists("edited-master")).To(BeFalse())
+		Eventually(eventCount("edited", locustv2.ReasonSpecChanged), timeout, interval).Should(BeEquivalentTo(1))
+		Consistently(func() bool { return jobExists("edited-master") || jobExists("edited-worker") }, settle, interval).Should(BeFalse())
+	})
+
+	It("keeps a test running while its Service cannot be created again", func() {
+		Expect(k8sClient.Create(ctx, newTest("taken"))).To(Succeed())
+		expectPhase("taken", locustv2.PhaseRunning)
+
+		// Without its owner, the Service is one that somebody else created under the
+		// same name. Creating one here would be a race against the operator.
+		service := &corev1.Service{}
+		Expect(k8sClient.Get(ctx, key("taken-master"), service)).To(Succeed())
+		original := service.DeepCopy()
+		service.OwnerReferences = nil
+		Expect(k8sClient.Patch(ctx, service, client.MergeFrom(original))).To(Succeed())
+		lt := waitForReason("taken", locustv2.ReasonNameConflict, `Service "taken-master" already exists and has no owner`)
+		Expect(lt.Status.Phase).To(Equal(locustv2.PhaseRunning))
+
+		deleteNow(&corev1.Service{}, "taken-master")
+		Eventually(func(g Gomega) {
+			lt = getTest(g, "taken")
+			g.Expect(findCondition(lt.Status.Conditions, locustv2.ConditionTypeReady).Status).To(Equal(metav1.ConditionTrue))
+		}, timeout, interval).Should(Succeed())
+		Expect(lt.Status.Phase).To(Equal(locustv2.PhaseRunning))
+		service = &corev1.Service{}
+		Expect(k8sClient.Get(ctx, key("taken-master"), service)).To(Succeed())
+		Expect(metav1.IsControlledBy(service, lt)).To(BeTrue())
+	})
+})

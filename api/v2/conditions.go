@@ -32,6 +32,11 @@ const (
 
 	// ConditionTypePodsHealthy indicates whether pods are healthy and running.
 	ConditionTypePodsHealthy = "PodsHealthy"
+
+	// ConditionTypeJobsCreated records which Jobs the operator has created. It
+	// appears once the master Job exists. The operator uses it to tell a deleted
+	// Job from one that was never created.
+	ConditionTypeJobsCreated = "JobsCreated"
 )
 
 // Condition reasons for Ready condition.
@@ -39,6 +44,35 @@ const (
 	ReasonResourcesCreating = "ResourcesCreating"
 	ReasonResourcesCreated  = "ResourcesCreated"
 	ReasonResourcesFailed   = "ResourcesFailed"
+
+	// ReasonWaitingForDeletion means that an object of an earlier LocustTest with
+	// the same name still has to be deleted.
+	ReasonWaitingForDeletion = "WaitingForDeletion"
+	// ReasonResourceForbidden means that the API server refused a resource for a
+	// reason that may pass, such as a quota or an admission policy. The operator
+	// keeps trying.
+	ReasonResourceForbidden = "ResourceForbidden"
+	// ReasonResourceCreateFailed means that creating a resource failed for any
+	// other reason, such as an admission webhook that does not answer. The
+	// operator keeps trying.
+	ReasonResourceCreateFailed = "ResourceCreateFailed"
+	// ReasonResourceInvalid means that a field of a resource has a value the API
+	// server does not accept. The test has failed, unless both Jobs already exist
+	// and only the master Service is affected.
+	ReasonResourceInvalid = "ResourceInvalid"
+	// ReasonNameConflict means that an object the test needs already exists and
+	// belongs to something else. The test has failed, unless both Jobs already
+	// exist and only the master Service is affected.
+	ReasonNameConflict = "NameConflict"
+	// ReasonSpecChanged means that the spec was edited after the master Job was
+	// created, but before the worker Job was. The test has failed.
+	ReasonSpecChanged = "SpecChanged"
+	// ReasonJobDeleted means that a Job was deleted before it finished. The test
+	// has failed.
+	ReasonJobDeleted = "JobDeleted"
+	// ReasonResultUnknown means that a Job no longer exists and the operator does
+	// not know whether it finished. The test has failed.
+	ReasonResultUnknown = "ResultUnknown"
 )
 
 // Condition reasons for WorkersConnected condition.
@@ -69,6 +103,12 @@ const (
 	ReasonPodSchedulingError = "SchedulingError"
 	ReasonPodCrashLoop       = "CrashLoopBackOff"
 	ReasonPodInitError       = "InitializationError"
+)
+
+// Condition reasons for JobsCreated condition.
+const (
+	ReasonJobsCreated         = "JobsCreated"
+	ReasonWorkerJobNotCreated = "WorkerJobNotCreated"
 )
 
 // Phase represents the current lifecycle phase of a LocustTest.

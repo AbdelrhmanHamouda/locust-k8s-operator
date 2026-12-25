@@ -18,6 +18,8 @@ package v1
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	v2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 )
 
 // PodLabels defines labels for master and worker pods.
@@ -135,12 +137,6 @@ type LocustTestSpec struct {
 	Tolerations []LocustTestToleration `json:"tolerations,omitempty"`
 }
 
-// LocustTestStatus defines the observed state of LocustTest.
-type LocustTestStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-}
-
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=lotest
@@ -156,8 +152,8 @@ type LocustTest struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   LocustTestSpec   `json:"spec,omitempty"`
-	Status LocustTestStatus `json:"status,omitempty"`
+	Spec   LocustTestSpec      `json:"spec,omitempty"`
+	Status v2.LocustTestStatus `json:"status,omitempty"`
 }
 
 // +kubebuilder:object:root=true

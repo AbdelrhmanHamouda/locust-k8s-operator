@@ -250,16 +250,9 @@ Default RuntimeClassName for generated Locust pods - new path only (no legacy fa
 {{- end }}
 {{- end }}
 
-{{/*
-TTL Seconds After Finished
-A numeric 0 counts as unset on both paths, so this does not use locust.value.
-*/}}
+{{/* TTL Seconds After Finished. 0 is valid: the Jobs are deleted as soon as they finish. */}}
 {{- define "locust.ttlSecondsAfterFinished" -}}
-{{- if and .Values.locustPods .Values.locustPods.ttlSecondsAfterFinished }}
-{{- include "locust.valueAt" (list . "locustPods.ttlSecondsAfterFinished") }}
-{{- else if and .Values.config .Values.config.loadGenerationJobs .Values.config.loadGenerationJobs.ttlSecondsAfterFinished }}
-{{- include "locust.valueAt" (list . "config.loadGenerationJobs.ttlSecondsAfterFinished") }}
-{{- end }}
+{{- include "locust.value" (list . "config.loadGenerationJobs.ttlSecondsAfterFinished" "locustPods.ttlSecondsAfterFinished" "") }}
 {{- end }}
 
 {{/* Metrics Exporter Image */}}

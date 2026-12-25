@@ -278,6 +278,22 @@ expect_unset KAFKA_BOOTSTRAP_SERVERS
 test_case "0 in a v1 key counts as set" --set config.loadGenerationPods.resource.cpuRequest=0
 expect POD_CPU_REQUEST=0
 
+test_case "a TTL of 0, new key" -f - <<'EOF'
+locustPods: {ttlSecondsAfterFinished: 0}
+EOF
+expect JOB_TTL_SECONDS_AFTER_FINISHED=0
+
+test_case "a TTL of 0, v1 key" -f - <<'EOF'
+config: {loadGenerationJobs: {ttlSecondsAfterFinished: 0}}
+EOF
+expect JOB_TTL_SECONDS_AFTER_FINISHED=0
+
+test_case "a TTL of 0 wins over a v1 key" -f - <<'EOF'
+config: {loadGenerationJobs: {ttlSecondsAfterFinished: 3600}}
+locustPods: {ttlSecondsAfterFinished: 0}
+EOF
+expect JOB_TTL_SECONDS_AFTER_FINISHED=0
+
 test_case "null and empty v1 keys count as not set" -f - <<'EOF'
 config:
   loadGenerationPods:

@@ -12,8 +12,26 @@ tags:
 
 Per-release upgrade and migration notes, newest first.
 
+- [v2.3 → v2.4 (test lifecycle)](#v23-v24-test-lifecycle) — a deleted Job fails the test instead of running it again, new failure reasons, status in `locust.io/v1`, TTL of 0
 - [v2.2 → v2.2.2 (webhook default flip)](#v22-v222-webhook-default-flip) — `ENABLE_WEBHOOKS` deprecation, `--enable-webhooks` flag, mandatory `--webhook-cert-path`
 - [v1 → v2 (Java/Go rewrite)](#v1-v2-javago-rewrite) — full rewrite walkthrough, including the CRD storedVersions caveat for downgrades
+
+---
+
+## v2.3 → v2.4 (test lifecycle)
+
+- **A deleted Job is no longer created again.** Before, the operator ran the load a second time. Now the test becomes `Failed` with the reason `JobDeleted`, or `ResultUnknown` if the operator doesn't know how the Job ended. If you deleted Jobs to restart a test, delete and recreate the LocustTest instead.
+- **Writes through `locust.io/v1` keep the status.** Up to 2.3 any v1 write erased it, and a finished test could run again. `kubectl get -o yaml` of a v1 object now shows the status too. Don't write to tests through `locust.io/v1` until the rollout of the new version has finished, because until then such a write can still erase the status.
+- **The phase only moves forward.** `Running` no longer switches back to `Pending`, and the operator emits a `TestStarted` event.
+- **More tests fail early with a reason.** A resource with a field that the API server rejects (`ResourceInvalid`), or whose name belongs to something else (`NameConflict`), fails the test. Before, the test stayed `Pending`, or used the resources that were already there. If you have a Service named `<test-name>-master`, or a Job named `<test-name>-master` or `<test-name>-worker`, that the operator didn't create, recreate it under another name before you upgrade. See [When a Resource Cannot Be Created](how_does_it_work.md#when-a-resource-cannot-be-created).
+- **Waiting tests say why they wait.** The `Ready` condition has the reason `ResourceForbidden` (a quota on Jobs or Services, permissions, an admission policy), `ResourceCreateFailed` (any other error) or `WaitingForDeletion` (resources of an earlier test with the same name). The operator keeps trying.
+- **An edit while the Jobs are being created fails the test.** If the spec changes after the master Job was created but before the worker Job, the reason is `SpecChanged`. Delete the test and create it again. Later edits are still ignored.
+- **A failed worker Job fails the test**, whether or not the Job still exists.
+- **A Service that can't be recreated doesn't fail a running test.** `Ready` is `False` until it works.
+- **The operator deletes a master Job that has no use.** This happens when the worker Job can never be created (`NameConflict`, `ResourceInvalid` or `SpecChanged`). In all other cases `Failed` doesn't stop the load, and you have to delete the LocustTest. See [Failed Does Not Stop the Load](how_does_it_work.md#failed-does-not-stop-the-load).
+- **A numeric TTL of `0` takes effect.** The chart used to drop it. If `locustPods.ttlSecondsAfterFinished` or the old `config.loadGenerationJobs.ttlSecondsAfterFinished` is `0` in your values, Jobs and their logs are now deleted as soon as they finish. See [TTL of 0](how-to-guides/configuration/configure-ttl.md#ttl-of-0).
+
+Tests that are running during the upgrade carry on. If a Job finishes and its TTL deletes it while the operator is being replaced, the test becomes `Failed` with the reason `ResultUnknown`. To avoid this, upgrade when no test with a short TTL is about to end.
 
 ---
 
@@ -172,7 +190,8 @@ The v2 operator was rewritten from Java to Go for several key reasons:
 #### Compatibility Guarantees
 
 - **v1 API:** Fully supported via conversion webhook (deprecated, will be removed in v3)
-- **Existing CRs:** Work without modification
+- **Existing manifests:** Work without modification
+- **Existing LocustTests in the cluster:** Don't carry over. [Delete them before the upgrade](#before-you-begin), or they fail or run again
 - **Helm Values:** Old `config.*` keys still work unless the new key is set (deprecated)
 
 ---
@@ -190,12 +209,19 @@ The v2 operator was rewritten from Java to Go for several key reasons:
 Before upgrading, back up your existing resources:
 
 ```bash
-# Export all LocustTest CRs
-kubectl get locusttests -A -o yaml > locusttests-backup.yaml
+# Export all LocustTest CRs, without the fields the cluster added
+kubectl get locusttests -A -o json \
+  | jq '.items[] |= (del(.status) | .metadata |= with_entries(select(.key | IN("name", "namespace", "labels", "annotations"))))' \
+  > locusttests-backup.json
 
 # Export operator Helm values
-helm get values locust-operator -n <namespace> > values-backup.yaml
+helm get values locust-operator -n <namespace> -o yaml > values-backup.yaml
 ```
+
+After the upgrade, create your tests from your own manifests if you have them. The backup is for those you don't.
+
+!!! warning "Don't restore a plain `kubectl get -o yaml` export"
+    Such an export contains the finalizer of the 1.x operator, `locusttests.locust.io/finalizer`, in `metadata.finalizers`. The v2 operator never removes it, so a test restored with it hangs when you delete it. The `jq` filter above leaves it out. If you already have a plain export, remove `status` and everything under `metadata` except `name`, `namespace`, `labels` and `annotations`: `finalizers`, `ownerReferences`, `resourceVersion`, `uid`, `generation`, `creationTimestamp` and `managedFields`.
 
 !!! danger "Critical: Webhook Required for v1 API Compatibility"
     If you have existing v1 `LocustTest` CRs, the conversion webhook is **required** for them to continue working after upgrading to v2. Without it, v1 CRs will fail CRD schema validation.
@@ -208,6 +234,16 @@ helm get values locust-operator -n <namespace> > values-backup.yaml
 
     If you only use v2 CRs (or are starting fresh), the webhook is optional.
 
+!!! danger "Delete your LocustTests before you replace the 1.x operator"
+    The 1.x operator didn't record which Jobs belong to which test, so the v2 operator treats every existing `LocustTest` as a new one:
+
+    - If a Job or the Service of the test still exists, the test becomes `Failed` with the reason `NameConflict` (from 2.4). A TTL removes only the Jobs, so the Service `<test-name>-master` is normally still there (dots in the test name become dashes). You have to delete the leftover Jobs and the Service yourself.
+    - If the Jobs and the Service are all gone, **the load test runs again**.
+
+    Wait until running tests have finished and take the backup above. Then, while the 1.x operator is still running so that it can clean up, delete the tests with `kubectl delete locusttests --all -n <namespace>`. Create the ones you need again after the upgrade.
+
+    If you have already replaced the operator, the old tests still carry the 1.x finalizer, and deleting them hangs. Remove it with `kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'` after you have deleted the test. The conversion webhook has to be enabled for this.
+
 ---
 
 ### Step 1: Update Helm Chart
@@ -218,17 +254,33 @@ helm get values locust-operator -n <namespace> > values-backup.yaml
 # Update Helm repository
 helm repo update locust-k8s-operator
 
-# Upgrade to v2 (with webhook for v1 CR compatibility)
+# Hand the CRD of the 1.x chart over to the Helm release (needed once)
+kubectl label crd locusttests.locust.io app.kubernetes.io/managed-by=Helm
+kubectl annotate crd locusttests.locust.io \
+  meta.helm.sh/release-name=locust-operator \
+  meta.helm.sh/release-namespace=locust-system \
+  helm.sh/resource-policy=keep
+
+# See which version you are about to install
+helm search repo locust-k8s-operator/locust-k8s-operator
+
+# Upgrade to the latest release (with webhook for v1 CR compatibility)
 helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system \
-  --version 2.0.0 \
+  -f values-backup.yaml \
   --set webhook.enabled=true
 
 # If you don't need v1 API compatibility, you can omit --set webhook.enabled=true
 ```
 
+The 1.x chart installed the CRD outside the Helm release. Without the first two commands the upgrade stops with `invalid ownership metadata`. Use the name and namespace of your own release. The `keep` annotation stops a later `helm rollback` to 1.x from deleting the CRD, and with it every LocustTest in the cluster. `helm uninstall` still deletes both.
+
+If `values-backup.yaml` sets `image.tag`, remove it, or the new chart runs the old image.
+
+Without `--version`, Helm installs the latest release. Add `--version <version>` to pin the one you have tested. Don't pick a version before 2.4.0 for this upgrade: those run the load again even if the old Service is still there.
+
 !!! note "CRD Upgrade"
-    Helm automatically upgrades the CRD when using `helm upgrade`. The v2 CRD includes conversion webhook configuration when webhooks are enabled, allowing the API server to convert between v1 and v2 formats transparently.
+    Once the release owns the CRD, `helm upgrade` upgrades it as well. The v2 CRD includes conversion webhook configuration when webhooks are enabled, allowing the API server to convert between v1 and v2 formats transparently.
 
 #### New Helm Values
 
@@ -274,7 +326,9 @@ resources:
 
 ### Step 2: Verify Existing CRs
 
-The conversion webhook automatically converts v1 CRs to v2 format when stored. Verify your existing CRs work:
+Create the tests you need again, from your own manifests or with `kubectl create -f locusttests-backup.json`. Each one starts its load, so remove those you don't want to run from the backup first.
+
+The conversion webhook automatically converts v1 CRs to v2 format when stored. Verify that they work:
 
 ```bash
 # List all LocustTests
@@ -414,10 +468,6 @@ While v1 CRs continue to work, migrating to v2 format is recommended to access n
     
     - `observability.openTelemetry` - OpenTelemetry configuration
 
-    **Status:**
-    
-    - All `status` subresource fields (v1 has no status implementation)
-
     **Recommendation**: Before rolling back from v2 to v1, backup your v2 CRs to preserve this configuration.
 
 ---
@@ -539,17 +589,40 @@ kubectl auth can-i update locusttests/status --as=system:serviceaccount:locust-s
 
 ### Rollback Procedure
 
-If you need to revert to v1:
+To return to 1.x, remove the 2.x release and its CRD, then install the 1.x chart again.
+
+`helm rollback` is not enough. It leaves the 2.x CRD behind, or deletes it if it doesn't have the `keep` annotation. Either way it doesn't install the 1.x CRD. You can't apply that one over the 2.x CRD, because Kubernetes refuses to remove the version `v2` while it is listed in `status.storedVersions`.
+
+!!! danger "This deletes every LocustTest in the cluster"
+    Deleting the CRD deletes all LocustTests in all namespaces, together with their Jobs, pods and logs. Running tests stop. Save the logs and results you need first.
 
 ```bash
-# Rollback Helm release
-helm rollback locust-operator <previous-revision> -n locust-system
+# 1. Export the tests as v1, while the 2.x operator and its webhook still run
+kubectl get locusttests.v1.locust.io -A -o json \
+  | jq '.items[] |= (del(.status) | .metadata |= with_entries(select(.key | IN("name", "namespace", "labels", "annotations"))))' \
+  > locusttests-v1.json
 
-# Or reinstall v1
+# 2. Delete the tests while the 2.x operator still runs, or the deletion hangs
+kubectl delete locusttests --all --all-namespaces
+
+# 3. Repeat this until it finds no Jobs
+kubectl get jobs -A -l managed-by=locust-k8s-operator
+
+# 4. Remove the 2.x release and its CRD. The second command waits until the CRD is gone
+helm uninstall locust-operator -n locust-system
+kubectl delete crd locusttests.locust.io --ignore-not-found
+
+# 5. Install 1.x, which brings its own CRD
 helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --version 1.1.1 \
+  --namespace locust-system \
   -f values-backup.yaml
+
+# 6. Create the tests you need again. Each one starts its load
+kubectl create -f locusttests-v1.json
 ```
 
-!!! note
-    After rollback, v2-specific fields in CRs will be lost. Ensure you have backups of any v2-only configurations.
+- `values-backup.yaml` is the file from [before the upgrade](#backup-recommendations), with the values of the 1.x chart.
+- Step 1 needs the conversion webhook. Without it, the export has no usable `spec`. Use your own v1 manifests instead. Check the file before you go on, because step 2 deletes the tests.
+- The export doesn't contain the [fields that only v2 has](#lossy-conversion-details). Keep your v2 manifests if you want to upgrade again later.
+- 1.x only accepts test names with a dot, such as `team.test`. Rename the others in the export.

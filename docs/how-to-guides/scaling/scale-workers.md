@@ -185,7 +185,7 @@ Common issues:
 
 - Insufficient cluster capacity (pending pods)
 - Image pull failures
-- Resource quota exceeded
+- Resource quota exceeded. The pods are missing then, and `kubectl describe job high-load-test-worker` shows why
 - Node selector or affinity constraints not satisfied
 
 ## View worker pod distribution

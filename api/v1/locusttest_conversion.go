@@ -17,6 +17,9 @@ limitations under the License.
 package v1
 
 import (
+	"maps"
+	"slices"
+
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/conversion"
@@ -30,6 +33,10 @@ func (src *LocustTest) ConvertTo(dstRaw conversion.Hub) error {
 
 	// Metadata
 	dst.ObjectMeta = src.ObjectMeta
+
+	// Status is the same in both versions. A write through v1 replaces the whole
+	// stored object, so whatever is missing here is erased.
+	dst.Status = *src.Status.DeepCopy()
 
 	// Image configuration
 	dst.Spec.Image = src.Spec.Image
@@ -86,12 +93,15 @@ func (src *LocustTest) ConvertTo(dstRaw conversion.Hub) error {
 }
 
 // ConvertFrom converts the Hub version (v2) to this v1 LocustTest.
-// Note: This is a lossy conversion - v2-only fields are not preserved.
+// Note: This is a lossy conversion - v2-only spec fields are not preserved.
 func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 	src := srcRaw.(*v2.LocustTest)
 
 	// Metadata
 	dst.ObjectMeta = src.ObjectMeta
+
+	// Status is the same in both versions
+	dst.Status = *src.Status.DeepCopy()
 
 	// Image configuration
 	dst.Spec.Image = src.Spec.Image
@@ -155,7 +165,6 @@ func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 	// - volumes, volumeMounts
 	// - security (podSecurityContext, containerSecurityContext)
 	// - observability (OpenTelemetry config)
-	// - status (v1 has no status subresource fields)
 
 	return nil
 }
@@ -197,11 +206,12 @@ func convertAffinityToV2(src *LocustTestAffinity) *corev1.Affinity {
 	}
 
 	terms := make([]corev1.NodeSelectorRequirement, 0, len(nodeReqs))
-	for key, value := range nodeReqs {
+	// Sorted, because another order would count as an edit of the spec
+	for _, key := range slices.Sorted(maps.Keys(nodeReqs)) {
 		terms = append(terms, corev1.NodeSelectorRequirement{
 			Key:      key,
 			Operator: corev1.NodeSelectorOpIn,
-			Values:   []string{value},
+			Values:   []string{nodeReqs[key]},
 		})
 	}
 
