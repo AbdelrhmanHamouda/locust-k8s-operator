@@ -48,14 +48,25 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 ## Common TTL values
 
-| Value        | Duration  | Use case                                                       |
-| ------------ | --------- | -------------------------------------------------------------- |
-| `0`          | Immediate | Use with caution -- risk of race condition with log collection |
-| `300`        | 5 minutes | Quick tests where results are exported immediately             |
-| `3600`       | 1 hour    | Standard tests with manual result review                       |
-| `7200`       | 2 hours   | Long tests with delayed result analysis                        |
-| `86400`      | 24 hours  | Tests requiring extensive post-analysis                        |
-| `""` (empty) | Never     | Development or when using external cleanup                     |
+| Value        | Duration  | Use case                                                             |
+| ------------ | --------- | -------------------------------------------------------------------- |
+| `0`          | Immediate | When you only need the phase of the test. [Logs are lost](#ttl-of-0) |
+| `300`        | 5 minutes | Quick tests where results are exported immediately                   |
+| `3600`       | 1 hour    | Standard tests with manual result review                             |
+| `7200`       | 2 hours   | Long tests with delayed result analysis                              |
+| `86400`      | 24 hours  | Tests requiring extensive post-analysis                              |
+| `""` (empty) | Never     | Development or when using external cleanup                           |
+
+### TTL of 0
+
+With `0`, Kubernetes deletes each job and its pods as soon as the job finishes. The operator still records whether the test succeeded: the notification about a deleted job carries its final state.
+
+Know the limits before you use it:
+
+- Pod logs are gone by the time you look for them.
+- The operator reads the exit code and the termination message of Locust when the job finishes. If the pod is gone by then, the test only has the message `Test failed` or `Test completed successfully`, and a test with [thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) fails, because its results are unknown.
+- If a worker crashes, its pods are gone before the operator can say why. The test fails, and the message only says that `Job "my-test-worker" failed and was then deleted`, plus what the job itself reported.
+- If the operator is not running at the moment a job is deleted, for example during an upgrade, it cannot know the result. It does not run the test again. The test becomes `Failed` with the reason `ResultUnknown`. The same can happen with any short TTL. A TTL that is longer than an operator restart avoids it.
 
 ## Disable TTL
 
@@ -139,12 +150,15 @@ In your pipeline:
 # Run the test
 kubectl apply -f locusttest.yaml
 
-# Wait for completion
-kubectl wait --for=jsonpath='{.status.phase}'=Succeeded \
+# Wait until the test has passed or failed
+kubectl wait --for=condition=TestCompleted \
   locusttest/ci-test --timeout=10m
 
 # Collect results within the 60-second TTL window
 kubectl logs job/ci-test-master > results.log
+
+# Fail the pipeline unless the test passed
+test "$(kubectl get locusttest ci-test -o jsonpath='{.status.phase}')" = "Succeeded"
 
 # Jobs and pods will be cleaned up after the TTL expires
 # CR persists for historical tracking
@@ -172,10 +186,10 @@ kubectl delete locusttest --all
 
 ## Backward compatibility
 
-The operator maintains backward compatibility with the old configuration path:
+The Helm chart still reads the old configuration path:
 
 ```yaml
-# Old path (still supported)
+# Old path (deprecated)
 config:
   loadGenerationJobs:
     ttlSecondsAfterFinished: 3600
@@ -185,7 +199,7 @@ locustPods:
   ttlSecondsAfterFinished: 3600
 ```
 
-Helper functions in the Helm chart ensure both paths work. Use the new path for future configurations.
+If both are set, the new path wins. Move the value to the new path and delete the old one.
 
 ## How TTL works
 
@@ -196,6 +210,8 @@ Kubernetes TTL controller monitors finished jobs:
 1. TTL countdown starts
 1. After TTL seconds, controller deletes job
 1. Cascading deletion removes dependent pods
+
+The phase of a finished test does not change when its jobs are deleted.
 
 **Important:** TTL countdown starts when the job finishes, not when it starts.
 

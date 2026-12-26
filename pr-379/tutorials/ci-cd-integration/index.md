@@ -7,7 +7,7 @@ Automate your load tests to run on every deployment or on a schedule.
 - How to run load tests in CI/CD pipelines
 - How to create unique test runs per pipeline execution
 - How to collect and store test results
-- How to fail a pipeline on performance regression
+- How to fail a pipeline when a test misses its targets, and show why
 
 ## Prerequisites
 
@@ -17,7 +17,7 @@ Automate your load tests to run on every deployment or on a schedule.
 
 ## The scenario
 
-You want weekly load tests against your staging environment, plus on-demand tests before releases. Tests should fail the pipeline if error rate exceeds 1%.
+You want weekly load tests against your staging environment, plus on-demand tests before releases. The pipeline should fail if more than 1% of the requests fail, or if the 95th percentile of the response time is above 800 ms.
 
 ## Step 1: Prepare the test script
 
@@ -34,6 +34,8 @@ your-repo/
 ```
 
 The test script should be checked into your repository at `tests/locust/ecommerce_test.py` (same content from Tutorial 1). This ensures version control and consistency across pipeline runs.
+
+The script only describes the load. What makes the test fail goes into the LocustTest, in the next step.
 
 ## Step 2: Create the GitHub Actions workflow
 
@@ -79,55 +81,47 @@ jobs:
         run: |
           # Generate unique test name with timestamp
           TEST_NAME="ecommerce-ci-$(date +%Y%m%d-%H%M%S)"
-
-          kubectl apply -f - <<EOF
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: ${TEST_NAME}
-spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: ecommerce-test
-  master:
-    command: |
-      --locustfile /lotest/src/ecommerce_test.py
-      --host https://api.staging.example.com
-      --users 100
-      --spawn-rate 10
-      --run-time 5m
-  worker:
-    command: "--locustfile /lotest/src/ecommerce_test.py"
-    replicas: 5
-EOF
-
-          # Store test name for later steps
+          # The later steps need it, even if the test is rejected below
           echo "TEST_NAME=${TEST_NAME}" >> $GITHUB_ENV
 
-      - name: Wait for test completion
+          kubectl apply -f - <<EOF
+          apiVersion: locust.io/v2
+          kind: LocustTest
+          metadata:
+            name: ${TEST_NAME}
+          spec:
+            image: locustio/locust:2.43.3
+            testFiles:
+              configMapRef: ecommerce-test
+            master:
+              command: |
+                --locustfile /lotest/src/ecommerce_test.py
+                --host https://api.staging.example.com
+                --users 100
+                --spawn-rate 10
+                --run-time 5m
+            worker:
+              command: "--locustfile /lotest/src/ecommerce_test.py"
+              replicas: 5
+            thresholds:
+              p95: 800ms
+              failureRatio: "1%"
+          EOF
+
+      - name: Wait for the result
         run: |
-          # Timeout accounts for pod scheduling + 5m run time + autoquit grace period
-          TIMEOUT=600  # 10 minutes
-          ELAPSED=0
-          while true; do
-            PHASE=$(kubectl get locusttest ${TEST_NAME} -o jsonpath='{.status.phase}')
-            case "$PHASE" in
-              Succeeded) echo "Test passed"; break ;;
-              Failed) echo "Test failed"; exit 1 ;;
-              *) echo "Phase: $PHASE -- waiting..."; sleep 10 ;;
-            esac
-            ELAPSED=$((ELAPSED + 10))
-            if [ $ELAPSED -ge $TIMEOUT ]; then
-              echo "Timed out after ${TIMEOUT}s"; exit 1
-            fi
-          done
+          # TestCompleted becomes True whether the test passed or failed.
+          # Allow for pod scheduling + 5m run time + 1m autoquit.
+          kubectl wait locusttest/${TEST_NAME} --for=condition=TestCompleted --timeout=10m
+
+          # Say why, then fail this step unless the test passed
+          kubectl get locusttest ${TEST_NAME} \
+            -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
+          test "$(kubectl get locusttest ${TEST_NAME} -o jsonpath='{.status.phase}')" = "Succeeded"
 
       - name: Collect test results
         if: always()  # Run even if test fails
         run: |
-          # Get master pod logs (job/ selector works because master always has exactly 1 pod)
-          kubectl logs job/${TEST_NAME}-master > results.log
-
           # Get test status YAML
           kubectl get locusttest ${TEST_NAME} -o yaml > test-status.yaml
 
@@ -135,24 +129,9 @@ EOF
           echo "=== Test Summary ==="
           kubectl get locusttest ${TEST_NAME}
 
-      - name: Check for performance regression
-        run: |
-          # Extract final statistics from master logs
-          # NOTE: This grep regex is version-specific to Locust's log format.
-          # For more robust failure detection, consider using --exit-code-on-error
-          # in the Locust command, which makes Locust exit with code 1 on errors.
-          FAILURE_RATE=$(kubectl logs job/${TEST_NAME}-master | \
-            grep -oP 'Total.*Failures.*\K[\d.]+%' | tail -1 | sed 's/%//')
-
-          echo "Failure rate: ${FAILURE_RATE}%"
-
-          # Fail pipeline if error rate > 1%
-          if (( $(echo "$FAILURE_RATE > 1.0" | bc -l) )); then
-            echo "ERROR: Failure rate ${FAILURE_RATE}% exceeds threshold of 1%"
-            exit 1
-          fi
-
-          echo "✓ Performance acceptable: ${FAILURE_RATE}% failures"
+          # Get master pod logs (job/ selector works because master always has exactly 1 pod).
+          # This comes last, because it fails and ends the step if the pod is gone.
+          kubectl logs job/${TEST_NAME}-master > results.log
 
       - name: Upload test artifacts
         if: always()
@@ -176,7 +155,9 @@ EOF
 - **Unique test names**: `$(date +%Y%m%d-%H%M%S)` prevents name conflicts
 - **Idempotent ConfigMap**: `--dry-run=client -o yaml | kubectl apply` updates existing ConfigMap
 - **Result collection**: Logs and YAML saved as GitHub artifacts
-- **Regression detection**: Pipeline fails if error rate exceeds 1%
+- **Pass or fail**: `thresholds` decides, and the pipeline log shows the reason
+
+The test becomes `Failed` if the 95th percentile of the response time is above 800 ms or more than 1% of the requests failed. Without `failureRatio`, failed requests alone would not fail it. `thresholds` needs version 2.4.0 or later of the operator, and Locust 2.11.0 or later. [Set pass/fail thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) describes all limits.
 
 ## Step 3: Configure GitHub secrets
 
@@ -208,8 +189,7 @@ Watch the workflow run in real-time. Check each step's output:
 
 - ✓ ConfigMap created/updated
 - ✓ LocustTest deployed with unique name
-- ✓ Test completed successfully
-- ✓ Performance within acceptable limits
+- ✓ Test completed successfully, with the figures in the log
 
 ### Check artifacts
 
@@ -222,35 +202,70 @@ After completion (or failure), download artifacts:
 The artifact contains:
 
 - `results.log` — Full Locust master output with statistics
-- `test-status.yaml` — Complete LocustTest CR status
+- `test-status.yaml` — Complete LocustTest CR status, with the figures of the test under `status.results`
 
-## Step 5: Make tests fail on regression
+## Step 5: Add rules of your own
 
-The workflow already includes regression detection in the "Check for performance regression" step. It:
+The step "Wait for the result" prints the message of the `TestCompleted` condition:
 
-1. **Extracts error rate** from master logs using `grep`
-1. **Compares to threshold** (1% in this example)
-1. **Fails pipeline** with `exit 1` if threshold exceeded
+| Result          | Message                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| Too slow        | `p95 910ms is above 800ms`                                                                  |
+| Too many errors | `3.4% of requests failed, the limit is 1%`                                                  |
+| Passed          | `Test completed successfully: 48210 requests, 0.12% failed, p50 85ms, p95 310ms, p99 480ms` |
 
-**Customizing thresholds:**
+The limits apply to all requests together. For anything else, such as a limit for one endpoint, let the test script decide as well. Add this to the end of `ecommerce_test.py`:
 
-```bash
-# Fail on error rate > 1%
-if (( $(echo "$FAILURE_RATE > 1.0" | bc -l) )); then
-  exit 1
-fi
+```python
+from locust import events
+from locust.runners import WorkerRunner
 
-# Or fail on response time > 500ms
-AVG_RESPONSE=$(kubectl logs job/${TEST_NAME}-master | \
-  grep -oP 'Average response time.*\K[\d.]+' | tail -1)
-if (( $(echo "$AVG_RESPONSE > 500" | bc -l) )); then
-  exit 1
-fi
+MAX_PRODUCTS_P95_MS = 400
+
+
+def report(message):
+    """Leave the reason where Kubernetes, and so the LocustTest, picks it up."""
+    try:
+        with open("/dev/termination-log", "w") as f:
+            f.write(message)
+    except OSError:
+        pass  # not running in Kubernetes
+
+
+@events.quitting.add_listener
+def check_products(environment, **kwargs):
+    if isinstance(environment.runner, WorkerRunner):
+        return  # only the master has the full picture
+
+    products = environment.stats.get("GET /products", "GET")
+    p95 = products.get_response_time_percentile(0.95)
+    if products.num_requests == 0:
+        problem = "no requests were made"
+    elif p95 > MAX_PRODUCTS_P95_MS:
+        problem = f"p95 {p95:.0f} ms is above {MAX_PRODUCTS_P95_MS} ms"
+    else:
+        return
+
+    environment.process_exit_code = 1
+    report(f"GET /products: {problem}")
 ```
+
+If only this rule fails, the message is `Test failed: the test script set exit code 1. Message of the test script: GET /products: p95 520 ms is above 400 ms`. [`environment.stats`](https://docs.locust.io/en/stable/api.html#locust.stats.RequestStats) has the figures for each endpoint and for all requests (`total`).
+
+Good to know:
+
+- **Without `thresholds`, one failed request fails the test.** Locust then exits with code 1 if any request failed or a task raised an exception. The Locust option `--exit-code-on-error` changes that code. With `thresholds`, the option has no effect.
+- **The function also works without `thresholds`**, for example with a version of Locust before 2.11.0. Then set `environment.process_exit_code` to 0 or 1 in every case, and check `total.num_requests`, `total.fail_ratio`, `environment.runner.exceptions` and `locust.log.unhandled_greenlet_exception` yourself. The message is `Locust exited with code 1:` and your text.
+- **Keep the text short, and free of secrets.** Everybody who can read the LocustTest can read it. The operator puts it on one line and shortens it if it is long. Leave out text from the tested system, such as response bodies, because the pipeline prints the message.
+- **You can run the same script on your machine.** There, `/dev/termination-log` normally cannot be written, and the script ignores that. In a pod, Kubernetes creates the file so that any user can write to it, also when the container does not run as root.
+- **The limits are checked whenever Locust quits, not only after the full run time.** A run that the test script cuts short, for instance with `environment.runner.quit()`, can still pass. The number of requests in the message shows how much was sent.
+- **Some failures have only an exit code.** With a syntax error, for instance, Locust quits before it can check the limits. The reason is in `results.log`.
+- **Exceptions in listeners on the workers do not reach the master**, such as in a listener for `request`. The worker then exits with code 2, which normally fails the test, and the exception is in the logs of the worker. Before version 2.47.0, Locust does not count an exception in `on_start` of a user class.
+- **Locust waits for all workers before it starts.** If a worker pod cannot start, the test usually fails after 2 minutes. In some cases it stays `Running`, and the step above fails after 10 minutes. See [If some workers never join](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#if-some-workers-never-join) for a shorter limit.
 
 ## What you learned
 
-✓ How to run Kubernetes-based load tests in CI/CD pipelines ✓ How to create unique test names for traceability ✓ How to collect and store test results as artifacts ✓ How to fail pipelines on performance regression ✓ How to configure scheduled and manual test execution
+✓ How to run Kubernetes-based load tests in CI/CD pipelines ✓ How to create unique test names for traceability ✓ How to collect and store test results as artifacts ✓ How to fail a pipeline when a test misses its targets, and show why ✓ How to configure scheduled and manual test execution
 
 ## Next steps
 

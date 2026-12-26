@@ -137,9 +137,9 @@ Each worker consumes cluster resources:
 - Configure [resource limits](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/index.md) appropriately
 - Use [tolerations](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/configure-tolerations/index.md) if running on dedicated nodes
 
-## Monitor connected workers
+## Monitor workers
 
-Verify that all workers connect successfully:
+Verify that all worker pods become ready:
 
 ```bash
 # Watch test status
@@ -177,8 +177,43 @@ Common issues:
 
 - Insufficient cluster capacity (pending pods)
 - Image pull failures
-- Resource quota exceeded
+- Resource quota exceeded. The pods are missing then, and `kubectl describe job high-load-test-worker` shows why
 - Node selector or affinity constraints not satisfied
+
+`connectedWorkers` counts pods that became ready. Whether they have connected to the Locust master is only visible in the master logs.
+
+## If some workers never join
+
+The operator starts the master with `--expect-workers` set to `worker.replicas`. Locust starts the load when that many workers have connected, never with fewer. Until then it waits without a limit.
+
+The operator fails the test when it sees that a worker cannot start: the pod is unschedulable, its image cannot be pulled, a ConfigMap or Secret for an environment variable is missing, or the worker crashes. It waits 2 minutes from the creation of the first pod before it does so. A failed worker Job, for instance after a crash, ends this wait at once.
+
+The operator does not see these problems, and the test stays `Running`:
+
+- The pods are never created, for instance because of a quota on CPU, memory or pods.
+- The pods wait in `ContainerCreating`, for instance because a mounted ConfigMap or Secret is missing.
+- The image name is malformed (`InvalidImageName`).
+- The workers run but cannot reach the master. Each worker gives up after about 5 minutes, and only then does the test fail.
+
+To make the test fail in these cases too, or sooner, set a limit in seconds with `--expect-workers-max-wait`. The operator does not set this flag, and passes it on as it is:
+
+```yaml
+spec:
+  master:
+    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
+    extraArgs:
+      - "--expect-workers-max-wait=300"  # 5 minutes
+```
+
+The time runs from the start of the master, so allow for scheduling, new nodes and image pulls of the workers.
+
+When the limit is reached:
+
+- The master logs `Gave up waiting for workers to connect` and exits with code 1. No load is sent.
+- The test becomes `Failed` with the message `Locust exited with code 1`. Locust does not run `quitting` listeners in this case, so your test script cannot add a reason. `connectedWorkers` shows how many worker pods became ready.
+- Worker pods that are still pending stay until you delete the LocustTest.
+
+The limit has no effect with `autostart: false`, because you start the load yourself.
 
 ## View worker pod distribution
 

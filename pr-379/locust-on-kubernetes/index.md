@@ -155,7 +155,7 @@ demo   Running     2         2           15s
 demo   Succeeded   2         2           80s
 ```
 
-`CONNECTED` counts active worker pods, so it can be a little ahead of the workers that have joined the master. If it stays below `WORKERS`, the [FAQ](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/#workers-show-0n-connected) has the usual causes. [Monitor test status](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/monitor-test-status/index.md) explains every phase and condition.
+`CONNECTED` counts worker pods that became ready, so it can be a little ahead of the workers that have joined the master. If it stays below `WORKERS`, the [FAQ](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/#workers-show-0n-connected) has the usual causes. [Monitor test status](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/monitor-test-status/index.md) explains every phase and condition.
 
 ### 5. Look at the results
 
@@ -209,24 +209,16 @@ Some notes for pipelines:
 
 - Use a unique name per run. A `LocustTest` can't be edited once it's running, so re-running means a new object (or delete and re-apply).
 
-- By default Locust exits with code 1 if any request failed, and the operator turns that into `Failed`. To pass or fail on thresholds instead, set the exit code yourself in a `quitting` hook in the locustfile:
+- By default Locust exits with code 1 if any request failed, and the operator turns that into `Failed`. To decide on response times and a failure ratio instead, set `thresholds`:
 
-  ```python
-  from locust import events
-  from locust.runners import WorkerRunner
-
-  @events.quitting.add_listener
-  def check_thresholds(environment, **kwargs):
-      if isinstance(environment.runner, WorkerRunner):
-          return  # only the master has the full picture
-      stats = environment.stats.total
-      if stats.num_requests == 0 or environment.runner.exceptions:
-          environment.process_exit_code = 1
-          return
-      too_many_errors = stats.fail_ratio > 0.01
-      too_slow = stats.get_response_time_percentile(0.95) > 800
-      environment.process_exit_code = 1 if (too_many_errors or too_slow) else 0
+  ```yaml
+  spec:
+    thresholds:
+      p95: 800ms
+      failureRatio: "1%"
   ```
+
+  If a limit is exceeded, the test becomes `Failed` and its status says by how much. This needs Locust 2.11.0 or later. [Set pass/fail thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) has the details.
 
 - The [CI/CD tutorial](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/index.md) has a complete GitHub Actions workflow, including saving the results as build artefacts and running on a schedule.
 

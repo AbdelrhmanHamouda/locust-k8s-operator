@@ -66,7 +66,7 @@ locustPods:
 ```
 
 ```yaml
-# my-values.yaml (old format - still works via compatibility shims)
+# my-values.yaml (old format - deprecated, still works)
 replicaCount: 2
 
 config:
@@ -107,7 +107,7 @@ The following tables list the configurable parameters of the Locust Operator Hel
 
 v2.0 Changes
 
-The v2 Helm chart has been updated for the Go operator. Java-specific settings (Micronaut, JVM) have been removed. Backward compatibility shims are provided for common settings.
+The v2 Helm chart has been updated for the Go operator. Java-specific settings (Micronaut, JVM) have been removed. The v1 `config.*` settings still work but are deprecated, see [Backward Compatibility](#backward-compatibility).
 
 ### Deployment Settings
 
@@ -141,13 +141,13 @@ The Go operator requires significantly fewer resources than the Java version:
 
 ### Feature Toggles
 
-| Parameter                | Description                                                                    | Default |
-| ------------------------ | ------------------------------------------------------------------------------ | ------- |
-| `leaderElection.enabled` | Enable leader election for HA deployments.                                     | `true`  |
-| `metrics.enabled`        | Enable Prometheus metrics endpoint.                                            | `false` |
-| `metrics.port`           | Metrics server port.                                                           | `8080`  |
-| `metrics.secure`         | Use HTTPS for metrics endpoint.                                                | `false` |
-| `webhook.enabled`        | Enable conversion webhook (requires TLS certs: cert-manager or manual Secret). | `false` |
+| Parameter                | Description                                                                                                                                                                      | Default |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `leaderElection.enabled` | Enable leader election for HA deployments.                                                                                                                                       | `true`  |
+| `metrics.enabled`        | Enable Prometheus metrics endpoint.                                                                                                                                              | `false` |
+| `metrics.port`           | Metrics server port.                                                                                                                                                             | `8080`  |
+| `metrics.secure`         | Use HTTPS for the metrics endpoint and check every caller. See [Secure metrics](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#secure-metrics). | `false` |
+| `webhook.enabled`        | Enable conversion webhook (requires TLS certs: cert-manager or manual Secret).                                                                                                   | `false` |
 
 ### Webhook Configuration (optional)
 
@@ -201,7 +201,7 @@ The CRD's `spec.conversion` block is removed on the upgrade, so any v1 LocustTes
 
 | Parameter                                                        | Description                                     | Default                               |
 | ---------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------- |
-| `locustPods.metricsExporter.image`                               | Metrics Exporter Docker image.                  | `containersol/locust_exporter:v0.5.0` |
+| `locustPods.metricsExporter.image`                               | Metrics Exporter Docker image.                  | `containersol/locust_exporter:v0.5.2` |
 | `locustPods.metricsExporter.port`                                | Metrics Exporter port.                          | `9646`                                |
 | `locustPods.metricsExporter.pullPolicy`                          | Image pull policy for the metrics exporter.     | `IfNotPresent`                        |
 | `locustPods.metricsExporter.resources.requests.cpu`              | CPU request for metrics exporter.               | `100m`                                |
@@ -215,11 +215,54 @@ Tip
 
 When using OpenTelemetry (`spec.observability.openTelemetry.enabled: true`), the metrics exporter sidecar is not deployed.
 
+### Prometheus Operator Monitors
+
+The chart can create monitors for clusters that run the Prometheus Operator, such as those with kube-prometheus-stack. They are all off by default and need the Prometheus Operator CRDs.
+
+| Parameter                                           | Description                                                                           | Default |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------- | ------- |
+| `metrics.serviceMonitor.enabled`                    | Create a ServiceMonitor for the operator's own metrics. Needs `metrics.enabled=true`. | `false` |
+| `locustPods.metricsExporter.serviceMonitor.enabled` | Create a ServiceMonitor for the Locust tests.                                         | `false` |
+| `locustPods.metricsExporter.podMonitor.enabled`     | Create a PodMonitor for the Locust tests. Can't be combined with the ServiceMonitor.  | `false` |
+
+Each of the three blocks also takes these settings:
+
+| Setting             | Description                                                                             | Default                                 |
+| ------------------- | --------------------------------------------------------------------------------------- | --------------------------------------- |
+| `namespace`         | Namespace for the monitor. Empty means the release namespace.                           | `""`                                    |
+| `labels`            | Extra labels, such as the `release` label that kube-prometheus-stack selects on.        | `{}`                                    |
+| `interval`          | Scrape interval. Empty means the Prometheus default.                                    | `30s` for the operator, `15s` for tests |
+| `scrapeTimeout`     | Scrape timeout. Empty means the Prometheus default. Must not be longer than `interval`. | `""`                                    |
+| `relabelings`       | Relabelings applied to targets before the scrape.                                       | `[]`                                    |
+| `metricRelabelings` | Relabelings applied to samples before they are stored.                                  | `[]`                                    |
+
+Example for kube-prometheus-stack, with the monitors in its namespace:
+
+```yaml
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    namespace: monitoring
+    labels:
+      release: kube-prometheus-stack
+
+locustPods:
+  metricsExporter:
+    serviceMonitor:
+      enabled: true
+      namespace: monitoring
+      labels:
+        release: kube-prometheus-stack
+```
+
+See [Metrics & Dashboards](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#scraping-tests-with-the-prometheus-operator) for how the monitors find tests and which metrics you get.
+
 ### Job Configuration
 
-| Parameter                            | Description                                    | Default |
-| ------------------------------------ | ---------------------------------------------- | ------- |
-| `locustPods.ttlSecondsAfterFinished` | TTL for finished jobs. Set to `""` to disable. | `""`    |
+| Parameter                            | Description                                                                              | Default |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- | ------- |
+| `locustPods.ttlSecondsAfterFinished` | Seconds to keep finished jobs and their pods. `0` deletes them at once, `""` keeps them. | `""`    |
 
 ### Kafka Configuration
 
@@ -262,14 +305,44 @@ Deploy an OTel Collector alongside the operator:
 
 ### Backward Compatibility
 
-The following v1 paths are still supported via helper functions:
+The following v1 keys are deprecated but still work. For each one:
 
-| Old Path (v1)                                          | New Path (v2)                        |
-| ------------------------------------------------------ | ------------------------------------ |
-| `config.loadGenerationPods.resource.cpuRequest`        | `locustPods.resources.requests.cpu`  |
-| `config.loadGenerationPods.resource.memLimit`          | `locustPods.resources.limits.memory` |
-| `config.loadGenerationPods.affinity.enableCrInjection` | `locustPods.affinityInjection`       |
-| `config.loadGenerationPods.kafka.*`                    | `kafka.*`                            |
+1. If the new key differs from the chart's default, the new key wins.
+1. Otherwise the old key is used, if it is set. `null` and `""` count as not set.
+1. Otherwise the chart's default applies.
+
+The chart can't tell a new key that you set to its default from one that you did not set, so in that case the old key still applies until you delete it. After install and upgrade, Helm prints a warning that lists the old keys you set and says which ones are ignored.
+
+| Old Path (v1)                                                         | New Path (v2)                                                    |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `config.loadGenerationJobs.ttlSecondsAfterFinished`                   | `locustPods.ttlSecondsAfterFinished`                             |
+| `config.loadGenerationPods.resource.cpuRequest`                       | `locustPods.resources.requests.cpu`                              |
+| `config.loadGenerationPods.resource.memRequest`                       | `locustPods.resources.requests.memory`                           |
+| `config.loadGenerationPods.resource.ephemeralRequest`                 | `locustPods.resources.requests.ephemeralStorage`                 |
+| `config.loadGenerationPods.resource.cpuLimit`                         | `locustPods.resources.limits.cpu`                                |
+| `config.loadGenerationPods.resource.memLimit`                         | `locustPods.resources.limits.memory`                             |
+| `config.loadGenerationPods.resource.ephemeralLimit`                   | `locustPods.resources.limits.ephemeralStorage`                   |
+| `config.loadGenerationPods.affinity.enableCrInjection`                | `locustPods.affinityInjection`                                   |
+| `config.loadGenerationPods.taintTolerations.enableCrInjection`        | `locustPods.tolerationsInjection`                                |
+| `config.loadGenerationPods.metricsExporter.image`                     | `locustPods.metricsExporter.image`                               |
+| `config.loadGenerationPods.metricsExporter.port`                      | `locustPods.metricsExporter.port`                                |
+| `config.loadGenerationPods.metricsExporter.pullPolicy`                | `locustPods.metricsExporter.pullPolicy`                          |
+| `config.loadGenerationPods.metricsExporter.resource.cpuRequest`       | `locustPods.metricsExporter.resources.requests.cpu`              |
+| `config.loadGenerationPods.metricsExporter.resource.memRequest`       | `locustPods.metricsExporter.resources.requests.memory`           |
+| `config.loadGenerationPods.metricsExporter.resource.ephemeralRequest` | `locustPods.metricsExporter.resources.requests.ephemeralStorage` |
+| `config.loadGenerationPods.metricsExporter.resource.cpuLimit`         | `locustPods.metricsExporter.resources.limits.cpu`                |
+| `config.loadGenerationPods.metricsExporter.resource.memLimit`         | `locustPods.metricsExporter.resources.limits.memory`             |
+| `config.loadGenerationPods.metricsExporter.resource.ephemeralLimit`   | `locustPods.metricsExporter.resources.limits.ephemeralStorage`   |
+| `config.loadGenerationPods.kafka.bootstrapServers`                    | `kafka.bootstrapServers`                                         |
+| `config.loadGenerationPods.kafka.acl.enabled`                         | `kafka.security.enabled`                                         |
+| `config.loadGenerationPods.kafka.acl.protocol`                        | `kafka.security.protocol`                                        |
+| `config.loadGenerationPods.kafka.sasl.mechanism`                      | `kafka.security.saslMechanism`                                   |
+| `config.loadGenerationPods.kafka.sasl.jaas.config`                    | `kafka.security.jaasConfig`                                      |
+| `config.loadGenerationPods.kafka.locustK8sKafkaUser.userName`         | `kafka.credentials.secretName`                                   |
+| `config.loadGenerationPods.kafka.acl.secret.userKey`                  | `kafka.credentials.usernameKey`                                  |
+| `config.loadGenerationPods.kafka.acl.secret.passwordKey`              | `kafka.credentials.passwordKey`                                  |
+
+The Kafka keys `bootstrapServers` and `acl.enabled` also turn on the Kafka settings, as if `kafka.enabled` were `true`.
 
 Removed Settings
 
@@ -296,6 +369,12 @@ helm uninstall locust-operator
 ```
 
 This command will remove all the Kubernetes components associated with the chart and delete the release.
+
+This also deletes every LocustTest in the cluster
+
+The CRD is part of the chart. Uninstalling it deletes all LocustTests in all namespaces, together with their Jobs, pods and logs.
+
+Save what you need, then delete the tests with `kubectl delete locusttests --all --all-namespaces` while the operator still runs. Otherwise the deletion can hang, because nothing is left to remove the operator's finalizer.
 
 ## Next Steps
 

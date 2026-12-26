@@ -6,7 +6,7 @@ Schedule Locust pods on tainted nodes using tolerations, enabling dedicated node
 
 - Locust Kubernetes Operator installed
 - Access to taint cluster nodes
-- **Toleration injection enabled** -- The operator must have the `ENABLE_TAINT_TOLERATIONS_CR_INJECTION` environment variable set to `"true"`. The Helm chart enables this by default via `locustPods.tolerationsInjection: true`.
+- **Toleration injection enabled** -- The operator must have the `ENABLE_TAINT_TOLERATIONS_CR_INJECTION` environment variable set to `"true"`. This is the default (Helm: `locustPods.tolerationsInjection`).
 
 ## When to use tolerations
 

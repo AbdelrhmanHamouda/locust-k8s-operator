@@ -97,16 +97,16 @@ The operator's service account needs permissions to manage LocustTest resources 
 | `locusttests`            | get, list, watch, update, patch  | Watch CRs and reconcile state              |
 | `locusttests/status`     | get, update, patch               | Report test status                         |
 | `locusttests/finalizers` | update                           | Manage deletion lifecycle                  |
-| `configmaps`             | get, list, watch                 | Read test files and library code           |
-| `secrets`                | get, list, watch                 | Read credentials for env injection         |
 | `services`               | get, list, watch, create, delete | Master service for worker communication    |
 | `pods`                   | get, list, watch                 | Monitor pod health for status reporting    |
 | `events`                 | create, patch                    | Report status changes and errors           |
 | `jobs`                   | get, list, watch, create, delete | Master and worker pods (immutable pattern) |
 
-Read-only Secret access
+No direct access to ConfigMaps or Secrets
 
-The operator **never creates or modifies** ConfigMaps or Secrets. It only reads them to populate environment variables and volume mounts in test pods.
+The operator can't read ConfigMaps or Secrets through the Kubernetes API. It writes their names into the pod spec, and the kubelet loads them when the pod starts. Users manage Secret creation and rotation.
+
+This does not protect Secrets from people who can create a `LocustTest`: a test pod can mount any Secret in its namespace. The operator creates Jobs, so its own service account could do the same in every namespace it manages.
 
 **ClusterRole vs Role:**
 
@@ -210,6 +210,15 @@ spec:
         - port: 5558                    # Worker -> Master (data)
           protocol: TCP
 
+    # Allow Prometheus to scrape the metrics exporter
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring    # Namespace of your Prometheus
+      ports:
+        - port: 9646                    # Metrics exporter
+          protocol: TCP
+
   egress:
     # Allow worker -> master communication
     - to:
@@ -255,14 +264,14 @@ spec:
 
 **What this policy allows:**
 
-- **Ingress:** Only communication between pods in the same test (master ↔ workers)
+- **Ingress:** Only communication between pods in the same test (master ↔ workers), and Prometheus on the metrics port
 - **Egress:** DNS, target system (HTTP/HTTPS), OTel Collector
 
 **What this policy blocks:**
 
 - Cross-test communication
 - External egress except explicitly allowed
-- Ingress from outside the test
+- Ingress from outside the test, except from Prometheus
 
 ### Verification
 

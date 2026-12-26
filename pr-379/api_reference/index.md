@@ -36,29 +36,42 @@ The v2 API provides a cleaner, grouped configuration structure with new features
 | `volumeMounts`     | [][TargetedVolumeMount](#targetedvolumemount) | No       | -              | Volume mounts with target filtering                                            |
 | `security`         | [SecurityConfig](#securityconfig)             | No       | -              | Pod and container security context configuration                               |
 | `observability`    | [ObservabilityConfig](#observabilityconfig)   | No       | -              | OpenTelemetry configuration                                                    |
+| `thresholds`       | [ThresholdsConfig](#thresholdsconfig)         | No       | -              | Limits for the results. The test fails if one is exceeded                      |
 
 #### MasterSpec
 
-| Field         | Type                              | Required | Default                        | Description                                                                               |
-| ------------- | --------------------------------- | -------- | ------------------------------ | ----------------------------------------------------------------------------------------- |
-| `command`     | string                            | **Yes**  | -                              | Locust command seed (e.g., `--locustfile /lotest/src/test.py --host https://example.com`) |
-| `resources`   | corev1.ResourceRequirements       | No       | From operator config           | CPU/memory requests and limits                                                            |
-| `labels`      | map[string]string                 | No       | -                              | Additional labels for master pod                                                          |
-| `annotations` | map[string]string                 | No       | -                              | Additional annotations for master pod                                                     |
-| `autostart`   | bool                              | No       | `true`                         | Start test automatically when workers connect                                             |
-| `autoquit`    | [AutoquitConfig](#autoquitconfig) | No       | `{enabled: true, timeout: 60}` | Auto-quit behavior after test completion                                                  |
-| `extraArgs`   | []string                          | No       | -                              | Additional command-line arguments                                                         |
+| Field         | Type                              | Required | Default                        | Description                                                                                                                                                                                           |
+| ------------- | --------------------------------- | -------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`     | string                            | **Yes**  | -                              | Locust command seed (e.g., `--locustfile /lotest/src/test.py --host https://example.com`). See [quoting](#quoting-in-command).                                                                        |
+| `resources`   | corev1.ResourceRequirements       | No       | From operator config           | CPU/memory requests and limits                                                                                                                                                                        |
+| `labels`      | map[string]string                 | No       | -                              | Additional labels for master pod. See [reserved labels](#reserved-labels).                                                                                                                            |
+| `annotations` | map[string]string                 | No       | -                              | Additional annotations for master pod. See [reserved names](#thresholdsconfig) for tests with thresholds.                                                                                             |
+| `autostart`   | bool                              | No       | `true`                         | Start test automatically when workers connect. If `false`, you [start and end it yourself](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/#how-do-i-control-a-test-from-the-web-ui).     |
+| `autoquit`    | [AutoquitConfig](#autoquitconfig) | No       | `{enabled: true, timeout: 60}` | Auto-quit behavior after test completion. Ignored if `autostart` is `false`, even if you set it, unless you pass `--autostart` yourself.                                                              |
+| `extraArgs`   | []string                          | No       | -                              | Additional command-line arguments, for example [`--expect-workers-max-wait`](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#if-some-workers-never-join) |
 
 #### WorkerSpec
 
-| Field         | Type                        | Required | Default              | Description                                                    |
-| ------------- | --------------------------- | -------- | -------------------- | -------------------------------------------------------------- |
-| `command`     | string                      | **Yes**  | -                    | Locust command seed (e.g., `--locustfile /lotest/src/test.py`) |
-| `replicas`    | int32                       | **Yes**  | -                    | Number of worker replicas (1-500)                              |
-| `resources`   | corev1.ResourceRequirements | No       | From operator config | CPU/memory requests and limits                                 |
-| `labels`      | map[string]string           | No       | -                    | Additional labels for worker pods                              |
-| `annotations` | map[string]string           | No       | -                    | Additional annotations for worker pods                         |
-| `extraArgs`   | []string                    | No       | -                    | Additional command-line arguments                              |
+| Field         | Type                        | Required | Default              | Description                                                                                         |
+| ------------- | --------------------------- | -------- | -------------------- | --------------------------------------------------------------------------------------------------- |
+| `command`     | string                      | **Yes**  | -                    | Locust command seed (e.g., `--locustfile /lotest/src/test.py`). See [quoting](#quoting-in-command). |
+| `replicas`    | int32                       | **Yes**  | -                    | Number of worker replicas (1-500)                                                                   |
+| `resources`   | corev1.ResourceRequirements | No       | From operator config | CPU/memory requests and limits                                                                      |
+| `labels`      | map[string]string           | No       | -                    | Additional labels for worker pods. See [reserved labels](#reserved-labels).                         |
+| `annotations` | map[string]string           | No       | -                    | Additional annotations for worker pods                                                              |
+| `extraArgs`   | []string                    | No       | -                    | Additional command-line arguments                                                                   |
+
+#### Quoting in `command`
+
+`command` is split into arguments at whitespace. Put an argument that contains spaces in single or double quotes, for example `--tags "smoke test"` or `--tags="smoke test"`. The quotes are removed.
+
+A quote only has this effect at the start of an argument or directly after a `=`. Anywhere else it is an ordinary character, so `don't` and `{"user":"a"}` are passed on unchanged. JSON that contains spaces needs quotes around it: `--payload '{"user": "a"}'`.
+
+There is no shell: backslashes and `#` are passed on as they are. If a quote is not closed, quotes are kept as ordinary characters and the command is split at whitespace only. To pass an argument with no splitting at all, use `extraArgs`.
+
+#### Reserved labels
+
+The operator sets `performance-test-name`, `performance-test-pod-name` and `managed-by` on every pod and relies on them. Values for these keys in `labels` are ignored.
 
 #### AutoquitConfig
 
@@ -163,40 +176,76 @@ See [Configure pod security settings](https://abdelrhmanhamouda.github.io/locust
 | `insecure`     | bool              | No                  | `false` | Use insecure connection                               |
 | `extraEnvVars` | map[string]string | No                  | -       | Additional OTel environment variables                 |
 
+#### ThresholdsConfig
+
+At least one field is required. See [Set pass/fail thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) for what else makes such a test fail.
+
+| Field          | Type     | Required | Default | Description                                                                                                                                              |
+| -------------- | -------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `p50`          | duration | No       | -       | Limit for the median response time, at least `1ms`, in `h`, `m`, `s` or `ms` (e.g., `200ms`)                                                             |
+| `p95`          | duration | No       | -       | Limit for the 95th percentile of the response time, as above (e.g., `500ms`)                                                                             |
+| `p99`          | duration | No       | -       | Limit for the 99th percentile of the response time, as above (e.g., `1.5s`)                                                                              |
+| `failureRatio` | string   | No       | -       | Limit for the share of requests that failed, `0%` to `100%` with up to 4 decimals (e.g., `0.5%`). Without it, failed requests alone do not fail the test |
+
+A test with thresholds only succeeds if the operator could read its results from the master pod. It needs Locust 2.11.0 or later and a `-f` or `--locustfile` argument in `master.command` or `master.extraArgs`. It cannot use the volume name `locust-operator`, paths below `/locust-operator`, or the annotations `locust.io/thresholds` and `locust.io/thresholds-script` on the master.
+
 ### Status Fields
 
-| Field                | Type               | Description                                                          |
-| -------------------- | ------------------ | -------------------------------------------------------------------- |
-| `phase`              | string             | Current lifecycle phase: `Pending`, `Running`, `Succeeded`, `Failed` |
-| `observedGeneration` | int64              | Most recent generation observed by the controller                    |
-| `expectedWorkers`    | int32              | Number of expected worker replicas (from spec)                       |
-| `connectedWorkers`   | int32              | Approximate number of connected workers (from Job.Status.Active)     |
-| `startTime`          | metav1.Time        | When the test transitioned to Running                                |
-| `completionTime`     | metav1.Time        | When the test reached Succeeded or Failed                            |
-| `conditions`         | []metav1.Condition | Standard Kubernetes conditions (see below)                           |
+| Field                | Type                        | Description                                                          |
+| -------------------- | --------------------------- | -------------------------------------------------------------------- |
+| `phase`              | string                      | Current lifecycle phase: `Pending`, `Running`, `Succeeded`, `Failed` |
+| `observedGeneration` | int64                       | Most recent generation observed by the controller                    |
+| `expectedWorkers`    | int32                       | Number of expected worker replicas (from spec)                       |
+| `connectedWorkers`   | int32                       | Number of worker pods that became ready                              |
+| `startTime`          | metav1.Time                 | When the test transitioned to Running                                |
+| `completionTime`     | metav1.Time                 | When the test reached Succeeded or Failed                            |
+| `results`            | [TestResults](#testresults) | Figures of a finished test. Only for tests with `thresholds`         |
+| `conditions`         | []metav1.Condition          | Standard Kubernetes conditions (see below)                           |
 
 Note
 
-`connectedWorkers` is an approximation derived from the worker Job's active pod count. It may briefly lag behind actual Locust worker connections.
+`connectedWorkers` counts worker pods that became ready. The operator cannot see whether a worker has connected to the Locust master. The number does not go down when workers end, so a finished test still shows how many there were.
+
+#### TestResults
+
+The figures cover all requests of the test together. The response times are left out if no request had one.
+
+| Field               | Type   | Description                                         |
+| ------------------- | ------ | --------------------------------------------------- |
+| `requests`          | int64  | Number of requests                                  |
+| `failures`          | int64  | Number of requests that failed                      |
+| `failureRatio`      | string | Share of requests that failed, for example `0.12%`  |
+| `requestsPerSecond` | string | Average over the whole test, for example `160.7`    |
+| `p50Milliseconds`   | int64  | Median response time, rounded to whole milliseconds |
+| `p95Milliseconds`   | int64  | 95th percentile of the response time                |
+| `p99Milliseconds`   | int64  | 99th percentile of the response time                |
 
 #### Phase Lifecycle
 
 ```
 stateDiagram-v2
     [*] --> Pending: CR Created
-    Pending --> Running: Master Job active
+    Pending --> Running: Both Jobs created
     Running --> Succeeded: Master Job completed
-    Running --> Failed: Master Job failed
-    Pending --> Failed: Pod health check failed (after grace period)
+    Running --> Failed: Master or worker Job failed
     Running --> Failed: Pod health check failed (after grace period)
+    Running --> Failed: Job deleted
+    Pending --> Failed: Resource invalid, name taken or spec changed
+    Pending --> Failed: Master Job failed or deleted, or its pod unhealthy
 ```
 
-| Phase       | Meaning                                                                                                                                                    | What to do                                                                   |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `Pending`   | Resources are being created (Service, master Job, worker Job). Initial state after CR creation. Also set during recovery after external resource deletion. | Wait for resources to be scheduled. Check events if stuck.                   |
-| `Running`   | Master Job has at least one active pod. Test execution is in progress. `startTime` is set on this transition.                                              | Monitor worker connections and test progress.                                |
-| `Succeeded` | Master Job completed successfully (exit code 0). `completionTime` is set.                                                                                  | Collect results. CR can be deleted or kept for records.                      |
-| `Failed`    | Master Job failed, or pod health checks detected persistent failures after the 2-minute grace period. `completionTime` is set.                             | Check pod logs and events for failure details. Delete and recreate to retry. |
+| Phase       | Meaning                                                                                                                                                                       | What to do                                                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Pending`   | Resources are being created (Service, master Job, worker Job). Initial state after CR creation. A test never returns to it.                                                   | If the test stays here, check the `Ready` condition.                                                                                                             |
+| `Running`   | Both Jobs exist. Their pods may still be starting. `startTime` is set on this transition.                                                                                     | Monitor worker connections and test progress.                                                                                                                    |
+| `Succeeded` | Master Job completed successfully (exit code 0). `completionTime` is set.                                                                                                     | Collect results. CR can be deleted or kept for records.                                                                                                          |
+| `Failed`    | A Job failed, pod health checks detected persistent failures after the 2-minute grace period, a Job was deleted, or a resource could not be created. `completionTime` is set. | Check the `Ready` and `PodsHealthy` conditions, pod logs and events. The pods may still be sending load. Delete the test to stop them, and recreate it to retry. |
+
+`Succeeded` and `Failed` are final. The operator does not change a finished test and does not run it again.
+
+`Failed` does not stop the load
+
+Jobs that already exist stay, and their pods may keep running or start later. Delete the LocustTest to stop them. See [Failed does not stop the load](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#failed-does-not-stop-the-load).
 
 The operator waits 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during normal startup activities like image pulling, volume mounting, and scheduling.
 
@@ -204,39 +253,86 @@ The operator waits 2 minutes after pod creation before reporting pod health fail
 
 **Ready**
 
-| Status  | Reason              | Meaning                                            |
-| ------- | ------------------- | -------------------------------------------------- |
-| `True`  | `ResourcesCreated`  | All resources (Service, Jobs) created successfully |
-| `False` | `ResourcesCreating` | Resources are being created                        |
-| `False` | `ResourcesFailed`   | Test failed, resources in error state              |
+| Status  | Reason                   | Meaning                                                                                                                                                                           |
+| ------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `True`  | `ResourcesCreated`       | All resources (Service, Jobs) created successfully                                                                                                                                |
+| `False` | `ResourcesCreating`      | Resources are being created                                                                                                                                                       |
+| `False` | `ResourcesFailed`        | Test failed, resources in error state                                                                                                                                             |
+| `False` | `ResourceForbidden`      | A quota on Jobs or Services, missing permissions or an admission policy refused a resource. The operator keeps trying                                                             |
+| `False` | `ResourceCreateFailed`   | A resource could not be created for another reason, for example because an admission webhook is unreachable. The operator keeps trying                                            |
+| `False` | `WaitingForDeletion`     | A resource with the same name is still being deleted, usually that of an earlier LocustTest. The test starts when it is gone                                                      |
+| `False` | `ResourceInvalid`        | The API server rejected a field of a resource as invalid. The test has failed. The message contains the answer of the API server                                                  |
+| `False` | `NameConflict`           | A resource with the same name exists and belongs to something else. The test has failed. The message names the resource and its owner                                             |
+| `False` | `SpecChanged`            | The spec was edited after the master Job was created but before the worker Job. The test has failed. Delete and recreate it                                                       |
+| `False` | `JobDeleted`             | A Job was deleted before it finished. The test has failed and the load is not started again                                                                                       |
+| `False` | `ResultUnknown`          | A Job is gone and the operator does not know how it ended, for example because its TTL expired while the operator was down. The test has failed and the load is not started again |
+| `False` | `MasterDisrupted`        | The master was stopped before Locust ended by itself, for example because its pod was evicted. The test has failed                                                                |
+| `False` | `ThresholdsInvalid`      | The operator cannot check the thresholds of this test. It has failed without running. The message says what to change                                                             |
+| `False` | `ThresholdsFailed`       | A result is above its [threshold](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md). The test has failed               |
+| `False` | `ThresholdsNotEvaluated` | Nobody knows whether the thresholds were met, for example because the master pod was gone before its results could be read. The test has failed. The message says why             |
+
+With `ResourceForbidden`, `ResourceCreateFailed` and `WaitingForDeletion` the test stays `Pending`. The exception is a master Service that was deleted while the test is `Running` and can't be recreated. Whatever the reason, that doesn't fail the test. `Ready` becomes `True` again when the Service is back.
 
 **WorkersConnected**
 
-| Status  | Reason                | Meaning                                       |
-| ------- | --------------------- | --------------------------------------------- |
-| `True`  | `AllWorkersConnected` | All expected workers have active pods         |
-| `False` | `WaitingForWorkers`   | Initial state, waiting for worker pods        |
-| `False` | `WorkersMissing`      | Some workers not yet active (shows N/M count) |
+| Status  | Reason                | Meaning                                                          |
+| ------- | --------------------- | ---------------------------------------------------------------- |
+| `True`  | `AllWorkersConnected` | All expected worker pods became ready                            |
+| `False` | `WaitingForWorkers`   | Initial state, waiting for worker pods                           |
+| `False` | `WorkersMissing`      | Some worker pods have not become ready (message shows N/M count) |
 
 **TestCompleted**
 
-| Status  | Reason           | Meaning                     |
-| ------- | ---------------- | --------------------------- |
-| `True`  | `TestSucceeded`  | Test completed successfully |
-| `True`  | `TestFailed`     | Test completed with failure |
-| `False` | `TestInProgress` | Test has not finished       |
+| Status  | Reason                   | Meaning                                                                                                                                        |
+| ------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `True`  | `TestSucceeded`          | Test completed successfully                                                                                                                    |
+| `True`  | `TestFailed`             | Test completed with failure                                                                                                                    |
+| `True`  | `MasterDisrupted`        | The master was stopped before Locust ended by itself. The test counts as failed                                                                |
+| `True`  | `ThresholdsInvalid`      | The operator cannot check the thresholds. The test has failed without running                                                                  |
+| `True`  | `ThresholdsFailed`       | A result is above its [threshold](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) |
+| `True`  | `ThresholdsNotEvaluated` | Nobody knows whether the thresholds were met. The test counts as failed                                                                        |
+| `False` | `TestInProgress`         | Test has not finished                                                                                                                          |
+
+When the test has ended, the message says why, as far as the operator knows:
+
+| Message                                                                                             | Meaning                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Locust exited with code 1: p95 910 ms is above 800 ms`                                             | Locust failed. The text after the code is what your test script wrote to `/dev/termination-log`. See [CI/CD Integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/#step-5-add-rules-of-your-own) |
+| `Locust exited with code 1`                                                                         | Locust failed and left no text. By default it exits with 1 if a single request failed. Errors such as a broken test script have the same code, so check the logs                                                                            |
+| `Locust exited with code 137 (OOMKilled, out of memory)`                                            | The master container ran out of memory                                                                                                                                                                                                      |
+| `Test completed successfully`                                                                       | Locust exited with code 0. Text from the test script follows after a colon                                                                                                                                                                  |
+| `Test failed. The pod failed with reason OutOfcpu: ...`                                             | Kubernetes refused or ended the master pod, and there is no exit code. The reason is that of the pod, or of its `DisruptionTarget` condition, for example if a node was lost                                                                |
+| `Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...` | The master pod was evicted or preempted, or its node was drained, while Locust ran. Locust stopped early, so the test does not count as passed                                                                                              |
+| `Test failed: Job has reached the specified backoff limit`                                          | The master Job failed and the operator could not find out more, usually because the pod was already gone. The text after the colon is that of the Job                                                                                       |
+
+Tests with thresholds have [messages of their own](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/#read-the-results).
+
+If a test fails for another reason, such as a crashed worker or a deleted Job, the message describes that.
+
+If the worker Job has failed as well, `The worker Job also failed: ...` follows. Either failure can be the cause of the other, so read both.
+
+The operator shortens each text that comes from Kubernetes or a container to 1024 characters.
 
 **PodsHealthy**
 
-| Status  | Reason                | Meaning                                            |
-| ------- | --------------------- | -------------------------------------------------- |
-| `True`  | `PodsHealthy`         | All pods running normally                          |
-| `True`  | `PodsStarting`        | Within 2-minute grace period (not yet checking)    |
-| `False` | `ImagePullError`      | One or more pods cannot pull container image       |
-| `False` | `ConfigurationError`  | ConfigMap or Secret not found                      |
-| `False` | `SchedulingError`     | Pod cannot be scheduled (node affinity, resources) |
-| `False` | `CrashLoopBackOff`    | Container repeatedly crashing                      |
-| `False` | `InitializationError` | Init container failed                              |
+| Status  | Reason                | Meaning                                                   |
+| ------- | --------------------- | --------------------------------------------------------- |
+| `True`  | `PodsHealthy`         | All pods running normally                                 |
+| `True`  | `PodsStarting`        | Within 2-minute grace period (not yet checking)           |
+| `False` | `ImagePullError`      | One or more pods cannot pull container image              |
+| `False` | `ConfigurationError`  | ConfigMap or Secret for an environment variable not found |
+| `False` | `SchedulingError`     | Pod cannot be scheduled (node affinity, resources)        |
+| `False` | `CrashLoopBackOff`    | Container repeatedly crashing                             |
+| `False` | `InitializationError` | Init container failed                                     |
+
+**JobsCreated**
+
+Appears once the master Job has been created.
+
+| Status  | Reason                | Meaning                                                                              |
+| ------- | --------------------- | ------------------------------------------------------------------------------------ |
+| `True`  | `JobsCreated`         | The master and worker Jobs have been created. It stays `True` after they are deleted |
+| `False` | `WorkerJobNotCreated` | The master Job has been created, the worker Job has not                              |
 
 **SpecDrifted**
 
@@ -247,6 +343,22 @@ The operator waits 2 minutes after pod creation before reporting pod health fail
 Info
 
 The `SpecDrifted` condition only appears when a user edits the CR spec after initial creation. It serves as a reminder that tests are immutable.
+
+#### Events
+
+The operator emits these events on the LocustTest:
+
+| Type    | Reason                                                                                                                                            | When                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Normal  | `Created`                                                                                                                                         | A Service or Job was created                                                        |
+| Normal  | `TestStarted`                                                                                                                                     | The test became `Running`                                                           |
+| Normal  | `TestCompleted`                                                                                                                                   | The test became `Succeeded`                                                         |
+| Warning | `TestFailed`                                                                                                                                      | The test became `Failed`. The message says why, as in the `TestCompleted` condition |
+| Warning | `PodFailure`                                                                                                                                      | The pod health check found a problem                                                |
+| Warning | `JobDeleted`, `ResultUnknown`, `NameConflict`, `SpecChanged`, `ResourceInvalid`, `ResourceForbidden`, `ResourceCreateFailed`, `ThresholdsInvalid` | The `Ready` condition got this reason                                               |
+| Warning | `ResourceDeleted`                                                                                                                                 | The master Service was deleted and has been created again                           |
+| Normal  | `Deleted`                                                                                                                                         | The master Job was deleted, because the worker Job can never be created             |
+| Normal  | `Deleting`                                                                                                                                        | The LocustTest is being deleted                                                     |
 
 #### Checking Status
 
@@ -263,13 +375,13 @@ kubectl get locusttest my-test -w
 # Check specific condition
 kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
 
-# Check worker connection progress
+# Check how many worker pods became ready
 kubectl get locusttest my-test -o jsonpath='{.status.connectedWorkers}/{.status.expectedWorkers}'
 ```
 
 #### CI/CD Integration
 
-Use `kubectl wait` to integrate LocustTest into CI/CD pipelines. The operator's status conditions follow standard Kubernetes conventions, making them compatible with any tool that supports `kubectl wait`.
+Use `kubectl wait` to integrate LocustTest into CI/CD pipelines. To decide what counts as a failure, use [`thresholds`](#thresholdsconfig). For a complete pipeline, see [CI/CD Integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/index.md). The operator's status conditions follow standard Kubernetes conventions, making them compatible with any tool that supports `kubectl wait`.
 
 **GitHub Actions example:**
 
@@ -289,9 +401,13 @@ jobs:
 
       - name: Wait for test completion
         run: |
+          # True whether the test passed or failed
           kubectl wait locusttest/my-test \
-            --for=jsonpath='{.status.phase}'=Succeeded \
+            --for=condition=TestCompleted \
             --timeout=30m
+          kubectl get locusttest my-test \
+            -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
+          test "$(kubectl get locusttest my-test -o jsonpath='{.status.phase}')" = "Succeeded"
 
       - name: Check result
         if: failure()
@@ -325,6 +441,7 @@ while true; do
       ;;
     Failed)
       echo "Test failed!"
+      kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
       kubectl describe locusttest my-test
       exit 1
       ;;
@@ -418,6 +535,11 @@ spec:
       extraEnvVars:
         OTEL_SERVICE_NAME: "load-test"
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
+
+  thresholds:
+    p95: 500ms
+    p99: 1.5s
+    failureRatio: "1%"
 ```
 
 ______________________________________________________________________
@@ -444,6 +566,10 @@ The v1 API is deprecated and will be removed in v3.0. Use v2 for new deployments
 | `annotations`       | PodAnnotations         | No       | -              | Annotations with `master` and `worker` maps |
 | `affinity`          | LocustTestAffinity     | No       | -              | Custom affinity structure                   |
 | `tolerations`       | []LocustTestToleration | No       | -              | Custom toleration structure                 |
+
+### Status (v1)
+
+Since 2.4 a v1 object has the same `status` as the v2 object, see [Status Fields](#status-fields). Up to 2.3 it had none, and any write through `locust.io/v1` erased the status of the test.
 
 ### v1 Example
 
@@ -485,14 +611,16 @@ ______________________________________________________________________
 
 When listing LocustTests, the following columns are displayed:
 
-| Column    | Description                                      |
-| --------- | ------------------------------------------------ |
-| NAME      | Resource name                                    |
-| PHASE     | Current phase (Pending/Running/Succeeded/Failed) |
-| WORKERS   | Requested worker count                           |
-| CONNECTED | Connected worker count                           |
-| IMAGE     | Container image (priority column)                |
-| AGE       | Time since creation                              |
+| Column    | Description                                                                       |
+| --------- | --------------------------------------------------------------------------------- |
+| NAME      | Resource name                                                                     |
+| PHASE     | Current phase (Pending/Running/Succeeded/Failed)                                  |
+| WORKERS   | Requested worker count                                                            |
+| CONNECTED | Connected worker count                                                            |
+| P95(ms)   | 95th percentile of the response time, for tests with thresholds (priority column) |
+| ERRORS    | Share of failed requests, for tests with thresholds (priority column)             |
+| IMAGE     | Container image (priority column)                                                 |
+| AGE       | Time since creation                                                               |
 
 ______________________________________________________________________
 

@@ -326,12 +326,13 @@ kubectl exec $POD -- cat /etc/locust/certs/ca.crt
 
 ### Troubleshooting
 
-| Problem                                                                | Symptom                           | Solution                                                               |
-| ---------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------- |
-| Pod stuck in `ContainerCreating` or shows `CreateContainerConfigError` | ConfigurationError condition      | Verify ConfigMap/Secret exists: `kubectl get configmap,secret`         |
-| Environment variable missing                                           | Variable not in `printenv` output | Check spelling of ConfigMap/Secret name and key                        |
-| File mount empty                                                       | Directory exists but no files     | Verify Secret exists and has data: `kubectl get secret <name> -o yaml` |
-| Permission denied reading file                                         | `cat` fails with permission error | Check `readOnly: true` and Secret file permissions                     |
+| Problem                                | Symptom                                                                         | Solution                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Pod shows `CreateContainerConfigError` | `ConfigurationError` in the `PodsHealthy` condition, test fails after 2 minutes | Delete the LocustTest, create the missing ConfigMap or Secret, then create the LocustTest again |
+| Pod stuck in `ContainerCreating`       | `FailedMount` event on the pod                                                  | Create the missing Secret. The pod then starts by itself                                        |
+| Environment variable missing           | Variable not in `printenv` output                                               | Check spelling of ConfigMap/Secret name and key                                                 |
+| File mount empty                       | Directory exists but no files                                                   | Verify Secret exists and has data: `kubectl get secret <name> -o yaml`                          |
+| Permission denied reading file         | `cat` fails with permission error                                               | Check `readOnly: true` and Secret file permissions                                              |
 
 **Check PodsHealthy condition:**
 
@@ -344,7 +345,7 @@ If `status=False` with reason `ConfigurationError`, the error message shows whic
 ## Security best practices
 
 1. **Use Secrets for sensitive data:** Never use ConfigMaps for passwords, tokens, or keys.
-1. **Use RBAC to restrict Secret access:** Limit who can read Secrets in your namespace. Users should not have direct Secret access -- only the operator's service account needs it.
+1. **Use RBAC to restrict Secret access:** Limit who can read Secrets in your namespace. Users should not have direct Secret access. The operator does not need it either: the kubelet loads Secrets into the test pods.
 1. **Rotate secrets regularly:** See [Security Best Practices - Secret Rotation](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#secret-rotation) for the rotation process.
 1. **Use External Secrets Operator:** For production, sync secrets from external vaults (AWS Secrets Manager, HashiCorp Vault, etc.). See [Security Best Practices - External Secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#external-secrets-integration).
 1. **Prefer file mounts for certificates:** Mount TLS certificates as files instead of environment variables (harder to accidentally log).
