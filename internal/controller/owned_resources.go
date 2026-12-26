@@ -138,23 +138,28 @@ func (r *LocustTestReconciler) observeJob(
 func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.LocustTest, obs *observation) error {
 	log := logf.FromContext(ctx)
 
-	// Before the Service, because a test with invalid thresholds gets nothing. Once
-	// the Job exists, edits of the spec do not count.
-	var master *batchv1.Job
+	// Before the Service, because an invalid test gets nothing. Once the Job exists,
+	// edits of the spec do not count.
+	master := obs.master.job
 	if !obs.master.created {
+		if err := locustv2.ValidateWorkerStartup(lt); err != nil {
+			obs.problem = invalidTest(locustv2.ReasonWorkerStartupInvalid, err)
+			return nil
+		}
 		master = resources.BuildMasterJob(lt, r.Config, log)
 		if err := addThresholds(lt, master); err != nil {
-			obs.problem = &problem{
-				reason:    locustv2.ReasonThresholdsInvalid,
-				message:   fmt.Sprintf("The test was not started: %s. %s", sanitise(err.Error()), msgRunAgain),
-				permanent: true,
-			}
+			obs.problem = invalidTest(locustv2.ReasonThresholdsInvalid, err)
 			return nil
 		}
 	}
 
+	service := resources.BuildMasterService(lt, r.Config)
+	// Workers must reach a master with a readiness probe even if it is not ready:
+	// they may start without it, and a probe can fail under load. The Job decides,
+	// because the spec may have changed since it was created.
+	service.Spec.PublishNotReadyAddresses = resources.HasMasterProbe(master)
 	var err error
-	if obs.problem, err = r.ensureMasterService(ctx, lt, obs.master.created && obs.worker.created); obs.problem != nil || err != nil {
+	if obs.problem, err = r.ensureMasterService(ctx, lt, service, obs.master.created && obs.worker.created); obs.problem != nil || err != nil {
 		return err
 	}
 	if obs.master.created && obs.worker.created {
@@ -210,6 +215,15 @@ func (r *LocustTestReconciler) deleteMasterWithoutWorker(ctx context.Context, lt
 	return nil
 }
 
+// invalidTest is the problem of a test that the operator refuses to start.
+func invalidTest(reason string, err error) *problem {
+	return &problem{
+		reason:    reason,
+		message:   fmt.Sprintf("The test was not started: %s. %s", sanitise(err.Error()), msgRunAgain),
+		permanent: true,
+	}
+}
+
 // addThresholds makes the master Job check the thresholds of the test, if it has
 // any. It repeats the validation of the webhook, which is optional.
 func addThresholds(lt *locustv2.LocustTest, master *batchv1.Job) error {
@@ -225,9 +239,7 @@ func addThresholds(lt *locustv2.LocustTest, master *batchv1.Job) error {
 // ensureMasterService creates the master Service unless the test has one. The
 // Service holds no state, so it is also created again when it was deleted. The
 // test is then already running, and no problem with the Service can fail it.
-func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locustv2.LocustTest, recreate bool) (*problem, error) {
-	desired := resources.BuildMasterService(lt, r.Config)
-
+func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locustv2.LocustTest, desired *corev1.Service, recreate bool) (*problem, error) {
 	existing := &corev1.Service{}
 	err := r.Get(ctx, client.ObjectKeyFromObject(desired), existing)
 	if client.IgnoreNotFound(err) != nil {

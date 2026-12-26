@@ -194,7 +194,7 @@ Common issues:
 
 The operator starts the master with `--expect-workers` set to `worker.replicas`. Locust starts the load when that many workers have connected, never with fewer. Until then it waits without a limit.
 
-The operator fails the test when it sees that a worker cannot start: the pod is unschedulable, its image cannot be pulled, a ConfigMap or Secret for an environment variable is missing, or the worker crashes. It waits 2 minutes from the creation of the first pod before it does so. A failed worker Job, for instance after a crash, ends this wait at once.
+The operator fails the test when it sees that a worker cannot start: the pod is unschedulable, its image cannot be pulled, a ConfigMap or Secret for an environment variable is missing, or the worker crashes. It waits 2 minutes from the creation of the first pod before it does so. If the [workers wait for the master](#start-workers-after-the-master), the 2 minutes count from the creation of the first worker pod. A failed worker Job, for instance after a crash, ends this wait at once.
 
 The operator does not see these problems, and the test stays `Running`:
 
@@ -213,7 +213,7 @@ spec:
       - "--expect-workers-max-wait=300"  # 5 minutes
 ```
 
-The time runs from the start of the master, so allow for scheduling, new nodes and image pulls of the workers.
+The time starts when Locust has loaded the test file and run its `init` listeners. Allow for scheduling, new nodes and image pulls of the workers. If the [workers wait for the master](#start-workers-after-the-master), their pods are only created around that time, so allow for all of it.
 
 When the limit is reached:
 
@@ -222,6 +222,41 @@ When the limit is reached:
 - Worker pods that are still pending stay until you delete the LocustTest.
 
 The limit has no effect with `autostart: false`, because you start the load yourself.
+
+## Start workers after the master
+
+By default, the pods of the master and the workers are created at the same time. A worker that starts first has to wait until the master is up. To create the worker pods only when the master accepts connections, set the policy `MasterReady`:
+
+```yaml
+spec:
+  worker:
+    replicas: 20
+    command: "--locustfile /lotest/src/test.py"
+    startup:
+      policy: MasterReady  # Default: Parallel
+      timeout: 5m          # How long to wait. Default: 5m. Only valid with MasterReady
+```
+
+The master pod then gets a readiness probe on port 5557. Until it is ready:
+
+- The worker Job exists, but is suspended, so it has no pods.
+- The test stays `Pending`. Its `Ready` and `WorkersConnected` conditions have the reason `WaitingForMaster`.
+- Changes to the LocustTest have no effect, the same as while a test is running.
+
+The timeout counts from the start of the master container, so scheduling and image pulls do not use it up. When it has passed, the operator starts the workers anyway. The test becomes `Running`, the `Ready` condition gets the reason `WorkerStartupTimeout`, and a warning event says the same.
+
+There is one exception: while the Service of the master is missing and can't be recreated, the workers stay suspended, also after the timeout. They could not reach the master without it. The `Ready` condition says what is wrong with the Service.
+
+If Kubernetes refuses to start the workers, the `Ready` condition says why, and the operator keeps trying. The reason is `ResourceForbidden`, for example if the operator may not `patch` Jobs, or `ResourceCreateFailed`.
+
+If the master ends or its Job is deleted first, the test fails and the workers are never started. This includes a master that exits with code 0. The suspended worker Job stays until you delete the LocustTest, also if you have set a [TTL](../configuration/configure-ttl.md).
+
+What to expect:
+
+- A ready master is up and listens on its port. This does not show that a worker can reach it over the network. A network policy, for example, can still block the connection.
+- The load starts later. The worker pods are only scheduled, and their images only pulled, after the master is up.
+- The master has to listen on port 5557. A test that sets another port with `--master-bind-port` or `LOCUST_MASTER_BIND_PORT` is refused with the reason `WorkerStartupInvalid`. The operator can't see a port that comes from a ConfigMap, a Secret or `locust.conf`. The master then never becomes ready, and the workers start after the timeout.
+- [Kueue](https://kueue.sigs.k8s.io/) also uses the suspended state of Jobs. If it manages the worker Job, it can start the workers before the master is ready. This combination is not tested.
 
 ## View worker pod distribution
 

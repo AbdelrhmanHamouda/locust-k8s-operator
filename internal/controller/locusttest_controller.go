@@ -73,7 +73,7 @@ type LocustTestReconciler struct {
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests/finalizers,verbs=update
-// +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;delete
+// +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
@@ -81,7 +81,8 @@ type LocustTestReconciler struct {
 // Reconcile handles LocustTest CR events.
 // It observes the test's Jobs, creates what has not been created yet and writes
 // the status that nextStatus derives from the observation. Jobs are created once:
-// a Job that disappears fails the test instead of running the load again.
+// a Job that disappears fails the test instead of running the load again. The only
+// change to a Job is to start workers that wait for the master.
 // On update: NO-OP by design (tests are immutable). Only an edit between the
 // creation of the two Jobs matters: it fails the test.
 // On deletion: Finalizer emits log + Event, then cleanup via owner references.
@@ -140,8 +141,9 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	}
 
 	// A cached LocustTest may be older than the Jobs this operator created for
-	// it. Read the current one before deciding that a Job still has to be created.
-	if !jobsCreated(locustTest) {
+	// it. Read the current one before deciding that a Job still has to be created,
+	// or that waiting workers still have to be started.
+	if locustTest.Status.Phase == locustv2.PhasePending {
 		current := &locustv2.LocustTest{}
 		if err := r.APIReader.Get(ctx, req.NamespacedName, current); err != nil {
 			return ctrl.Result{}, client.IgnoreNotFound(err)
@@ -165,14 +167,25 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 		log.Error(err, "Failed to read the Jobs of the test")
 		return ctrl.Result{}, err
 	}
+	held := obs.worker.heldBack() && !obs.worker.gone
+	if held {
+		// The cached Job may be from before the workers were started
+		if obs.worker.job, err = r.currentWorkerJob(ctx, obs.worker.job); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	if obs.worker.missing() && (held || lt.Status.StartTime == nil) {
+		// Its deletion event will say whether the workers were started
+		return ctrl.Result{RequeueAfter: missingJobGracePeriod}, nil
+	}
 
 	// Create nothing for a test that has ended, or may have: a worker Job without
 	// its master Job would be of no use.
 	jobMissing := obs.master.missing() || obs.worker.missing()
 	_, ended := decideOutcome(lt, obs)
-	var createErr error
+	var resourceErr error
 	if !ended && !jobMissing && obs.problem == nil {
-		createErr = r.createMissing(ctx, lt, &obs)
+		resourceErr = r.createMissing(ctx, lt, &obs)
 	}
 
 	var podsRequeue time.Duration
@@ -180,13 +193,17 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 		pods, requeueAfter := r.checkPodHealth(ctx, lt, obs.jobUIDs(), obs.worker.finished() == batchv1.JobFailed)
 		obs.pods, podsRequeue = &pods, requeueAfter
 	}
-	if _, ended = decideOutcome(lt, obs); ended {
+	_, ended = decideOutcome(lt, obs)
+	var startupRequeue time.Duration
+	if ended {
 		obs.masterExit, err = r.findMasterExit(ctx, lt, obs.master)
 		if err != nil && obs.master.finished() != "" && thresholds.LimitsOf(obs.master.job) != nil {
 			// An entrypoint of the image can hide the exit code of Locust. Then only the
 			// result in the pod says that a limit was exceeded.
 			return ctrl.Result{}, fmt.Errorf("failed to read the results of the test: %w", err)
 		}
+	} else if resourceErr == nil && obs.problem == nil && obs.worker.heldBack() {
+		startupRequeue, resourceErr = r.startWaitingWorkers(ctx, lt, &obs)
 	}
 
 	// Before the status, because a finished test is not looked at again
@@ -197,15 +214,15 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 
 	if err := r.updateStatus(ctx, lt, obs); err != nil {
 		log.Error(err, "Failed to update status")
-		return ctrl.Result{}, errors.Join(createErr, fmt.Errorf("failed to update status: %w", err))
+		return ctrl.Result{}, errors.Join(resourceErr, fmt.Errorf("failed to update status: %w", err))
 	}
 	if isTerminal(lt.Status.Phase) {
 		r.deletedJobs.forget(client.ObjectKeyFromObject(lt))
 		return ctrl.Result{}, nil
 	}
-	if createErr != nil {
+	if resourceErr != nil {
 		// Returning the error retries with exponential backoff
-		return ctrl.Result{}, createErr
+		return ctrl.Result{}, resourceErr
 	}
 
 	switch {
@@ -214,9 +231,18 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 	case jobMissing:
 		return ctrl.Result{RequeueAfter: missingJobGracePeriod}, nil
 	default:
-		// Set while pods are in their startup grace period
-		return ctrl.Result{RequeueAfter: podsRequeue}, nil
+		// Set while pods are in their startup grace period, and while workers wait
+		// for the master
+		return ctrl.Result{RequeueAfter: earliest(podsRequeue, startupRequeue)}, nil
 	}
+}
+
+// earliest returns the shorter of two delays, where 0 means none.
+func earliest(a, b time.Duration) time.Duration {
+	if a == 0 || b == 0 {
+		return max(a, b)
+	}
+	return min(a, b)
 }
 
 // patchFinalizers applies mutate to the operator's finalizer and sends only the

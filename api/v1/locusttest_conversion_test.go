@@ -678,12 +678,13 @@ func TestConvertAffinityToV2_StableOrder(t *testing.T) {
 	}
 }
 
-// v1 has no field for thresholds, so they are lost like the other v2-only fields.
-func TestConvertFrom_DropsThresholds(t *testing.T) {
+// v1 has no field for these, so they are lost like the other v2-only fields.
+func TestConvertFrom_DropsThresholdsAndWorkerStartup(t *testing.T) {
 	src := &v2.LocustTest{Spec: v2.LocustTestSpec{
-		Image:      "locustio/locust:2.43.3",
-		Master:     v2.MasterSpec{Command: "-f /lotest/src/test.py"},
-		Worker:     v2.WorkerSpec{Command: "-f /lotest/src/test.py", Replicas: 1},
+		Image:  "locustio/locust:2.43.3",
+		Master: v2.MasterSpec{Command: "-f /lotest/src/test.py"},
+		Worker: v2.WorkerSpec{Command: "-f /lotest/src/test.py", Replicas: 1,
+			Startup: &v2.WorkerStartupConfig{Policy: v2.StartupPolicyMasterReady}},
 		Thresholds: &v2.ThresholdsConfig{FailureRatio: "1%"},
 	}}
 
@@ -694,4 +695,5 @@ func TestConvertFrom_DropsThresholds(t *testing.T) {
 	again := &v2.LocustTest{}
 	require.NoError(t, old.ConvertTo(again))
 	assert.Nil(t, again.Spec.Thresholds)
+	assert.Nil(t, again.Spec.Worker.Startup)
 }

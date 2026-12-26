@@ -104,6 +104,44 @@ type WorkerSpec struct {
 	// ExtraArgs are additional CLI arguments appended to the command.
 	// +optional
 	ExtraArgs []string `json:"extraArgs,omitempty"`
+
+	// Startup defines when the workers start. By default they start together with
+	// the master.
+	// +optional
+	Startup *WorkerStartupConfig `json:"startup,omitempty"`
+}
+
+// StartupPolicy says when the workers of a test start.
+type StartupPolicy string
+
+const (
+	// StartupPolicyParallel starts the workers together with the master.
+	StartupPolicyParallel StartupPolicy = "Parallel"
+	// StartupPolicyMasterReady starts the workers once the master pod is ready,
+	// which means that the master accepts connections.
+	StartupPolicyMasterReady StartupPolicy = "MasterReady"
+)
+
+// WorkerStartupConfig defines when the workers of a test start.
+// +kubebuilder:validation:XValidation:rule="!has(self.timeout) || (has(self.policy) && self.policy == 'MasterReady')",message="timeout needs the policy MasterReady"
+type WorkerStartupConfig struct {
+	// Policy is Parallel to start the workers together with the master, or
+	// MasterReady to start them once the master accepts connections.
+	// +optional
+	// +kubebuilder:validation:Enum=Parallel;MasterReady
+	// +kubebuilder:default=Parallel
+	Policy StartupPolicy `json:"policy,omitempty"`
+
+	// Timeout is how long the workers wait for the master, 5m by default. It can
+	// only be set with the policy MasterReady. It counts from the start of the master
+	// container. The workers start when it has passed, even if the master is not
+	// ready.
+	// +optional
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(h|m|s|ms|us|µs|ns))+$`
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be greater than 0"
+	Timeout *metav1.Duration `json:"timeout,omitempty"`
 }
 
 // ============================================

@@ -1,0 +1,28 @@
+# Loads slowly on the master, so that workers which do not wait would be created
+# clearly before the master is ready. It sends no requests.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: e2e-master-ready-configmap
+data:
+  locustfile.py: |
+    import sys
+    import time
+
+    from locust import User, constant, task
+
+    if "--master" in sys.argv:
+        time.sleep(10)
+
+    class TestUser(User):
+        wait_time = constant(0.2)
+
+        @task
+        def hello(self):
+            self.environment.events.request.fire(
+                request_type="GET",
+                name="/",
+                response_time=200,
+                response_length=0,
+                exception=None,
+            )

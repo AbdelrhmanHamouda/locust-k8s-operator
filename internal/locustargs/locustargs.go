@@ -25,14 +25,28 @@ import (
 )
 
 const (
+	// FlagMasterBindPort sets the port on which the master listens for workers.
+	FlagMasterBindPort = "--master-bind-port"
+
 	flagFile      = "-f"
-	flagFileLong  = "--locustfile"
 	endOfOptions  = "--"
 	stdinFile     = "-"
 	fileSeparator = ","
-	// Locust accepts an option by any unique start of its name. --logfile and
-	// --loglevel start with "--lo" too.
-	shortestFileFlag = "--loc"
+)
+
+// option is an option of Locust that has a value.
+type option struct {
+	short string // "" if there is none
+	long  string
+	// Locust accepts an option by any unique start of its name
+	shortest string
+}
+
+var (
+	// --logfile and --loglevel start with "--lo" too
+	optionFile = option{short: flagFile, long: "--locustfile", shortest: "--loc"}
+	// --master-bind-host starts with "--master-bind-" too
+	optionMasterBindPort = option{long: FlagMasterBindPort, shortest: "--master-bind-p"}
 )
 
 // Reasons why the locustfile argument cannot be used.
@@ -87,45 +101,61 @@ func Split(command string) []string {
 	return args
 }
 
-// locustfileArg is the place of a locustfile argument on the command line.
-type locustfileArg struct {
+// foundArg is the place of an option on the command line.
+type foundArg struct {
 	index, length int
 	value         string
 }
 
-// findLocustfile returns the last locustfile argument, which is the one Locust
-// uses. It follows the rules of Python's argparse.
-func findLocustfile(args []string) (locustfileArg, error) {
-	var found *locustfileArg
+// findLast returns the last use of an option, which is the one that counts, or nil
+// if there is none. It returns false if a use has no value. It follows the rules
+// of Python's argparse.
+func (o option) findLast(args []string) (*foundArg, bool) {
+	var found *foundArg
 	for i := 0; i < len(args) && args[i] != endOfOptions; i++ {
 		arg := args[i]
 		name, value, joined := strings.Cut(arg, "=")
 		switch {
-		case name == flagFile, len(name) >= len(shortestFileFlag) && strings.HasPrefix(flagFileLong, name):
+		case o.short != "" && name == o.short, len(name) >= len(o.shortest) && strings.HasPrefix(o.long, name):
 			// -f=X means X for argparse, not =X
 			if joined {
-				found = &locustfileArg{index: i, length: 1, value: value}
+				found = &foundArg{index: i, length: 1, value: value}
 				continue
 			}
 			if i+1 == len(args) || (strings.HasPrefix(args[i+1], "-") && args[i+1] != stdinFile) {
-				return locustfileArg{}, ErrNoValue
+				return nil, false
 			}
-			found = &locustfileArg{index: i, length: 2, value: args[i+1]}
+			found = &foundArg{index: i, length: 2, value: args[i+1]}
 			i++
-		case strings.HasPrefix(arg, flagFile):
-			found = &locustfileArg{index: i, length: 1, value: strings.TrimPrefix(arg, flagFile)}
+		case o.short != "" && strings.HasPrefix(arg, o.short):
+			found = &foundArg{index: i, length: 1, value: strings.TrimPrefix(arg, o.short)}
 		}
 	}
+	return found, true
+}
 
+// MasterBindPort returns the value of the --master-bind-port argument, or "" if
+// there is none.
+func MasterBindPort(args []string) string {
+	if found, _ := optionMasterBindPort.findLast(args); found != nil {
+		return found.value
+	}
+	return ""
+}
+
+func findLocustfile(args []string) (foundArg, error) {
+	found, ok := optionFile.findLast(args)
 	switch {
+	case !ok:
+		return foundArg{}, ErrNoValue
 	case found == nil:
-		return locustfileArg{}, ErrNoLocustfile
+		return foundArg{}, ErrNoLocustfile
 	case strings.TrimSpace(found.value) == "":
-		return locustfileArg{}, ErrNoValue
+		return foundArg{}, ErrNoValue
 	}
 	for file := range strings.SplitSeq(found.value, fileSeparator) {
 		if strings.TrimSpace(file) == stdinFile {
-			return locustfileArg{}, ErrFetchFromMaster
+			return foundArg{}, ErrFetchFromMaster
 		}
 	}
 	return *found, nil

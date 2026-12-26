@@ -59,7 +59,7 @@ Tests move through these phases:
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: CR created
-    Pending --> Running: Both Jobs created
+    Pending --> Running: Both Jobs created, workers started
     Running --> Succeeded: Test completed (exit 0)
     Running --> Failed: Master or worker Job failed
     Running --> Failed: Pod health check failed (after grace period)
@@ -70,8 +70,8 @@ stateDiagram-v2
 
 | Phase | Meaning | What to do |
 |-------|---------|------------|
-| **Pending** | Resources creating (Service, Jobs) | If the test stays here, check the `Ready` condition. |
-| **Running** | Both Jobs exist. Pods may still be starting | Monitor worker connections and test progress. |
+| **Pending** | Resources creating (Service, Jobs), or workers [waiting for the master](../scaling/scale-workers.md#start-workers-after-the-master) | If the test stays here, check the `Ready` condition. |
+| **Running** | Both Jobs exist and the workers do not wait for the master. Pods may still be starting | Monitor worker connections and test progress. |
 | **Succeeded** | Master job completed successfully (exit code 0) | Collect results. CR can be deleted or kept for records. |
 | **Failed** | A Job failed, pods unhealthy (after 2-minute grace period), a Job was deleted, or a resource could not be created | Check the conditions, pod logs and events. The pods may still be sending load. Delete the test to stop them, and recreate it to retry. |
 
@@ -137,12 +137,15 @@ Indicates whether test resources were created successfully.
 | `False` | `SpecChanged` | The spec was edited after the master Job was created but before the worker Job. The test has failed. Delete and recreate it |
 | `False` | `JobDeleted` | A Job was deleted before it finished. The test has failed and the load is not started again |
 | `False` | `ResultUnknown` | A Job is gone and the operator does not know how it ended, for example because its TTL expired while the operator was down. The test has failed and the load is not started again |
+| `True` | `WorkerStartupTimeout` | All resources created. The master was not ready in time, so the operator started the [waiting workers](../scaling/scale-workers.md#start-workers-after-the-master) without it |
+| `False` | `WaitingForMaster` | The [workers start](../scaling/scale-workers.md#start-workers-after-the-master) when the master accepts connections. The test stays `Pending` until then |
+| `False` | `WorkerStartupInvalid` | `worker.startup` is not valid. The test has failed without running. The message says what to change |
 | `False` | `MasterDisrupted` | The master was stopped before Locust ended by itself, for example because its pod was evicted. The test has failed |
 | `False` | `ThresholdsInvalid` | The operator cannot check the thresholds of this test. It has failed without running. The message says what to change |
 | `False` | `ThresholdsFailed` | A result is above its [threshold](../configuration/set-thresholds.md). The test has failed |
 | `False` | `ThresholdsNotEvaluated` | Nobody knows whether the thresholds were met, for example because the master pod was gone before its results could be read. The test has failed. The message says why |
 
-With `ResourceForbidden`, `ResourceCreateFailed` and `WaitingForDeletion` the test stays `Pending`. The exception is a master Service that was deleted while the test is `Running` and can't be recreated. Whatever the reason, that doesn't fail the test. `Ready` becomes `True` again when the Service is back.
+With `ResourceForbidden`, `ResourceCreateFailed` and `WaitingForDeletion` the test stays `Pending`. The first two also appear if workers that waited for the master can't be started. The exception is a master Service that was deleted while the test is `Running` and can't be recreated. Whatever the reason, that doesn't fail the test. `Ready` becomes `True` again when the Service is back.
 
 #### WorkersConnected
 
@@ -152,6 +155,7 @@ Tracks how many worker pods became ready.
 |--------|--------|---------|
 | `True` | `AllWorkersConnected` | All expected worker pods became ready |
 | `False` | `WaitingForWorkers` | Initial state, waiting for worker pods |
+| `False` | `WaitingForMaster` | The workers have not been started, because they wait for the master |
 | `False` | `WorkersMissing` | Some worker pods have not become ready (message shows N/M count) |
 
 !!! note
@@ -222,7 +226,7 @@ Appears once the master Job has been created. It records which Jobs the operator
 
 #### SpecDrifted
 
-Appears when the CR spec is edited after creation, once the test has moved past the Pending phase.
+Appears when the CR spec is edited after creation, once both Jobs exist.
 
 | Status | Reason | Meaning |
 |--------|--------|---------|
@@ -384,8 +388,9 @@ kubectl wait locusttest/my-test --for=condition=TestCompleted --timeout=30m
 # Wait until the test has passed. If it fails, this waits until the timeout
 kubectl wait locusttest/my-test --for=jsonpath='{.status.phase}'=Succeeded --timeout=30m
 
-# Wait for condition
-kubectl wait locusttest/my-test --for=condition=Ready --timeout=5m
+# Wait until all resources are created. If the workers wait for the master, this
+# includes that wait, so use more than their startup timeout (default: 5m)
+kubectl wait locusttest/my-test --for=condition=Ready --timeout=10m
 
 # Print the reason, then check whether the test passed
 kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'

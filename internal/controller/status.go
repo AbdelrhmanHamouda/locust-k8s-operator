@@ -34,13 +34,16 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 const (
 	msgTestSucceeded = "Test completed successfully"
 	msgTestFailed    = "Test failed"
-	subjectLocust    = "Locust"
+	// msgWorkersNotStarted is for a test whose workers still wait for the master.
+	msgWorkersNotStarted = "Locust ended before the workers were started"
+	subjectLocust        = "Locust"
 	// msgRunAgain ends the messages of failures that need a new LocustTest.
 	msgRunAgain = "To run the test again, delete the LocustTest and create it again."
 )
@@ -298,6 +301,16 @@ func masterOutcome(lt *locustv2.LocustTest, obs observation, complete bool) outc
 			end = outcome{phase: locustv2.PhaseFailed, reason: locustv2.ReasonThresholdsNotEvaluated, message: msgCreatedWithout}
 		}
 	}
+	if obs.worker.heldBack() {
+		// Whatever Locust says, this was not the load that the test asks for. If it
+		// failed without a result, its own error says more.
+		switch {
+		case end.phase == locustv2.PhaseSucceeded:
+			end.phase, end.reason, end.message = locustv2.PhaseFailed, locustv2.ReasonResourcesFailed, msgWorkersNotStarted
+		case complete || end.results != nil:
+			end.message = strings.TrimSuffix(end.message, ".") + ". " + msgWorkersNotStarted
+		}
+	}
 	if end.phase == locustv2.PhaseFailed {
 		end.message = obs.withWorkerFailure(end.message, "")
 	}
@@ -366,12 +379,15 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 	}
 
 	end, ended := decideOutcome(lt, obs)
+	// The Job decides, not the phase: an operator that does not know this feature
+	// sets the phase to Running without starting the workers.
+	waiting := !ended && obs.worker.heldBack()
 	switch {
 	case ended:
 		st.Phase = end.phase
 		st.CompletionTime = &obs.now
 		st.Results = end.results
-		if st.StartTime == nil && obs.master.job != nil {
+		if st.StartTime == nil && obs.master.job != nil && !obs.worker.heldBack() {
 			st.StartTime = obs.master.job.Status.StartTime
 		}
 		if end.phase == locustv2.PhaseSucceeded {
@@ -380,7 +396,7 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionTrue, end.completedReason(), end.message)
 			set(locustv2.ConditionTypeReady, metav1.ConditionFalse, end.reason, end.message)
 		}
-	case bothCreated:
+	case bothCreated && !waiting:
 		st.Phase = locustv2.PhaseRunning
 		if st.StartTime == nil {
 			st.StartTime = &obs.now
@@ -392,6 +408,10 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 		// Set above
 	case obs.problem != nil:
 		set(locustv2.ConditionTypeReady, metav1.ConditionFalse, obs.problem.reason, obs.problem.message)
+	case waiting:
+		set(locustv2.ConditionTypeReady, metav1.ConditionFalse, locustv2.ReasonWaitingForMaster, waitingForMasterMessage(obs.worker.job))
+	case bothCreated && obs.worker.job != nil && resources.WorkerStartupTimedOut(obs.worker.job):
+		set(locustv2.ConditionTypeReady, metav1.ConditionTrue, locustv2.ReasonWorkerStartupTimeout, startupTimedOutMessage(obs.worker.job))
 	case bothCreated:
 		set(locustv2.ConditionTypeReady, metav1.ConditionTrue, locustv2.ReasonResourcesCreated, "All resources created")
 	default:
@@ -401,7 +421,9 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 	// Whether a worker has connected to the master is not visible from outside, so
 	// this is about ready pods. The number never goes down: workers end before the
 	// master does, and a finished test should still say how many there were.
-	if obs.worker.job != nil {
+	if waiting {
+		set(locustv2.ConditionTypeWorkersConnected, metav1.ConditionFalse, locustv2.ReasonWaitingForMaster, "The workers have not been started yet")
+	} else if obs.worker.job != nil {
 		st.ConnectedWorkers = max(st.ConnectedWorkers, obs.worker.workersReady())
 		message := fmt.Sprintf("%d/%d workers became ready", st.ConnectedWorkers, st.ExpectedWorkers)
 		if st.ConnectedWorkers >= st.ExpectedWorkers {
@@ -420,7 +442,7 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 	}
 
 	// Set SpecDrifted condition when spec was modified on an immutable test (STAB-03)
-	if lt.Generation > 1 && st.Phase != locustv2.PhasePending {
+	if lt.Generation > 1 && (bothCreated || st.Phase != locustv2.PhasePending) {
 		set(locustv2.ConditionTypeSpecDrifted, metav1.ConditionTrue, locustv2.ReasonSpecChangeIgnored,
 			"Spec changes after creation are ignored. Delete and recreate the CR to apply changes.")
 	}
@@ -492,6 +514,10 @@ func (r *LocustTestReconciler) emitStatusEvents(ctx context.Context, lt *locustv
 		switch lt.Status.Phase {
 		case locustv2.PhaseRunning:
 			r.Recorder.Event(lt, corev1.EventTypeNormal, "TestStarted", "Load test execution started")
+			if ready := meta.FindStatusCondition(lt.Status.Conditions, locustv2.ConditionTypeReady); ready != nil &&
+				ready.Reason == locustv2.ReasonWorkerStartupTimeout {
+				r.Recorder.Event(lt, corev1.EventTypeWarning, ready.Reason, ready.Message)
+			}
 		case locustv2.PhaseSucceeded:
 			r.Recorder.Event(lt, corev1.EventTypeNormal, "TestCompleted", "Load test completed successfully")
 		case locustv2.PhaseFailed:
@@ -517,7 +543,8 @@ func (r *LocustTestReconciler) emitStatusEvents(ctx context.Context, lt *locustv
 		case locustv2.ReasonJobDeleted, locustv2.ReasonResultUnknown,
 			locustv2.ReasonSpecChanged, locustv2.ReasonNameConflict,
 			locustv2.ReasonResourceInvalid, locustv2.ReasonResourceForbidden,
-			locustv2.ReasonResourceCreateFailed, locustv2.ReasonThresholdsInvalid:
+			locustv2.ReasonResourceCreateFailed, locustv2.ReasonThresholdsInvalid,
+			locustv2.ReasonWorkerStartupInvalid:
 			r.Recorder.Event(lt, corev1.EventTypeWarning, ready.Reason, ready.Message)
 			log.Info("Test has a problem", "reason", ready.Reason, "message", ready.Message)
 		}

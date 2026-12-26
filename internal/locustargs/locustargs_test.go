@@ -116,3 +116,22 @@ func TestPrependLocustfile(t *testing.T) {
 		})
 	}
 }
+
+func TestMasterBindPort(t *testing.T) {
+	for args, want := range map[string]string{
+		"":                          "",
+		"-f x.py --master-port=1":   "",
+		"--master-bind-host=1":      "",
+		"--master-bind- 1":          "", // not unique
+		"--master-bind-port=1":      "1",
+		"--master-bind-port 1 -u 5": "1",
+		"--master-bind-p=1":         "1",
+		"--master-bind-port=1 -f x.py --master-bind-port 2": "2",
+		"--master-bind-port":                           "",
+		"--master-bind-port -u 5":                      "",
+		"--master-bind-port=1 -- --master-bind-port=2": "1",
+		`"" "=2"`: "",
+	} {
+		assert.Equal(t, want, MasterBindPort(Split(args)), args)
+	}
+}

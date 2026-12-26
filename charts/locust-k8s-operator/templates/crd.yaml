@@ -4447,6 +4447,37 @@ spec:
                           More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
                         type: object
                     type: object
+                  startup:
+                    description: |-
+                      Startup defines when the workers start. By default they start together with
+                      the master.
+                    properties:
+                      policy:
+                        default: Parallel
+                        description: |-
+                          Policy is Parallel to start the workers together with the master, or
+                          MasterReady to start them once the master accepts connections.
+                        enum:
+                        - Parallel
+                        - MasterReady
+                        type: string
+                      timeout:
+                        description: |-
+                          Timeout is how long the workers wait for the master, 5m by default. It can
+                          only be set with the policy MasterReady. It counts from the start of the master
+                          container. The workers start when it has passed, even if the master is not
+                          ready.
+                        maxLength: 64
+                        pattern: ^([0-9]+(\.[0-9]+)?(h|m|s|ms|us|µs|ns))+$
+                        type: string
+                        x-kubernetes-validations:
+                        - message: must be greater than 0
+                          rule: duration(self) > duration('0s')
+                    type: object
+                    x-kubernetes-validations:
+                    - message: timeout needs the policy MasterReady
+                      rule: '!has(self.timeout) || (has(self.policy) && self.policy
+                        == ''MasterReady'')'
                 required:
                 - command
                 - replicas

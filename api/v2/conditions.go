@@ -53,9 +53,9 @@ const (
 	// reason that may pass, such as a quota or an admission policy. The operator
 	// keeps trying.
 	ReasonResourceForbidden = "ResourceForbidden"
-	// ReasonResourceCreateFailed means that creating a resource failed for any
-	// other reason, such as an admission webhook that does not answer. The
-	// operator keeps trying.
+	// ReasonResourceCreateFailed means that creating a resource, or starting
+	// workers that waited for the master, failed for any other reason, such as an
+	// admission webhook that does not answer. The operator keeps trying.
 	ReasonResourceCreateFailed = "ResourceCreateFailed"
 	// ReasonResourceInvalid means that a field of a resource has a value the API
 	// server does not accept. The test has failed, unless both Jobs already exist
@@ -74,6 +74,18 @@ const (
 	// ReasonResultUnknown means that a Job no longer exists and the operator does
 	// not know whether it finished. The test has failed.
 	ReasonResultUnknown = "ResultUnknown"
+	// ReasonWorkerStartupInvalid means that worker.startup is not valid, or does not
+	// fit the rest of the spec. The test has failed without running.
+	ReasonWorkerStartupInvalid = "WorkerStartupInvalid"
+	// ReasonWorkerStartupTimeout means that all resources are created, and that the
+	// workers were started although the master was not ready in time.
+	ReasonWorkerStartupTimeout = "WorkerStartupTimeout"
+)
+
+// Condition reasons for both the Ready and the WorkersConnected condition.
+const (
+	// ReasonWaitingForMaster means that the workers start once the master is ready.
+	ReasonWaitingForMaster = "WaitingForMaster"
 )
 
 // Condition reasons for WorkersConnected condition.

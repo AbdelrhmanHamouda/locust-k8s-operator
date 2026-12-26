@@ -65,7 +65,7 @@ The operator follows least-privilege principles. It requires specific permission
 | `services` | get, list, watch, create, delete | Master service for worker communication |
 | `pods` | get, list, watch | Monitor pod health for status reporting |
 | `events` | create, patch | Report status changes and errors |
-| `jobs` | get, list, watch, create, delete | Master and worker pods (immutable pattern) |
+| `jobs` | get, list, watch, create, patch, delete | Master and worker pods (immutable pattern). `patch` is only used to resume a worker Job that [waits for the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master) |
 | `leases` | get, list, watch, create, update, patch | Leader election (only when HA enabled) |
 | `tokenreviews` | create | Check who scrapes the metrics (only with `metrics.secure`) |
 | `subjectaccessreviews` | create | Check if the caller may read the metrics (only with `metrics.secure`) |

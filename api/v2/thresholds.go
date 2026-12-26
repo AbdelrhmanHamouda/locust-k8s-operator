@@ -92,10 +92,7 @@ func validateLimits(lt *LocustTest) error {
 // validateLocustfileArgument checks that the operator can add its script to the
 // files that Locust loads on the master.
 func validateLocustfileArgument(lt *LocustTest) error {
-	master := lt.Spec.Master
-	// The operator puts its own options between the two
-	args := slices.Concat(locustargs.Split(master.Command), []string{"--master"}, master.ExtraArgs)
-	err := locustargs.CheckLocustfile(args)
+	err := locustargs.CheckLocustfile(masterArgs(&lt.Spec.Master))
 	switch {
 	case errors.Is(err, locustargs.ErrNoLocustfile):
 		return errors.New("thresholds need the test script on the command line: " +
@@ -104,6 +101,12 @@ func validateLocustfileArgument(lt *LocustTest) error {
 		return fmt.Errorf("thresholds cannot be used with this master.command or master.extraArgs: %w", err)
 	}
 	return nil
+}
+
+// masterArgs returns what the spec adds to the command line of the master.
+func masterArgs(master *MasterSpec) []string {
+	// The operator puts its own options between the two
+	return slices.Concat(locustargs.Split(master.Command), []string{"--master"}, master.ExtraArgs)
 }
 
 func validateThresholdNames(lt *LocustTest) error {
