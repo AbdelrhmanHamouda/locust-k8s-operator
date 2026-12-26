@@ -19,7 +19,7 @@ The Locust Kubernetes Operator runs distributed Locust load tests on Kubernetes.
 - [Security Model](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/index.md): RBAC, pod security and secrets
 - [Migration from v1](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md): Upgrade notes for each version, including v1 to v2
 - [FAQ](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/index.md): Common questions and troubleshooting
-- [Compare Alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/index.md): Comparison with locustio/k8s-operator, the k6 operator and plain manifests
+- [Compare Alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/index.md): Comparison with the k6 operator and plain manifests
 
 ## Tutorials
 

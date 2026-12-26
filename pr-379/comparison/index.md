@@ -3,7 +3,7 @@
 When running Locust load tests on Kubernetes, you have four main approaches to choose from:
 
 1. **Locust Kubernetes Operator** (this project) - Full lifecycle management via Custom Resource Definition (CRD)
-1. **Official Locust Operator** ([locustio/k8s-operator](https://github.com/locustio/k8s-operator)) - Python operator from the Locust team
+1. **locustio/k8s-operator** - Locust team operator
 1. **k6 Operator** (Grafana) - Distributed k6 testing on Kubernetes
 1. **Manual Deployment** - Raw Kubernetes manifests (Deployments, Services, ConfigMaps)
 
@@ -11,7 +11,7 @@ This page helps you evaluate which approach fits your use case, with an objectiv
 
 ## Feature Comparison
 
-| Feature                        | This Operator               | Official Operator          | k6 Operator                 | Manual Deploy |
+| Feature                        | This Operator               | locustio/k8s-operator      | k6 Operator                 | Manual Deploy |
 | ------------------------------ | --------------------------- | -------------------------- | --------------------------- | ------------- |
 | Declarative CRD API            | ✓                           | ✓                          | ✓                           | ✗             |
 | Automated lifecycle            | ✓                           | ✓                          | ✓                           | ✗             |
@@ -30,11 +30,11 @@ This page helps you evaluate which approach fits your use case, with an objectiv
 | API versions supported         | v1 + v2 (opt-in conversion) | Single version             | Single version              | N/A           |
 | Documentation pages            | 20+                         | 1                          | Extensive                   | N/A           |
 
-The Official Locust Operator column was checked against the [locustio/k8s-operator source](https://github.com/locustio/k8s-operator/tree/ef9f2b7) (commit `ef9f2b7`, May 2026). Its latest release is 0.1.6, published on 14 January 2026.
+The locustio/k8s-operator column was checked against its source code (commit `ef9f2b7`, May 2026).
 
-The two operators can't share a cluster
+Don't install locustio/k8s-operator next to this operator
 
-Both operators use the `locusttests.locust.io` CRD with incompatible schemas, so install only one of them per cluster. Depending on the order, the second install fails, or both operators act on the same tests. See the [FAQ](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/#can-i-install-this-operator-alongside-locustiok8s-operator) for how to tell which one is installed and how to switch.
+It uses the same CRD name, `locusttests.locust.io`, with an incompatible schema. Its Helm chart installs over this operator without an error, and then both operators act on the same tests. If it's already in the cluster, installing this chart fails.
 
 ## Why Choose This Operator
 
@@ -70,7 +70,7 @@ All metrics measured from production deployment on AWS EKS. Container images mea
 
 **Methodology:** Measurements from production deployment on AWS EKS. Container images measured via `docker images`, memory via Kubernetes metrics-server, startup time as duration to pod Ready state.
 
-**Note:** Performance data for the Official Locust Operator and k6 Operator is not published by their maintainers.
+**Note:** Performance data for locustio/k8s-operator and k6 Operator is not published by their maintainers.
 
 ## Decision Guide
 
@@ -163,12 +163,12 @@ The Locust Kubernetes Operator provides comprehensive lifecycle management for r
 
 ______________________________________________________________________
 
-1. The CRD has OpenAPI schema validation (required `workers`, an enum for `imagePullPolicy`, either inline or ConfigMap locustfile), but there's no admission webhook. [↩](#fnref:schema "Jump back to footnote 1 in the text")
-1. There's no autoquit setting and no finished/failed phase; the master Job is deleted as soon as it completes. Locust's own flags, such as `--headless` with `--run-time`, or `--autostart` with `--autoquit`, can still be passed through `spec.args`. [↩](#fnref:ci "Jump back to footnote 2 in the text")
+1. There's no admission webhook. [↩](#fnref:schema "Jump back to footnote 1 in the text")
+1. There's no autoquit setting and no finished/failed phase; the master Job is deleted as soon as it completes. [↩](#fnref:ci "Jump back to footnote 2 in the text")
 1. The k6 operator's repository has the scaffolding for webhooks, but the default install and the Helm chart don't include one. [↩](#fnref:k6webhook "Jump back to footnote 3 in the text")
-1. There's no setting for it. Locust's own `--otel` flag can still be passed through `spec.args`, and its `OTEL_*` variables through `spec.env`. [↩](#fnref:otel "Jump back to footnote 4 in the text")
+1. There's no setting for it. [↩](#fnref:otel "Jump back to footnote 4 in the text")
 1. k6 has a built-in `opentelemetry` output for metrics, which you select with `--out` in the arguments of the `TestRun`. [↩](#fnref:k6otel "Jump back to footnote 5 in the text")
 1. `spec.env` accepts plain `name`/`value` pairs only. There's no `envFrom` or `valueFrom`, so Secrets can't be referenced. [↩](#fnref:env "Jump back to footnote 6 in the text")
-1. `spec.master.resources` and `spec.worker.resources` set requests and limits per test. There are no operator-wide defaults. [↩](#fnref:res "Jump back to footnote 7 in the text")
-1. Status has a `state` string and live statistics (RPS, fail ratio, user and worker counts) polled from the master, but no `conditions`. [↩](#fnref:status "Jump back to footnote 8 in the text")
+1. There are no operator-wide defaults. [↩](#fnref:res "Jump back to footnote 7 in the text")
+1. The status has no `conditions`. [↩](#fnref:status "Jump back to footnote 8 in the text")
 1. The chart runs a single replica with the `Recreate` strategy and doesn't install Kopf's peering resources. [↩](#fnref:ha "Jump back to footnote 9 in the text")

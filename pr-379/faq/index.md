@@ -213,43 +213,6 @@ What happens if one is missing depends on how the test uses it:
 - **Environment variables** (`env.configMapRefs`, `env.secretRefs`, `env.variables`): the pods cannot start. After the 2-minute grace period the test fails, and the `PodsHealthy` condition names the missing object. Delete the LocustTest, create the object, then create the LocustTest again. Don't create the object while the failed test still exists: its pods would start and send load, but the test stays `Failed`.
 - **Mounted files** (`testFiles`, `env.secretMounts`, `volumes`): the pods wait in `ContainerCreating`, and the test stays `Running`. The operator does not report this. `kubectl describe pod` shows a `FailedMount` event. The pods start soon after you create the missing object.
 
-## Installation
-
-### Can I install this operator alongside locustio/k8s-operator?
-
-No, use only one of them per cluster. [locustio/k8s-operator](https://github.com/locustio/k8s-operator) is a separate, Python-based operator from the Locust team. Both projects register a CRD with the same name, `locusttests.locust.io` (group `locust.io`, kind `LocustTest`), and a cluster can only hold one CRD with a given name.
-
-The schemas aren't compatible either. locustio/k8s-operator serves a single `locust.io/v1` version with fields such as `spec.workers`, `spec.args` and `spec.locustfile`. This operator stores `locust.io/v2` and also serves its own, different `v1`. What happens if you try depends on the order:
-
-- **locustio/k8s-operator first**: Installing this chart fails, because Helm doesn't take over a CRD that belongs to something else.
-- **This operator first**: The other chart installs without an error, because Helm skips a CRD from a chart's `crds/` directory if it already exists. Both operators then act on the same `LocustTest` objects.
-
-To check which one a cluster already has:
-
-```bash
-kubectl get crd locusttests.locust.io -o jsonpath='{.spec.names.shortNames}'
-# ["lotest"]      -> this operator, any release
-# ["locust","lt"] -> locustio/k8s-operator
-```
-
-To switch from one to the other, remove the current operator in this order. It deletes every `LocustTest` in the cluster, so save what you need first.
-
-1. Delete all tests while the current operator is still running. Both operators put a finalizer on their tests, and without the operator nothing removes it, so the deletion would hang:
-
-   ```bash
-   kubectl delete locusttests --all --all-namespaces
-   ```
-
-1. Uninstall the current operator with `helm uninstall`.
-
-1. Check that the CRD is gone. Uninstalling this chart [also removes the CRD](https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#uninstalling-the-chart). The CRD of locustio/k8s-operator, and that of 1.x releases of this operator, stays and you have to delete it yourself:
-
-   ```bash
-   kubectl delete crd locusttests.locust.io
-   ```
-
-[Compare alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/index.md) covers how the two operators differ.
-
 ## Migration
 
 ### Can I use v1 and v2 CRs at the same time?

@@ -58,11 +58,6 @@ It suits a long-lived Locust installation that people drive from the web UI. It'
 
 With an operator, each test is a Kubernetes object. You `kubectl apply` a `LocustTest`, the operator creates the master, workers and Service, reports progress in the object's status, and removes what it created when you delete it.
 
-There are two Locust operators. They use the same CRD name, so install only one of them per cluster (the [FAQ](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/#can-i-install-this-operator-alongside-locustiok8s-operator) explains what happens otherwise):
-
-- the **Locust Kubernetes Operator** (this project, written in Go, `locust.io/v2` API)
-- **[locustio/k8s-operator](https://github.com/locustio/k8s-operator)**, a Python operator from the Locust team (`locust.io/v1` API, release 0.1.6 from January 2026)
-
 [Compare alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/index.md) has the feature-by-feature table.
 
 ### At a glance
