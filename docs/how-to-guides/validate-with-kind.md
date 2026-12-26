@@ -61,10 +61,14 @@ helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s
 helm repo update
 helm install locust-operator locust-k8s-operator/locust-k8s-operator --namespace locust-system --create-namespace
 
-# 3. Create test
+# 3. Create a target in the cluster, and the test
+kubectl create deployment demo-target --image=nginx:1.30
+kubectl expose deployment demo-target --port=80
+kubectl rollout status deployment/demo-target --timeout=2m
 kubectl create configmap demo-test --from-literal=demo_test.py='
-from locust import HttpUser, task
+from locust import HttpUser, between, task
 class DemoUser(HttpUser):
+    wait_time = between(1, 2)
     @task
     def get_homepage(self):
         self.client.get("/")
@@ -81,7 +85,7 @@ spec:
   testFiles:
     configMapRef: demo-test
   master:
-    command: "--locustfile /lotest/src/demo_test.py --host https://httpbin.org --users 10 --spawn-rate 2 --run-time 1m"
+    command: "--locustfile /lotest/src/demo_test.py --host http://demo-target --users 10 --spawn-rate 2 --run-time 1m"
   worker:
     command: "--locustfile /lotest/src/demo_test.py"
     replicas: 2
@@ -162,9 +166,11 @@ Create a simple Locust test script as a ConfigMap:
 ```bash
 # Create the test script
 cat > demo_test.py << 'EOF'
-from locust import HttpUser, task
+from locust import HttpUser, between, task
 
 class DemoUser(HttpUser):
+    wait_time = between(1, 2)
+
     @task
     def get_homepage(self):
         # Simple test that requests the homepage
@@ -186,8 +192,9 @@ kubectl describe configmap demo-test
     You can also create the ConfigMap inline without a separate file:
     ```bash
     kubectl create configmap demo-test --from-literal=demo_test.py='
-    from locust import HttpUser, task
+    from locust import HttpUser, between, task
     class DemoUser(HttpUser):
+        wait_time = between(1, 2)
         @task
         def get_homepage(self):
             self.client.get("/")
@@ -196,7 +203,15 @@ kubectl describe configmap demo-test
 
 ### Step 4: Deploy LocustTest CR
 
-Create a `LocustTest` custom resource to run the load test:
+Start a small web server in the cluster as the target. Only send load to systems that you own or are allowed to test.
+
+```bash
+kubectl create deployment demo-target --image=nginx:1.30
+kubectl expose deployment demo-target --port=80
+kubectl rollout status deployment/demo-target --timeout=2m
+```
+
+In the same namespace, create a `LocustTest` custom resource to run the load test:
 
 ```bash
 kubectl apply -f - <<EOF
@@ -209,7 +224,7 @@ spec:
   testFiles:
     configMapRef: demo-test
   master:
-    command: "--locustfile /lotest/src/demo_test.py --host https://httpbin.org --users 10 --spawn-rate 2 --run-time 1m"
+    command: "--locustfile /lotest/src/demo_test.py --host http://demo-target --users 10 --spawn-rate 2 --run-time 1m"
   worker:
     command: "--locustfile /lotest/src/demo_test.py"
     replicas: 2
@@ -218,7 +233,7 @@ EOF
 
 This creates a distributed load test with:
 
-- **Target**: https://httpbin.org (public test API)
+- **Target**: `http://demo-target` (the web server in the cluster)
 - **Users**: 10 concurrent users
 - **Spawn rate**: 2 users per second
 - **Duration**: 1 minute
@@ -237,9 +252,9 @@ kubectl get locusttest demo -w
 
 ```
 NAME   PHASE       WORKERS   CONNECTED   AGE
-demo   Pending     2         0           2s
+demo   Pending     2                     2s
 demo   Running     2         2           15s
-demo   Succeeded   2         2           75s
+demo   Succeeded   2         2           2m20s
 ```
 
 **View detailed status:**
@@ -280,7 +295,7 @@ Then open http://localhost:8089 in your browser to see:
 - Worker status
 
 !!! note "Web UI Availability"
-    The web UI is only available while the master pod is running. After the test completes (1 minute runtime), the master pod moves to `Completed` state and port-forwarding no longer works — use `kubectl logs job/demo-master` to view the final results instead.
+    The web UI is only available while the master pod is running. After the test completes (1 minute runtime, then 60 seconds of autoquit), the master pod moves to `Completed` state and port-forwarding no longer works — use `kubectl logs job/demo-master` to view the final results instead.
 
 ### Step 7: Cleanup
 
@@ -290,8 +305,9 @@ Remove test resources and optionally the cluster:
 # Delete the test (also removes the master Job, worker Job, and Service)
 kubectl delete locusttest demo
 
-# Delete the ConfigMap
+# Delete the ConfigMap and the target
 kubectl delete configmap demo-test
+kubectl delete service,deployment demo-target
 
 # Uninstall the operator (optional)
 helm uninstall locust-operator -n locust-system

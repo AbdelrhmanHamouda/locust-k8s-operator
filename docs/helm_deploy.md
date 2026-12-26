@@ -1,6 +1,6 @@
 ---
-title: HELM Deployment
-description: Instructions on how to deploy the Locust Kubernetes Operator with HELM.
+title: Install the operator with Helm
+description: Install, configure, upgrade and uninstall the Locust Kubernetes Operator with its Helm chart, including webhooks, cert-manager, Kafka and OpenTelemetry options.
 tags:
   - deployment
   - helm
@@ -379,7 +379,9 @@ The Kafka keys `bootstrapServers` and `acl.enabled` also turn on the Kafka setti
 To upgrade an existing release to a new version, use the `helm upgrade` command:
 
 ```bash
-helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator -f my-values.yaml
+helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system \
+  -f my-values.yaml
 ```
 
 ## :material-trash-can-outline: Uninstalling the Chart
@@ -387,7 +389,7 @@ helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator -f my-value
 To uninstall and delete the `locust-operator` deployment, run:
 
 ```bash
-helm uninstall locust-operator
+helm uninstall locust-operator --namespace locust-system
 ```
 
 This command will remove all the Kubernetes components associated with the chart and delete the release.

@@ -70,11 +70,19 @@ EOF
 - **`@task(3)` and `@task(1)`**: Task weights control distribution. Weight 3 means "run 3x as often as weight 1", giving us 75%/25% split.
 - **`name` parameter**: Groups similar URLs (like `/products/42`, `/products/99`) into one statistic row. Without this, you'd see hundreds of separate rows.
 
-We're using `https://httpbin.org/anything` as a mock API - it accepts any request and returns 200, perfect for learning without deploying a real e-commerce backend.
+The `/anything` paths belong to [go-httpbin](https://github.com/mccutchen/go-httpbin), a small mock API that accepts any request there and returns 200. You'll run it in your own cluster in the next step, so you don't need a real e-commerce backend. Only send load to systems that you own or are allowed to test.
 
 ## Step 2: Deploy the test
 
-First, create the ConfigMap:
+First, start the mock API:
+
+```bash
+kubectl create deployment shop-api --image=mccutchen/go-httpbin:2.26.0
+kubectl expose deployment shop-api --port=80 --target-port=8080
+kubectl rollout status deployment/shop-api --timeout=2m
+```
+
+Then, in the same namespace, create the ConfigMap:
 
 ```bash
 kubectl create configmap ecommerce-test --from-file=ecommerce_test.py
@@ -94,7 +102,7 @@ spec:
     configMapRef: ecommerce-test
   master:
     # 100 users, spawn 10 per second, run for 5 minutes
-    command: "--locustfile /lotest/src/ecommerce_test.py --host https://httpbin.org --users 100 --spawn-rate 10 --run-time 5m"
+    command: "--locustfile /lotest/src/ecommerce_test.py --host http://shop-api --users 100 --spawn-rate 10 --run-time 5m"
   worker:
     command: "--locustfile /lotest/src/ecommerce_test.py"
     replicas: 5  # Distribute 100 users across 5 workers (~20 users each)
@@ -106,7 +114,7 @@ EOF
 - **`--users 100`**: Total simulated users across all workers
 - **`--spawn-rate 10`**: Add 10 users per second until reaching 100 (takes 10 seconds to ramp up)
 - **`--run-time 5m`**: Stop after 5 minutes
-- **`replicas: 5`**: Five worker pods distribute the load. Each worker handles ~20 users. This is a good ratio for moderate load.
+- **`replicas: 5`**: Five worker pods share the load, about 20 users each. One worker could handle this test too; five show how the load is distributed.
 
 ## Step 3: Monitor the test
 
@@ -120,11 +128,11 @@ You'll see output like:
 
 ```
 NAME             PHASE      WORKERS   CONNECTED   AGE
-ecommerce-load   Pending    5          0           2s
+ecommerce-load   Pending    5                      2s
 ecommerce-load   Running    5          1           8s
 ecommerce-load   Running    5          3           12s
 ecommerce-load   Running    5          5           18s
-ecommerce-load   Succeeded  5          5           5m22s
+ecommerce-load   Succeeded  5          5           6m25s
 ```
 
 ### What the phases mean
@@ -168,7 +176,7 @@ Open [http://localhost:8089](http://localhost:8089) and look for:
 - **Request statistics table**:
     - **RPS** (requests per second): Should be steady once all users spawn
     - **Response times**: Median, 95th percentile, and 99th percentile
-    - **Failures**: Should be 0 for this test (httpbin is reliable)
+    - **Failures**: Should be 0 for this test (the mock API answers every request with 200)
 
 - **Charts tab**:
     - **Total Requests per Second**: Shows load distribution over time
@@ -179,7 +187,7 @@ Open [http://localhost:8089](http://localhost:8089) and look for:
     - Verify all 5 workers are connected
     - Check that users are distributed across workers
 
-For a 100-user test with 2-second average wait time and 2 tasks per user cycle, expect roughly **50-75 requests per second** total.
+With 100 users that wait 2 seconds on average between requests, expect roughly **50 requests per second** in total.
 
 ## Step 5: Clean up
 
@@ -188,16 +196,17 @@ After the test completes (or if you stop it early):
 ```bash
 kubectl delete locusttest ecommerce-load
 kubectl delete configmap ecommerce-test
+kubectl delete service,deployment shop-api
 ```
 
-The operator automatically cleans up all related pods, services, and jobs when you delete the LocustTest resource.
+Deleting the LocustTest also removes its Jobs, pods and Service.
 
 ## What you learned
 
 - **Distributed architecture**: Master pod coordinates, worker pods generate load
 - **Realistic user simulation**: Task weights and wait times model real behavior
 - **Test lifecycle**: Pending → Running → Succeeded phases
-- **Resource scaling**: 5 workers for 100 users is a good baseline (~20 users per worker)
+- **Resource scaling**: 5 workers shared 100 users. How many you need depends on the request rate, see [Scale worker replicas](../how-to-guides/scaling/scale-workers.md)
 - **Monitoring**: LocustTest status shows health, web UI shows performance metrics
 
 ## Next steps

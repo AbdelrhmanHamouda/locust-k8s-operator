@@ -210,13 +210,14 @@ jobs:
           pip install \
           mkdocs-material \
           mkdocs-git-revision-date-localized-plugin \
-          mkdocs-minify-plugin
+          mkdocs-minify-plugin \
+          mkdocs-llmstxt
 
       - name: 📄 Build documentation
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python -m mkdocs build
+          python -m mkdocs build --strict
 
       - name: 📦 Upload docs build artifacts on failure
         if: failure()
