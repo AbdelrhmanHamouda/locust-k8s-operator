@@ -65,7 +65,7 @@ When deploying the operator, we recommend:
 1. **Least Privilege RBAC**: The Helm chart provides minimal required permissions by default
 2. **Read-only Root Filesystem**: Enabled by default in the operator Pod
 3. **Network Policies**: Consider adding NetworkPolicy resources to restrict operator traffic
-4. **Image Verification**: Use image digests or verify signatures (cosign) for supply chain security
+4. **Image and Chart Verification**: From version 2.4.0 on, check the image's and chart's [attestations and signature](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#verify-the-operator-image-and-chart), and pin the image by digest
 5. **Keep Updated**: Regularly update to the latest patch version for security fixes
 
 ## Disclosure Policy
@@ -128,22 +128,11 @@ When vulnerabilities are discovered:
    - GitHub Security Advisory created for significant CVEs
    - Users notified via GitHub Releases
 
-### Updating Base Image Digest
+### Base Image
 
-The Dockerfile pins the distroless base image by SHA256 digest for reproducibility and security. To update the digest:
+Release images are built with [ko](https://ko.build/) on `cgr.dev/chainguard/static`, which is set in `.ko.yaml`. The base isn't pinned to a digest, so each release picks up the current one. If the daily scan finds a vulnerability in the base of a published image, a new release fixes it once the base has the fix.
 
-```bash
-# Pull latest image
-docker pull gcr.io/distroless/static:nonroot
-
-# Get SHA256 digest
-docker inspect gcr.io/distroless/static:nonroot --format='{{index .RepoDigests 0}}'
-
-# Update Dockerfile FROM line with new digest
-# Example: FROM gcr.io/distroless/static:nonroot@sha256:abc123...
-```
-
-Dependabot will automatically create PRs when the base image updates. Review and merge these PRs promptly to stay current with security patches.
+The `Dockerfile` is only for local builds. It uses `gcr.io/distroless/static:nonroot`, also without a digest.
 
 ### False Positive Management
 

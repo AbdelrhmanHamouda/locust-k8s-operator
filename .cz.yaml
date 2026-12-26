@@ -7,5 +7,6 @@ commitizen:
   update_changelog_on_bump: true
   version: 2.3.1
   version_files:
-  - charts/locust-k8s-operator/Chart.yaml:appVersion
-  - charts/locust-k8s-operator/Chart.yaml:version
+  # Not the chart's own version. Commitizen replaces the old version as plain
+  # text, and the two differ: from 2.4.1 to 2.4.2 it would turn 2.4.15 into 2.4.25.
+  - charts/locust-k8s-operator/Chart.yaml:^appVersion

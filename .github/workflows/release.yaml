@@ -1,4 +1,17 @@
 # This workflow publishes the Docker image, the Helm chart and the OLM bundle when a new tag is pushed.
+#
+# A tag like 2.4.0 is a stable release. A tag like 2.4.0-rc.1 is a pre-release:
+# it doesn't move the image's "latest" tag or GitHub's "Latest" release, its
+# OLM bundle goes to the "candidate" channel, and it leaves the docs site alone.
+# Any other tag stops the run in the first job, and so does a version that was
+# published before. hack/release-tag.sh and hack/release-unpublished.sh make
+# those decisions, and docs/releasing.md describes the process for maintainers.
+#
+# Every job can be re-run on its own ("Re-run failed jobs").
+#
+# Actions are pinned to a commit, because a tag can be moved and these jobs
+# hold the credentials for a release. Dependabot updates the commit and the
+# version in the comment together.
 name: 🚀 Publish image & helm
 
 # Triggered on a push event for any tag.
@@ -7,7 +20,85 @@ on:
     tags:
       - "*"
 
+# One release at a time: they share the image's "latest" tag, the chart index and
+# the docs site. A run that has started is never cancelled.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Each job asks for what it needs.
+permissions: {}
+
 jobs:
+  # ============================================
+  # Tag check and chart package
+  # ============================================
+  # Publishes nothing. Every other job needs this one, so a bad tag, a version
+  # that is already out or a chart that doesn't package stops the run here. The
+  # chart is packaged once, and the jobs below publish, attest and sign that one
+  # file. "Re-run failed jobs" doesn't repackage it either, because this job has
+  # succeeded by then.
+  prepare:
+    name: 🏷️ Check tag & package chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+      olm_channel: ${{ steps.tag.outputs.olm_channel }}
+      commit_date: ${{ steps.commit.outputs.date }}
+    steps:
+      - name: 📂 Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🏷️ Classify tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: hack/release-tag.sh "$TAG" >> "$GITHUB_OUTPUT"
+
+      # A moved tag or "Re-run all jobs" would replace a published image, and
+      # the new one would pass verification just as well.
+      - name: 🚫 Refuse a published version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: hack/release-unpublished.sh "$VERSION"
+
+      - name: 🕒 Read commit date
+        id: commit
+        run: echo "date=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: 🌊 Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.0
+
+      - name: 📦 Package chart
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: |
+          chart=charts/locust-k8s-operator
+          yq -i '.annotations."artifacthub.io/prerelease" = strenv(PRERELEASE)' "$chart/Chart.yaml"
+          helm package "$chart" --app-version="$VERSION" --version="$VERSION" --destination=dist
+          helm show chart "dist/locust-k8s-operator-${VERSION}.tgz" | tee "$RUNNER_TEMP/Chart.yaml"
+          packaged="$(yq '.annotations."artifacthub.io/prerelease"' "$RUNNER_TEMP/Chart.yaml")"
+          if [ "$packaged" != "$PRERELEASE" ]; then
+            echo "::error::The packaged chart has artifacthub.io/prerelease '${packaged}', expected '${PRERELEASE}'."
+            exit 1
+          fi
+
+      - name: 📤 Stash chart package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chart
+          path: dist/*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
   # ============================================
   # Go Operator Docker Image
   # ============================================
@@ -15,73 +106,137 @@ jobs:
     name: 🐳 Publish image
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # SBOMs are generated here but uploaded to the chart release in the
-    # helm-chart-release job (avoids creating a separate bare-semver release).
+    needs: [prepare]
     permissions:
       contents: read
+    # Only the digest: GitHub drops a job output that contains a secret, and
+    # the image name might contain the Docker Hub user name.
+    outputs:
+      digest: ${{ steps.ko.outputs.digest }}
     env:
       DOCKER_IMAGE: lotest/locust-k8s-operator
     steps:
       - name: 📂 Checkout repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: 🔧 Setup Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
+      # Keep the version in sync with ci.yaml and olm-e2e.yaml, so that they
+      # test what gets released.
       - name: 🔧 Setup ko
-        uses: ko-build/setup-ko@v0.10
+        uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
+        with:
+          version: v0.19.2
 
       - name: 🔐 Login to Docker Hub
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # Pushes the version tag only. promote-latest moves "latest" at the end.
+      #
+      # ko prints the pushed reference, which ends in the digest of the
+      # multi-arch index.
       - name: 📦 Build and push with ko
+        id: ko
         env:
           KO_DOCKER_REPO: ${{ env.DOCKER_IMAGE }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          ko build ./cmd \
+          ref="$(ko build ./cmd \
             --platform=linux/amd64,linux/arm64 \
             --bare \
-            --tags=${{ github.ref_name }},latest
+            --tags="$VERSION")"
+          echo "Pushed ${ref}"
+          digest="${ref##*@}"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Couldn't read the image digest from ko's output."
+            exit 1
+          fi
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
+  # Generated here but uploaded to the chart release in the attach-sboms job
+  # (avoids creating a separate bare-semver release). A separate job from the
+  # one above, so that a Trivy problem doesn't mean building the image again.
+  #
+  # Trivy reads one platform of a multi-arch image, the runner's by default, so
+  # the SBOMs describe the linux/amd64 image.
+  sbom:
+    name: 📋 Generate SBOMs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [prepare, publish-image]
+    permissions:
+      contents: read
+    env:
+      IMAGE: docker.io/lotest/locust-k8s-operator@${{ needs.publish-image.outputs.digest }}
+    steps:
       - name: 📋 Generate SBOM (SPDX format)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}
+          image-ref: ${{ env.IMAGE }}
           format: spdx-json
           output: sbom-spdx.json
 
       - name: 📋 Generate SBOM (CycloneDX format)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}
+          image-ref: ${{ env.IMAGE }}
           format: cyclonedx
           output: sbom-cyclonedx.json
 
       - name: 📤 Stash SBOMs for chart release job
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sboms
           path: |
             sbom-spdx.json
             sbom-cyclonedx.json
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
+
+  # Signs a build provenance attestation for the image ko pushed, by digest.
+  # It goes to GitHub and, next to the image, to Docker Hub. A separate job, so
+  # that only this one gets an OIDC token, and so that a Sigstore problem can be
+  # fixed by re-running it, without building the image again.
+  attest-image:
+    name: 🔏 Attest image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [publish-image]
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: 🔐 Login to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Storage records only exist for organisations.
+      - name: 🔏 Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: docker.io/lotest/locust-k8s-operator
+          subject-digest: ${{ needs.publish-image.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
 
   helm-chart-release:
     name: 🌊 Publish Helm chart
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [publish-image]
+    needs: [prepare, publish-image]
     permissions:
       contents: write
     steps:
       - name: 📂 Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -90,39 +245,110 @@ jobs:
           git config user.name "$GITHUB_ACTOR"
           git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
 
-      - name: 🌊 Install Helm
-        uses: azure/setup-helm@v5
+      - name: 📥 Fetch chart package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          version: v3.22.0
+          name: chart
+          path: .cr-release-packages
 
-      - name: 📦 Custom packaging
+      # With an empty CR_PRE_RELEASE, chart-releaser would publish a candidate as
+      # a normal release, mark it "Latest" and report success.
+      - name: 🚧 Check pre-release flag
+        env:
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
-          VERSION=${{github.ref_name}}
-          rm -rf .cr-release-packages
-          mkdir -p .cr-release-packages
-          helm package charts/locust-k8s-operator --app-version=${VERSION} --version=${VERSION} --destination=.cr-release-packages
+          case "$PRERELEASE" in
+            true|false) ;;
+            *)
+              echo "::error::The prepare job gave prerelease '${PRERELEASE}', expected 'true' or 'false'."
+              exit 1 ;;
+          esac
 
       # Pin to v1.5.0 - last stable version with skip_packaging before v1.6.0 bug
       # v1.6.0+ introduced latest_tag unbound-variable regression (cr.sh:111) that
       # fails the job after the chart is already published to gh-pages.
       # See: https://github.com/helm/chart-releaser-action/issues/171
       # Also pinned via .github/dependabot.yml ignore rule to prevent re-bumping.
+      #
+      # "version" is the chart-releaser binary, not the action. The action's
+      # default, v1.5.0, can't mark a release as a pre-release. With
+      # CR_PRE_RELEASE, v1.10.1 does that and also keeps the release from
+      # becoming "Latest". Don't set CR_MAKE_RELEASE_LATEST as well:
+      # chart-releaser refuses the two together.
+      #
+      # Safe to re-run. chart-releaser creates the release as a draft, uploads
+      # the chart, then publishes it. If it stops in between, only a draft is
+      # left, and a re-run makes a new release. If the release is out but the
+      # index isn't updated, CR_SKIP_EXISTING lets a re-run go on to the index.
       - name: 🎉 Run chart-releaser
-        uses: helm/chart-releaser-action@v1.5.0
+        uses: helm/chart-releaser-action@be16258da8010256c6e82849661221415f031968 # v1.5.0
         with:
+          version: v1.10.1
           skip_packaging: true
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          CR_PRE_RELEASE: ${{ needs.prepare.outputs.prerelease }}
+          CR_SKIP_EXISTING: "true"
 
-      - name: 📥 Fetch SBOMs from publish-image job
-        uses: actions/download-artifact@v8
+      # chart-releaser can succeed without a usable result: with
+      # CR_SKIP_EXISTING it accepts a published release that has no chart
+      # package, and then leaves the version out of the index.
+      - name: ✅ Check GitHub release and chart index
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          release="locust-k8s-operator-${VERSION}"
+          for attempt in 1 2 3; do
+            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${release}" > "$RUNNER_TEMP/release.json"; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "::error::Couldn't read the published release ${release}."
+              exit 1
+            fi
+            sleep 5
+          done
+          jq '{draft, prerelease, assets: [.assets[] | {name, state}]}' "$RUNNER_TEMP/release.json"
+          if ! jq -e --arg prerelease "$PRERELEASE" --arg package "${release}.tgz" '
+            (.draft | not)
+            and (.prerelease | tostring) == $prerelease
+            and any(.assets[]; .name == $package and .state == "uploaded")
+          ' "$RUNNER_TEMP/release.json" > /dev/null; then
+            echo "::error::Release ${release} should be published, have prerelease '${PRERELEASE}' and contain ${release}.tgz."
+            exit 1
+          fi
+
+          # From the branch, because the GitHub Pages site lags behind it.
+          git fetch --quiet origin gh-pages
+          git show FETCH_HEAD:index.yaml > "$RUNNER_TEMP/index.yaml"
+          indexed="$(yq '.entries."locust-k8s-operator"[] | select(.version == strenv(VERSION)) | .digest' "$RUNNER_TEMP/index.yaml")"
+          packaged="$(sha256sum ".cr-release-packages/${release}.tgz" | cut -d ' ' -f 1)"
+          if [ "$indexed" != "$packaged" ]; then
+            echo "::error::The chart index on gh-pages has digest '${indexed}' for ${VERSION}, expected '${packaged}'."
+            exit 1
+          fi
+
+  # Not part of the job above, so that a failed upload doesn't hold up the jobs
+  # that only need the chart.
+  attach-sboms:
+    name: 📋 Attach SBOMs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [prepare, sbom, helm-chart-release]
+    permissions:
+      contents: write
+    steps:
+      - name: 📥 Fetch SBOMs from sbom job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sboms
 
       - name: 📦 Attach SBOMs to chart release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: locust-k8s-operator-${{ github.ref_name }}
+          tag_name: locust-k8s-operator-${{ needs.prepare.outputs.version }}
           files: |
             sbom-spdx.json
             sbom-cyclonedx.json
@@ -130,9 +356,121 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  attest-chart:
+    name: 🔏 Attest Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [helm-chart-release]
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: 📥 Fetch chart package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chart
+          path: dist
+
+      - name: 🔏 Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.tgz
+
+  # ============================================
+  # Signed OCI chart
+  # ============================================
+  # A second copy of the chart, for Helm's OCI support. The Helm repository on
+  # GitHub Pages stays the primary channel, and nothing depends on this job, so
+  # a ghcr.io or Sigstore problem can't affect it.
+  #
+  # Safe to re-run. Helm records the file's modification time in the OCI
+  # manifest, so it is set to the commit date: pushing the same file again gives
+  # the same digest. Signing again adds a second valid signature.
+  publish-oci-chart:
+    name: 🌊 Publish & sign OCI chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [prepare, helm-chart-release]
+    permissions:
+      packages: write
+      id-token: write
+    env:
+      # Must be lower case.
+      OCI_NAMESPACE: ghcr.io/abdelrhmanhamouda/charts
+    steps:
+      - name: 📥 Fetch chart package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chart
+          path: dist
+
+      - name: 🌊 Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.0
+
+      # Artifact Hub marks a chart as signed when it finds cosign's own
+      # signature on it; a provenance attestation doesn't count. cosign v3
+      # stores a Sigstore bundle with the predicate type
+      # https://sigstore.dev/cosign/sign/v1, which is what Artifact Hub looks
+      # for. The installer's release decides the cosign version.
+      - name: 🔧 Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Helm falls back to Docker's credentials, so this covers both tools.
+      - name: 🔐 Login to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 📤 Push chart
+        id: push
+        shell: bash # Adds pipefail, so a failed push isn't hidden by tee.
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT_DATE: ${{ needs.prepare.outputs.commit_date }}
+        run: |
+          package="dist/locust-k8s-operator-${VERSION}.tgz"
+          touch -d "$COMMIT_DATE" "$package"
+          helm push "$package" "oci://${OCI_NAMESPACE}" 2>&1 | tee "$RUNNER_TEMP/push.log"
+          digest="$(awk '$1 == "Digest:" { print $2 }' "$RUNNER_TEMP/push.log")"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Couldn't read the chart digest from helm's output."
+            exit 1
+          fi
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: ✍️ Sign chart
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${OCI_NAMESPACE}/locust-k8s-operator@${DIGEST}"
+
+      # The same check docs/security.md gives to users.
+      - name: ✅ Verify signature
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign verify "${OCI_NAMESPACE}/locust-k8s-operator@${DIGEST}" \
+            --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
   # ============================================
   # OLM bundle
   # ============================================
+  # Installs the bundle for this tag through OLM on kind, with the image
+  # published above, before it gets attached to the release.
+  olm-e2e:
+    name: 🧩 OLM install test
+    needs: [prepare, publish-image]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/olm-e2e.yaml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      channel: ${{ needs.prepare.outputs.olm_channel }}
+
   # Generated from the release tag, so its CRD, RBAC and manager args match
   # the image published above. Attached to the chart release as a tarball
   # (bundle/ + bundle.Dockerfile) for OperatorHub submissions.
@@ -140,50 +478,88 @@ jobs:
     name: 📦 Attach OLM bundle
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The image must exist, and chart-releaser creates the GitHub release.
-    needs: [publish-image, helm-chart-release]
+    # The image must exist, chart-releaser creates the GitHub release, and
+    # a bundle that doesn't install through OLM isn't attached.
+    needs: [prepare, publish-image, helm-chart-release, olm-e2e]
     permissions:
       contents: write
     env:
-      VERSION: ${{ github.ref_name }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      CHANNEL: ${{ needs.prepare.outputs.olm_channel }}
     steps:
       - name: 📂 Checkout tag
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: 🔧 Setup Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
       - name: 🛠️ Generate and validate bundle
-        run: make bundle VERSION="$VERSION"
+        run: make bundle VERSION="$VERSION" CHANNELS="$CHANNEL"
 
       - name: 📦 Package bundle
         run: tar -czf "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz" bundle bundle.Dockerfile
 
       - name: 📤 Attach bundle to chart release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: locust-k8s-operator-${{ github.ref_name }}
-          files: locust-k8s-operator-olm-bundle-${{ github.ref_name }}.tar.gz
+          tag_name: locust-k8s-operator-${{ needs.prepare.outputs.version }}
+          files: locust-k8s-operator-olm-bundle-${{ needs.prepare.outputs.version }}.tar.gz
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ============================================
+  # "latest" image tag
+  # ============================================
+  # Last, so that "latest" only moves once the image is attested, the chart is
+  # out and the OLM install works. It points at the same digest, so the image
+  # isn't built again and the attestation covers "latest" too.
+  promote-latest:
+    name: 🐳 Move latest tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [prepare, publish-image, attest-image, helm-chart-release, olm-e2e]
+    if: needs.prepare.outputs.prerelease == 'false'
+    permissions: {}
+    env:
+      IMAGE: docker.io/lotest/locust-k8s-operator
+      DIGEST: ${{ needs.publish-image.outputs.digest }}
+    steps:
+      - name: 🔐 Login to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: 🐳 Point latest at this release
+        run: |
+          docker buildx imagetools create --tag "${IMAGE}:latest" "${IMAGE}@${DIGEST}"
+          latest="$(docker buildx imagetools inspect "${IMAGE}:latest" --format '{{.Manifest.Digest}}')"
+          if [ "$latest" != "$DIGEST" ]; then
+            echo "::error::${IMAGE}:latest is ${latest}, expected ${DIGEST}."
+            exit 1
+          fi
 
   docs-release:
     name: 📚 Publish documentation
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The site has one version, which describes the latest stable release, so it
+    # waits until the chart it tells people to install is out.
+    needs: [prepare, helm-chart-release]
+    if: needs.prepare.outputs.prerelease == 'false'
     permissions:
       contents: write
     steps:
       - name: 📂 Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: 🐍 Setup python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.x
 
@@ -210,7 +586,7 @@ jobs:
           cp artifacthub-repo.yml ./site/
 
       - name: 🚀 Deploy documentation
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./site

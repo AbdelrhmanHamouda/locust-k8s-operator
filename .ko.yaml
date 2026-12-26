@@ -1,0 +1,8 @@
+# ko builds the operator image, for a release (release.yaml) and in CI.
+#
+# Set here because ko's own default isn't stable: newer versions changed it to
+# static:latest-tzdata. This is the base that 2.3.1 was built on.
+#
+# Not pinned to a digest on purpose. Nothing would update the digest, and each
+# release should pick up the latest fixes in the base.
+defaultBaseImage: cgr.dev/chainguard/static:latest

@@ -37,6 +37,28 @@ helm install my-locust-operator locust-k8s-operator/locust-k8s-operator \
   --set otelCollector.enabled=true
 ```
 
+### Install from the OCI registry
+
+From version 2.4.0 on, the same chart package is also on `ghcr.io`:
+
+```bash
+helm install my-locust-operator \
+  oci://ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator --version 2.4.0
+```
+
+### Verify the chart
+
+The chart on `ghcr.io` is signed with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) (3.x) by this repository's release workflow:
+
+```bash
+VERSION=2.4.0
+cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" \
+  --certificate-identity "https://github.com/AbdelrhmanHamouda/locust-k8s-operator/.github/workflows/release.yaml@refs/tags/${VERSION}" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The image and the chart package also have build provenance attestations. See [how to verify them](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#verify-the-operator-image-and-chart).
+
 ## ⚙️ Configuration
 
 ### Key Values

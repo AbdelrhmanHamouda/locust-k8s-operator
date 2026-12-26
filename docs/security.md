@@ -291,7 +291,7 @@ containerSecurityContext:
   readOnlyRootFilesystem: true
 ```
 
-The operator image (`distroless/static:nonroot`) runs as UID 65532 by default via its image metadata. No explicit `runAsUser` is needed in the pod security context — on OpenShift, this allows the SCC to assign a UID from the namespace's allocated range.
+The operator image (built on `cgr.dev/chainguard/static`) runs as UID 65532 by default via its image metadata. No explicit `runAsUser` is needed in the pod security context — on OpenShift, this allows the SCC to assign a UID from the namespace's allocated range.
 
 These settings are enabled by default in the Helm chart. No additional configuration is required.
 
@@ -418,6 +418,65 @@ trivy image locustio/locust:2.43.3
 ```
 
 Build custom hardened images if the official image doesn't meet security requirements.
+
+### Verify the Operator Image and Chart
+
+From version 2.4.0 on, you can check that the operator image and the Helm chart were built by this repository's release workflow for the tag of that version. Older versions have no attestations or signatures.
+
+| Artifact | What to check | Tool |
+|----------|---------------|------|
+| Image on Docker Hub | Build provenance attestation | [GitHub CLI](https://cli.github.com/) |
+| Chart package (`.tgz`) | Build provenance attestation | GitHub CLI |
+| Chart on `ghcr.io` | Signature | [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3.x |
+
+There is no public key to download. The certificate behind each signature names the workflow file and the tag it ran for, and the commands below check both. Set the version you want to check first:
+
+```bash
+VERSION=2.4.0
+IDENTITY="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/.github/workflows/release.yaml@refs/tags/${VERSION}"
+ISSUER="https://token.actions.githubusercontent.com"
+```
+
+**Image.** The GitHub CLI needs you to be logged in (`gh auth login`):
+
+```bash
+gh attestation verify "oci://docker.io/lotest/locust-k8s-operator:${VERSION}" \
+  --repo AbdelrhmanHamouda/locust-k8s-operator \
+  --cert-identity "$IDENTITY" \
+  --cert-oidc-issuer "$ISSUER"
+```
+
+The attestation covers the multi-architecture image index, which is what the tag points to. The attestation is also stored on Docker Hub next to the image; add `--bundle-from-oci` to read it from there.
+
+A tag can be moved later, a digest can't. To run exactly the image you checked, pin the digest that the command prints. With the chart, add it to the tag:
+
+```bash
+helm install locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system --create-namespace --version "$VERSION" \
+  --set image.tag='2.4.0@sha256:...'
+```
+
+**Chart package.** This works for a package from the Helm repository or from `ghcr.io`, because it's the same file:
+
+```bash
+helm pull locust-k8s-operator/locust-k8s-operator --version "$VERSION"
+gh attestation verify "locust-k8s-operator-${VERSION}.tgz" \
+  --repo AbdelrhmanHamouda/locust-k8s-operator \
+  --cert-identity "$IDENTITY" \
+  --cert-oidc-issuer "$ISSUER"
+```
+
+**Chart on `ghcr.io`:**
+
+```bash
+cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" \
+  --certificate-identity "$IDENTITY" \
+  --certificate-oidc-issuer "$ISSUER"
+```
+
+cosign 2.x can't find this kind of signature and reports that there are no signatures.
+
+Each command exits with an error if the check fails.
 
 ## Audit and Compliance
 

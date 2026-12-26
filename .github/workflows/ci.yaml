@@ -35,6 +35,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # They decide whether release.yaml publishes a tag, and what. No Go
+      # involved, they're here to fail before the long steps.
+      - name: 🏷️ Test release scripts
+        run: |
+          hack/release-tag_test.sh
+          hack/release-unpublished_test.sh
+
       - name: 📥 Download dependencies
         run: go mod download
 
@@ -136,6 +143,8 @@ jobs:
 
       - name: 🛠️ Install ko
         uses: ko-build/setup-ko@v0.10
+        with:
+          version: v0.19.2 # Keep in sync with release.yaml
 
       - name: 🐳 Build operator image with ko
         env:
@@ -249,6 +258,8 @@ jobs:
 
       - name: 🛠️ Install ko
         uses: ko-build/setup-ko@v0.10
+        with:
+          version: v0.19.2 # Keep in sync with release.yaml
 
       - name: 🐳 Build operator image with ko
         env:
