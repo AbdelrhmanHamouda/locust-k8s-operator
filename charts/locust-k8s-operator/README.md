@@ -2,18 +2,14 @@
 
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/locust-k8s-operator)](https://artifacthub.io/packages/helm/locust-k8s-operator/locust-k8s-operator)
 
-Production-ready Kubernetes operator for distributed Locust load testing with native OpenTelemetry support, high availability, and support for v1 manifests.
+Kubernetes operator for distributed Locust load tests. A test is a `LocustTest` custom resource.
 
-## ✨ Features
+- Metrics of the tests for Prometheus, or traces and metrics with OpenTelemetry and an optional collector deployment
+- Two operator replicas with leader election by default
+- An optional conversion webhook that accepts `locust.io/v1` manifests
+- A test with a failed pod fails, and its status says why
 
-- **🚀 Complete Go Rewrite**: 4x memory reduction, 60x faster startup
-- **📊 Native OpenTelemetry**: Built-in metrics, traces, and optional collector deployment
-- **🔒 High Availability**: Leader election support for multi-replica deployments
-- **🔄 v1 Manifests Still Work**: An optional conversion webhook accepts `locust.io/v1`
-- **💚 Pod Health Monitoring**: A test with a failed pod fails, and its status says why
-- **🛡️ Production-Ready**: Comprehensive RBAC, security contexts, and resource management
-
-## 📦 Installation
+## Installation
 
 ### Prerequisites
 
@@ -23,18 +19,9 @@ Production-ready Kubernetes operator for distributed Locust load testing with na
 ### Quick Start
 
 ```bash
-# Add the Helm repository
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator
-
-# Update repository
 helm repo update
-
-# Install the operator
 helm install my-locust-operator locust-k8s-operator/locust-k8s-operator
-
-# Install with OpenTelemetry collector
-helm install my-locust-operator locust-k8s-operator/locust-k8s-operator \
-  --set otelCollector.enabled=true
 ```
 
 ### Install from the OCI registry
@@ -59,7 +46,7 @@ cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" 
 
 The image and the chart package also have build provenance attestations. See [how to verify them](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#verify-the-operator-image-and-chart).
 
-## ⚙️ Configuration
+## Configuration
 
 ### Key Values
 
@@ -77,16 +64,14 @@ The image and the chart package also have build provenance attestations. See [ho
 | `locustPods.metricsExporter.serviceMonitor.enabled` | ServiceMonitor for the Locust tests | `false` |
 | `locustPods.metricsExporter.podMonitor.enabled` | PodMonitor for the Locust tests (instead of the ServiceMonitor) | `false` |
 
-### Example: Production Deployment with HA
+### Example: Webhooks and an OpenTelemetry collector
 
-```bash
-helm install locust-operator locust-k8s-operator/locust-k8s-operator \
-  --set replicaCount=3 \
-  --set leaderElection.enabled=true \
-  --set webhook.enabled=true \
-  --set webhook.certManager.enabled=true \
-  --set otelCollector.enabled=true \
-  --set resources.limits.memory=256Mi
+```yaml
+webhook:
+  enabled: true  # Needs cert-manager in the cluster
+
+otelCollector:
+  enabled: true
 ```
 
 ### Example: Scraping with kube-prometheus-stack
@@ -109,7 +94,7 @@ locustPods:
 
 The monitors need the Prometheus Operator CRDs. Each block also takes `namespace`, `interval`, `scrapeTimeout`, `relabelings` and `metricRelabelings`. Tests in OpenTelemetry mode have no exporter, so the monitors don't find them. See the [metrics documentation](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/) for details.
 
-## 🔄 Migrating from v1.x
+## Migrating from v1.x
 
 Your v1 manifests keep working if you enable the conversion webhook, which needs cert-manager. `LocustTest` objects that already exist in the cluster don't carry over: delete them before the upgrade, and create the ones you need again afterwards.
 
@@ -117,21 +102,15 @@ The 1.x chart installed the CRD outside the Helm release, so a plain `helm upgra
 
 The `config.*` values of the v1 chart are deprecated but still work. An old key applies only while the new key has its default value; otherwise the new key wins. Setting a new key to its default therefore does not override the old one, so delete old keys once you have moved them.
 
-## 📚 Documentation
+## Documentation
 
 - **Full Documentation**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/
 - **Getting Started**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/
-- **Migration Guide**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/
+- **All Helm values**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#configuration
 - **API Reference**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/
+- **Issues**: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues
+- **Contributing**: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md
 
-## 🐛 Support
-
-- **GitHub Issues**: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues
-
-## 📝 License
+## License
 
 Apache-2.0
-
-## 🙏 Contributing
-
-Contributions are welcome! Please see our [Contributing Guide](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md).

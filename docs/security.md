@@ -10,18 +10,16 @@ tags:
 
 # Security Best Practices
 
-This guide covers security best practices for deploying and operating the Locust Kubernetes Operator in production environments. It provides practical examples for RBAC configuration, secret management, and security hardening.
-
 ## Admission Webhook (Defense in Depth)
 
 The operator ships a v2 ValidatingWebhookConfiguration that enforces
 invariants the reconciler does **not** re-check, including:
 
-- **Reserved secret-mount path conflicts** (`/lotest/src`, `/opt/locust/lib`)
-  — prevents a CR author from shadowing operator-injected paths with
+- **Reserved secret-mount path conflicts** (`/lotest/src`, `/opt/locust/lib`):
+  prevents a CR author from shadowing operator-injected paths with
   arbitrary cluster Secrets.
 - **Reserved volume name prefixes** (`secret-*`, `locust-lib`,
-  `<cr>-master`, `<cr>-worker`) — prevents overriding operator-managed
+  `<cr>-master`, `<cr>-worker`): prevents overriding operator-managed
   volume mounts.
 - **DNS-label length** on the CR name.
 - **OpenTelemetry config** validation.
@@ -44,18 +42,12 @@ webhook:
 
 This requires cert-manager. See
 [Helm Deploy → Webhook Configuration](./helm_deploy.md#webhook-configuration-optional)
-for the full set-up.
-
-### When defaults are sufficient
-
-With a small, trusted set of LocustTest writers, the default (webhook-off)
-posture is reasonable and saves the cert-manager dependency.
+for the full set-up. If you trust everyone who can write LocustTests, the
+default is reasonable and saves the cert-manager dependency.
 
 ## Operator RBAC Permissions
 
 ### What the Operator Needs
-
-The operator follows least-privilege principles. It requires specific permissions to manage LocustTest resources and create load test infrastructure.
 
 | Resource | Verbs | Purpose |
 |----------|-------|---------|
@@ -83,13 +75,11 @@ The operator supports two RBAC modes:
 
 - Operator manages LocustTest CRs in **all namespaces**
 - Use when multiple teams share one operator deployment
-- Typical for platform teams managing centralized performance testing
 
 **Role** (`k8s.clusterRole.enabled: false`)
 
 - Operator limited to its **deployment namespace**. It ignores LocustTests in other namespaces
 - Use for single-tenant deployments or strict namespace isolation
-- Typical for security-sensitive environments
 
 Configure the mode in Helm values:
 
@@ -113,7 +103,7 @@ This limits the operator, not the installation. The chart installs the CRD in bo
 
 ### User RBAC for Test Creators
 
-Users who create and manage LocustTest CRs need different permissions than the operator itself. Here are minimal RBAC examples:
+Users who create and manage LocustTest CRs need different permissions than the operator itself. These are minimal examples:
 
 **Test Creator Role** (create and manage performance tests):
 
@@ -175,44 +165,13 @@ rules:
     verbs: ["get", "list", "watch"]
 ```
 
-Users with this role can monitor test status and view logs but cannot create or modify tests.
-
 ## Secret Management
 
-### Injecting Secrets into Tests
-
-You can inject secrets into Locust test pods in these ways:
-
-| Method | Best For | Configuration |
-|--------|----------|---------------|
-| **Secret environment variables** (`env.secretRefs`) | API keys, tokens, passwords | Mounts all keys from a Secret as environment variables |
-| **Secret file mounts** (`env.secretMounts`) | Certificates, key files, config files | Mounts Secret keys as files in the container filesystem |
-| **Individual secret references** (`env.variables[].valueFrom.secretKeyRef`) | Specific keys from a secret | Fine-grained control over which keys to inject |
-
-**Quick Example** (secret environment variables):
-
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-spec:
-  image: locustio/locust:2.43.3
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 5
-  env:
-    secretRefs:
-      - name: api-credentials  # All keys become env vars
-```
-
-See [Inject secrets and configuration into test pods](how-to-guides/security/inject-secrets.md) for detailed examples.
+See [Inject secrets and configuration into test pods](how-to-guides/security/inject-secrets.md) for the ways to pass a Secret to a test, as environment variables or as files.
 
 ### Secret Rotation
 
-Because tests are immutable, running tests continue to use the secret values they started with. Secret rotation requires recreating the test.
-
-**Rotation Process:**
+Because tests are immutable, running tests continue to use the secret values they started with. Secret rotation requires recreating the test:
 
 1. **Update the Secret** in Kubernetes with new credentials:
    ```bash
@@ -226,23 +185,18 @@ Because tests are immutable, running tests continue to use the secret values the
    kubectl delete locusttest my-test
    ```
 
-3. **Recreate the LocustTest CR** — new pods pick up updated secret values:
+3. **Recreate the LocustTest CR**. The new pods pick up the updated values:
    ```bash
    kubectl apply -f locusttest.yaml
    ```
 
-!!! tip "Scheduled Rotation"
-    For automated secret rotation, integrate with external secrets management tools (see next section) that synchronize secrets on a schedule.
-
 ### External Secrets Integration
 
-The operator works seamlessly with [External Secrets Operator](https://external-secrets.io/) for automatic secret synchronization from external secrets managers (AWS Secrets Manager, HashiCorp Vault, Google Secret Manager, Azure Key Vault, etc.).
-
-**Example** (AWS Secrets Manager integration):
+The operator doesn't care how Secrets are created. This example uses the [External Secrets Operator](https://external-secrets.io/) to sync a Secret from AWS Secrets Manager:
 
 ```yaml
 # ExternalSecret syncs from AWS Secrets Manager to a K8s Secret
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: load-test-credentials
@@ -261,32 +215,21 @@ spec:
     - secretKey: DB_PASSWORD
       remoteRef:
         key: /perf-testing/db-password
----
-# LocustTest references the synced Secret
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: my-test
-spec:
-  image: locustio/locust:2.43.3
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 5
-  env:
-    secretRefs:
-      - name: load-test-credentials  # Uses synced Secret
 ```
 
-!!! tip "Secret Source Agnostic"
-    The operator doesn't care how Secrets are created. You can use External Secrets Operator, Sealed Secrets, Vault Agent, manual `kubectl create secret`, or any other method.
+Then name the synced Secret in `spec.env` of the LocustTest:
+
+```yaml
+env:
+  secretRefs:
+    - name: load-test-credentials
+```
 
 ## Pod Security
 
 ### Operator Pod Security
 
-The operator deployment runs with a hardened security context by default, meeting Kubernetes Pod Security Standards **"restricted"** profile:
+By default, the operator pods meet the **restricted** profile of the Kubernetes Pod Security Standards:
 
 ```yaml
 # From values.yaml (default configuration)
@@ -302,113 +245,19 @@ containerSecurityContext:
   readOnlyRootFilesystem: true
 ```
 
-The operator image (built on `cgr.dev/chainguard/static`) runs as UID 65532 by default via its image metadata. No explicit `runAsUser` is needed in the pod security context — on OpenShift, this allows the SCC to assign a UID from the namespace's allocated range.
-
-These settings are enabled by default in the Helm chart. No additional configuration is required.
+The operator image (built on `cgr.dev/chainguard/static`) runs as UID 65532 by default via its image metadata. No explicit `runAsUser` is needed in the pod security context. On OpenShift, this allows the SCC to assign a UID from the namespace's allocated range.
 
 ### Test Pod Security
 
-Test pods run the user-provided Locust image. Security depends on the image you use.
-
-**Recommendations:**
-
-- Use the official `locustio/locust` image or build a hardened variant
-- Avoid running test containers as root
-- Set resource limits to prevent resource exhaustion:
-  ```yaml
-  master:
-    resources:
-      limits:
-        cpu: 2000m
-        memory: 2Gi
-  worker:
-    resources:
-      limits:
-        cpu: 1000m
-        memory: 1Gi
-  ```
-
-Test pods receive a default security context from the operator (seccomp `RuntimeDefault` profile). To customize the security context for test pods, use the `spec.security` field on the LocustTest CR. See [Configure pod security settings](how-to-guides/security/configure-pod-security.md) for details.
+Test pods run the Locust image you provide, so their security depends on that image as well. The operator only sets the seccomp profile `RuntimeDefault`. To run them as non-root or to restrict them further, use the `spec.security` field of the LocustTest. See [Configure pod security settings](how-to-guides/security/configure-pod-security.md).
 
 ## Network Security
 
-### Master-Worker Communication
+The workers connect to the master on port 5557. The web UI of the master is on port 8089. **Do not expose port 8089 externally**. Use `kubectl port-forward` for temporary access.
 
-Master and worker pods communicate internally within the cluster:
-
-- **Port 5557**: Master listens for worker connections (internal only)
-- **Port 8089**: Web UI on master pod (use port-forward for access)
-
-For production use:
-
-- **Do not expose port 8089 externally** — use `kubectl port-forward` for temporary access
-- If using NetworkPolicies, ensure master and worker pods can communicate
-
-### NetworkPolicy Example
-
-Allow incoming traffic only from pods of the same test, and from Prometheus for the metrics:
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: locust-internal
-  namespace: performance-testing
-spec:
-  podSelector:
-    matchLabels:
-      performance-test-name: my-test
-  policyTypes:
-    - Ingress
-    - Egress
-  ingress:
-    # Allow communication between pods in the same test
-    - from:
-        - podSelector:
-            matchLabels:
-              performance-test-name: my-test
-      ports:
-        - port: 5557  # Worker -> Master
-        - port: 8089  # Web UI (optional)
-    # Allow Prometheus to scrape the metrics exporter
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring  # Namespace of your Prometheus
-      ports:
-        - port: 9646
-  egress:
-    # Allow all egress (tests need to reach target systems)
-    - {}
-```
-
-!!! note "Egress Requirements"
-    Test pods need egress access to reach the target system under test. The example above allows unrestricted egress. Restrict further if required by your security policies.
-
-### Service Mesh Compatibility
-
-The operator is compatible with service mesh solutions (Istio, Linkerd). However:
-
-- Master-worker communication on port 5557 must work within the mesh
-- Ensure sidecar injection doesn't break pod startup (adjust readiness probes if needed)
-- Test traffic to external targets may require egress configuration in the mesh
+To restrict the traffic of test pods, see the NetworkPolicy example in [Network isolation](how-to-guides/security/configure-pod-security.md#network-isolation).
 
 ## Image Security
-
-### Using Private Registries
-
-If your Locust image is in a private registry, name a pull secret in `spec.imagePullSecrets` of the LocustTest. See [Use a private image registry](how-to-guides/configuration/use-private-registry.md).
-
-### Image Scanning
-
-Scan Locust images for vulnerabilities before use:
-
-```bash
-# Example with Trivy
-trivy image locustio/locust:2.43.3
-```
-
-Build custom hardened images if the official image doesn't meet security requirements.
 
 ### Verify the Operator Image and Chart
 
@@ -468,27 +317,3 @@ cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" 
 cosign 2.x can't find this kind of signature and reports that there are no signatures.
 
 Each command exits with an error if the check fails.
-
-## Audit and Compliance
-
-### Operator Audit Logging
-
-Kubernetes audit logs capture all operator actions. Enable audit logging at the cluster level to track:
-
-- LocustTest CR creation/deletion
-- Job creation by the operator
-- Secret access attempts
-
-### Compliance Considerations
-
-- **PCI-DSS**: Ensure Secrets are encrypted at rest (etcd encryption)
-- **SOC 2**: Log all operator actions via audit logs
-- **GDPR**: Avoid storing personal data in LocustTest CRs or test results
-
-## Additional Resources
-
-- [Getting Started](getting_started/index.md) — Initial setup and first test
-- [How-To Guides](how-to-guides/index.md) — Environment variables, volumes, resource management
-- [API Reference](api_reference.md) — Complete CR specification
-- [Kubernetes RBAC Documentation](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
-- [External Secrets Operator](https://external-secrets.io/)

@@ -26,27 +26,27 @@ hide:
 
 <div class="grid cards" markdown>
 
--   :material-scale-balance:{ .lg .middle } **Evaluating Solutions?**
+-   :material-scale-balance:{ .lg .middle } **Evaluating solutions?**
 
     ---
 
-    Compare the Locust Kubernetes Operator with alternatives in under 30 seconds.
+    Compare the Locust Kubernetes Operator with the k6 operator and plain manifests.
 
     [:octicons-arrow-right-24: Compare alternatives](comparison.md)
 
--   :material-rocket-launch:{ .lg .middle } **Ready to Start?**
+-   :material-rocket-launch:{ .lg .middle } **Ready to start?**
 
     ---
 
-    Deploy your first distributed load test on Kubernetes in 5 minutes with our step-by-step guide.
+    Install the operator and run a first distributed load test in 5 minutes.
 
     [:octicons-arrow-right-24: Quick start guide](getting_started/index.md)
 
--   :material-book-open-variant:{ .lg .middle } **Need API Details?**
+-   :material-book-open-variant:{ .lg .middle } **Need API details?**
 
     ---
 
-    Jump straight to the complete API field reference, resource configuration, and status lifecycle documentation.
+    Look up the fields of the `LocustTest` resource, its phases and its conditions.
 
     [:octicons-arrow-right-24: API Reference](api_reference.md)
 
@@ -69,126 +69,58 @@ hide:
   </div>
 </div>
 
-## 🚀 Experience the Power of v2.0 { .text-center }
+## What the operator does { .text-center }
 
 <div class="grid cards" markdown>
 
--   :material-language-go:{ .lg .middle } __Rebuilt in Go__
+-   :material-cloud-check:{ .lg .middle } **Runs on any cluster**
 
     ---
 
-    Experience **60x faster startup times** and a **4x smaller memory footprint**. The entire operator has been rewritten in Go for maximum efficiency and reliability.
+    The operator creates the master, the workers and the Service between them on any cluster with Kubernetes 1.29 or newer. For more load, add worker replicas.
 
-    [:octicons-arrow-right-24: Read the migration guide](migration.md)
+    [:octicons-arrow-right-24: Kubernetes integration](features.md#cloud-native)
 
--   :material-eye-check:{ .lg .middle } __OpenTelemetry__
-
-    ---
-
-    Gain deep visibility with built-in tracing and metrics. No sidecars required—just pure, cloud-native observability.
-
-    [:octicons-arrow-right-24: Learn more](how-to-guides/observability/configure-opentelemetry.md)
-
--   :material-key-variant:{ .lg .middle } __Secret Injection__
+-   :material-robot-happy:{ .lg .middle } **Automation & CI**
 
     ---
 
-    Securely manage your test credentials with native Kubernetes Secret and ConfigMap injection directly into your test pods.
+    Start a test from a CI/CD pipeline, and let the job fail if the test is too slow or has too many errors.
 
-    [:octicons-arrow-right-24: Learn more](how-to-guides/security/inject-secrets.md)
+    [:octicons-arrow-right-24: CI features](features.md#automation)
 
--   :material-harddisk:{ .lg .middle } __Volume Mounting__
+-   :material-shield-check:{ .lg .middle } **Governance**
 
     ---
 
-    Mount any storage volume to your master and worker pods for flexible test data and configuration management.
+    Set default resource requests and limits for all tests in one place, and override them per test.
 
-    [:octicons-arrow-right-24: Learn more](how-to-guides/configuration/mount-volumes.md)
+    [:octicons-arrow-right-24: Resource management](features.md#governance)
+
+-   :material-chart-bar:{ .lg .middle } **Observability**
+
+    ---
+
+    Collect metrics with Prometheus, or export traces and metrics with OpenTelemetry.
+
+    [:octicons-arrow-right-24: Monitoring](features.md#observability) · [:octicons-arrow-right-24: OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md)
+
+-   :material-key-variant:{ .lg .middle } **Secrets and volumes**
+
+    ---
+
+    Pass credentials from Secrets and ConfigMaps to the test pods, and mount test data from any volume.
+
+    [:octicons-arrow-right-24: Inject secrets](how-to-guides/security/inject-secrets.md) · [:octicons-arrow-right-24: Mount volumes](how-to-guides/configuration/mount-volumes.md)
+
+-   :material-language-go:{ .lg .middle } **Written in Go**
+
+    ---
+
+    Version 2 replaced the Java operator. It starts in under a second and needs about 64 MB of memory.
+
+    [:octicons-arrow-right-24: Migrate from v1](migration.md)
 
 </div>
 
-
-
-## Build for cloud-native performance testing { .text-center }
-
-The _Operator_ is designed to unlock seamless & effortless distributed performance testing in the **_cloud_** and enable **_continuous integration for CI/CD pipelines_**. By design, the entire system is cloud native and focuses on automation and CI practices. One strong feature
-about the system is its ability to **horizontally scale** to meet any required performance demands.
-
-### Key capabilities { .text-center }
-
-<div class="grid cards" markdown>
-
--   :material-cloud-check:{ .lg .middle } __Cloud Native__
-
-    ---
-
-    Leverage the full power of Kubernetes and cloud-native technologies for distributed performance testing.
-
-    [:octicons-arrow-right-24: Learn more](features.md#cloud-native)
-
--   :material-robot-happy:{ .lg .middle } __Automation & CI__
-
-    ---
-
-    Integrate performance testing directly into your CI/CD pipelines for continuous validation.
-
-    [:octicons-arrow-right-24: Learn more](features.md#automation)
-
--   :material-shield-check:{ .lg .middle } __Governance__
-
-    ---
-
-    Maintain control over how resources are deployed and used in the cloud.
-
-    [:octicons-arrow-right-24: Learn more](features.md#governance)
-
--   :material-chart-bar:{ .lg .middle } __Observability__
-
-    ---
-
-    Gain insights into test results and infrastructure usage with built-in observability features.
-
-    [:octicons-arrow-right-24: Learn more](features.md#observability)
-
-</div>
-
-[Check out the full list of features!](features.md)
-
-![Operator feature set](assets/images/operator-feature-set.png "Operator feature set")
-
-## Designed for teams and organizations { .text-center }
-
-<div class="grid" markdown>
-
-<div markdown>
-
-### Who is it for { .text-center }
-
-It is built for performance engineers, DevOps teams, and organizations looking to integrate performance testing into their CI/CD pipelines.
-
-![Whom is the operator built for](assets/images/built-for.png "Built for")
-
-</div>
-
-<div markdown>
-
-### Universal deployment { .text-center }
-
-Due to its design, the _Operator_ can be deployed on any Kubernetes cluster. This means you can have a full cloud-native
-performance testing system anywhere in a matter of seconds.
-
-</div>
-
-<div markdown>
-
-### Scalable resources { .text-center }
-
-The only real limit to this approach is the amount of cluster resources a team or organization is willing to dedicate to
-performance testing. Scale up or down based on your needs.
-
-</div>
-
-</div>
-
-
-
+See the [full list of features](features.md).

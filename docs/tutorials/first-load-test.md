@@ -12,13 +12,6 @@ tags:
 
 Learn how distributed load testing works by building a realistic test from scratch. You'll create an e-commerce scenario that simulates 100 users browsing products and viewing details.
 
-## What you'll learn
-
-- How Locust master and worker pods communicate and distribute load
-- How to write realistic test scripts with multiple tasks and weighted behavior
-- How to configure test parameters for meaningful results
-- How to monitor test progress and interpret statistics
-
 ## Prerequisites
 
 - Completed the [Quick Start](../getting_started/index.md) guide
@@ -28,8 +21,6 @@ Learn how distributed load testing works by building a realistic test from scrat
 ## The scenario
 
 You're testing an e-commerce API before a big sale. You need to verify it can handle 100 simultaneous users over 5 minutes, with users primarily browsing products (75% of traffic) and occasionally viewing product details (25% of traffic).
-
-This simulates realistic user behavior - most users browse, fewer drill into specific items.
 
 ## Step 1: Write the test script
 
@@ -66,7 +57,7 @@ EOF
 ### What's happening here
 
 - **`HttpUser`**: Base class for simulating HTTP clients. Each instance represents one user.
-- **`wait_time = between(1, 3)`**: Adds realistic pauses between requests. Real users don't hammer APIs continuously.
+- **`wait_time = between(1, 3)`**: Adds a pause between requests, as real users do.
 - **`@task(3)` and `@task(1)`**: Task weights control distribution. Weight 3 means "run 3x as often as weight 1", giving us 75%/25% split.
 - **`name` parameter**: Groups similar URLs (like `/products/42`, `/products/99`) into one statistic row. Without this, you'd see hundreds of separate rows.
 
@@ -114,7 +105,7 @@ EOF
 - **`--users 100`**: Total simulated users across all workers
 - **`--spawn-rate 10`**: Add 10 users per second until reaching 100 (takes 10 seconds to ramp up)
 - **`--run-time 5m`**: Stop after 5 minutes
-- **`replicas: 5`**: Five worker pods share the load, about 20 users each. One worker could handle this test too; five show how the load is distributed.
+- **`replicas: 5`**: Five worker pods share the load, about 20 users each. One worker could handle this test too; five show how the load is distributed. How many you need depends on the request rate, see [Scale worker replicas](../how-to-guides/scaling/scale-workers.md).
 
 ## Step 3: Monitor the test
 
@@ -201,17 +192,7 @@ kubectl delete service,deployment shop-api
 
 Deleting the LocustTest also removes its Jobs, pods and Service.
 
-## What you learned
-
-- **Distributed architecture**: Master pod coordinates, worker pods generate load
-- **Realistic user simulation**: Task weights and wait times model real behavior
-- **Test lifecycle**: Pending → Running → Succeeded phases
-- **Resource scaling**: 5 workers shared 100 users. How many you need depends on the request rate, see [Scale worker replicas](../how-to-guides/scaling/scale-workers.md)
-- **Monitoring**: LocustTest status shows health, web UI shows performance metrics
-
 ## Next steps
 
-- **[CI/CD Integration](ci-cd-integration.md)**: Run tests automatically in your pipeline (15 minutes)
-- **[How-To: Configure resources](../how-to-guides/configuration/configure-resources.md)**: Set CPU/memory for stable tests
-- **[How-To: Set up Prometheus monitoring](../metrics_and_dashboards.md)**: Export metrics for long-term analysis
-- **[API Reference](../api_reference.md)**: Explore all LocustTest configuration options
+- [CI/CD Integration](ci-cd-integration.md): run tests automatically in your pipeline
+- [API Reference](../api_reference.md): all fields of the LocustTest

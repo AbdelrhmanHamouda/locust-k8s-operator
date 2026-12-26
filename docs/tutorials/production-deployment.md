@@ -12,21 +12,12 @@ tags:
 
 # Production Deployment (20 minutes)
 
-Configure your load tests for production-grade reliability, observability, and performance.
-
-## What you'll learn
-
-- How to size resources for master and worker pods
-- How to isolate load test workloads on dedicated nodes
-- How to export metrics to OpenTelemetry
-- How to scale workers for high request rates
-- How to monitor test health via status conditions
+Run a larger load test on dedicated nodes, with resource limits and OpenTelemetry.
 
 ## Prerequisites
 
 - Completed the [CI/CD Integration](ci-cd-integration.md) tutorial
-- Understanding of Kubernetes resource management
-- OpenTelemetry Collector deployed, and a [Locust image with the OpenTelemetry packages](../how-to-guides/observability/configure-opentelemetry.md#prerequisites) (optional, for Step 4)
+- (Optional) An OpenTelemetry Collector, and a [Locust image with the OpenTelemetry packages](../how-to-guides/observability/configure-opentelemetry.md#prerequisites)
 
 ## The scenario
 
@@ -39,7 +30,7 @@ You're running a 1000-user production load test against your staging environment
 
 ## Step 1: Enhanced test script
 
-Building on the `ecommerce_test.py` from Tutorial 1, here's a production-ready version with realistic complexity:
+This script extends the `ecommerce_test.py` from Tutorial 1. Each user logs in once and looks at products of its own:
 
 ```python
 # production_test.py
@@ -102,37 +93,32 @@ class ProductionShopperUser(HttpUser):
         logging.info("User session ended")
 ```
 
-**Key enhancements:**
+## Step 2: Prepare dedicated nodes
 
-- **`on_start` hook** — Authenticates once per user (realistic behavior)
-- **Weighted tasks** — 5:2:2:1 ratio matches real user behavior (browsing > searching > viewing > purchasing)
-- **Dynamic data** — Product IDs vary per user (prevents cache hits)
-- **Wait time** — `between(1, 3)` simulates realistic user pacing
-- **Logging** — Helps debug test issues in production
+On shared nodes, the workers compete with other pods for CPU. That slows down your services and makes the results less reliable. Label the nodes that should run the test:
 
-## Step 2: Size resources appropriately
+```bash
+kubectl label nodes worker-node-1 worker-node-2 worker-node-3 workload-type=load-testing
+```
 
-### Why resource sizing matters
+To keep other pods off these nodes, taint them as well:
 
-Load tests need consistent performance to generate reliable results. Without resource limits:
+```bash
+kubectl taint nodes worker-node-1 worker-node-2 worker-node-3 workload-type=load-testing:NoSchedule
+```
 
-- **Worker pods compete** for CPU with other workloads → inconsistent request rates
-- **Memory exhaustion** can crash pods mid-test → incomplete results
-- **Cluster instability** affects production services
+## Step 3: Write the LocustTest
 
-### Sizing guidelines
-
-See the [table with values to start with](../how-to-guides/configuration/configure-resources.md#resource-sizing-guidelines). The number of workers depends on the request rate, not the user count. See [Scale worker replicas](../how-to-guides/scaling/scale-workers.md).
-
-### Resource configuration example
+Save this as `production-load-test.yaml`:
 
 ```yaml
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: resource-sized-test
+  name: production-load-test
+  namespace: load-testing
 spec:
-  image: locustio/locust:2.43.3
+  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages. Without OpenTelemetry, use locustio/locust:2.43.3
   testFiles:
     configMapRef: production-test
   master:
@@ -158,56 +144,7 @@ spec:
         cpu: "500m"
       limits:
         memory: "1Gi"
-        # CPU limit intentionally omitted for maximum performance
-```
-
-**Why omit CPU limit on workers?** CPU limits can throttle request generation, reducing test accuracy. Workers with only CPU requests get maximum available CPU while still being schedulable.
-
-## Step 3: Isolate on dedicated nodes
-
-### Why dedicated nodes prevent interference
-
-Running load tests on shared nodes can:
-
-- **Throttle production workloads** — high CPU usage from workers affects critical services
-- **Skew test results** — resource contention from other pods creates inconsistent performance
-- **Violate policies** — some clusters prohibit non-production workloads on production nodes
-
-### Label nodes for load testing
-
-```bash
-# Identify nodes for load testing (e.g., separate node pool)
-kubectl get nodes
-
-# Label dedicated node(s)
-kubectl label nodes worker-node-1 workload-type=load-testing
-kubectl label nodes worker-node-2 workload-type=load-testing
-kubectl label nodes worker-node-3 workload-type=load-testing
-```
-
-### Configure node affinity
-
-Add node affinity to ensure pods only run on labeled nodes:
-
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: isolated-test
-spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: production-test
-  master:
-    command: |
-      --locustfile /lotest/src/production_test.py
-      --host https://api.staging.example.com
-      --users 1000
-      --spawn-rate 50
-      --run-time 30m
-  worker:
-    command: "--locustfile /lotest/src/production_test.py"
-    replicas: 20
+        # No CPU limit, because it can throttle the load generation
   scheduling:
     affinity:
       nodeAffinity:
@@ -218,161 +155,28 @@ spec:
                   operator: In
                   values:
                     - load-testing  # Only schedule on labeled nodes
-```
-
-### Add tolerations for tainted nodes
-
-If your dedicated nodes have taints (prevents accidental scheduling), add tolerations:
-
-```yaml
-spec:
-  scheduling:
-    affinity:
-      # ... (node affinity from above)
-    tolerations:
+    tolerations:  # Only needed if the nodes are tainted
       - key: "workload-type"
         operator: "Equal"
         value: "load-testing"
         effect: "NoSchedule"
-```
-
-**Verification:**
-
-```bash
-# Check where master and worker pods are scheduled
-kubectl get pods -l performance-test-name=isolated-test -o wide
-
-# You should see NODE column showing only your labeled nodes
-```
-
-## Step 4: Enable OpenTelemetry
-
-### Why native OpenTelemetry beats sidecars
-
-The v2 operator includes native OpenTelemetry support, eliminating the need for sidecar containers:
-
-- **Lower overhead** — no extra containers per pod
-- **Simpler configuration** — environment variables injected automatically
-- **Better performance** — direct export from Locust to collector
-
-### Configure OpenTelemetry export
-
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: otel-enabled-test
-spec:
-  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
-  testFiles:
-    configMapRef: production-test
-  master:
-    command: |
-      --locustfile /lotest/src/production_test.py
-      --host https://api.staging.example.com
-      --users 1000
-      --spawn-rate 50
-      --run-time 30m
-  worker:
-    command: "--locustfile /lotest/src/production_test.py"
-    replicas: 20
-  observability:
+  observability:  # Leave this out if you don't use OpenTelemetry
     openTelemetry:
       enabled: true
-      endpoint: "http://otel-collector.monitoring:4317"  # Your OTel Collector endpoint
+      endpoint: "http://otel-collector.monitoring:4317"  # http:// means no TLS, https:// means TLS
       protocol: "grpc"  # or "http/protobuf"
-      extraEnvVars:
-        OTEL_SERVICE_NAME: "production-load-test"
-        OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform,test.type=load"
-```
-
-**Configuration details:**
-
-- **`endpoint`** — URL of the OpenTelemetry Collector. `http://` means no TLS, `https://` means TLS
-- **`protocol`** — `grpc` (default) or `http/protobuf`
-- **`extraEnvVars`** — Custom attributes for trace/metric filtering
-
-### Verify OpenTelemetry injection
-
-```bash
-# Check environment variables in master pod
-kubectl get pod -l performance-test-pod-name=otel-enabled-test-master \
-  -o yaml | grep OTEL_
-
-# Expected output:
-# OTEL_TRACES_EXPORTER: otlp
-# OTEL_METRICS_EXPORTER: otlp
-# OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.monitoring:4317
-# OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-# OTEL_SERVICE_NAME: production-load-test
-```
-
-## Step 5: Deploy the complete production test
-
-Combining all previous steps, here's the full production-ready LocustTest CR:
-
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: production-load-test
-  namespace: load-testing
-spec:
-  image: registry.example.com/locust-otel:2.43.3  # From Step 4. Without OpenTelemetry, use locustio/locust:2.43.3
-  testFiles:
-    configMapRef: production-test
-  master:
-    command: |
-      --locustfile /lotest/src/production_test.py
-      --host https://api.staging.example.com
-      --users 1000
-      --spawn-rate 50
-      --run-time 30m
-    resources:
-      requests:
-        memory: "512Mi"
-        cpu: "500m"
-      limits:
-        memory: "1Gi"
-        cpu: "1000m"
-  worker:
-    command: "--locustfile /lotest/src/production_test.py"
-    replicas: 20  # Example, size this from your own measurement
-    resources:
-      requests:
-        memory: "512Mi"
-        cpu: "500m"
-      limits:
-        memory: "1Gi"
-        # CPU limit omitted for maximum worker performance
-  scheduling:
-    affinity:
-      nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-            - matchExpressions:
-                - key: workload-type
-                  operator: In
-                  values:
-                    - load-testing
-    tolerations:
-      - key: "workload-type"
-        operator: "Equal"
-        value: "load-testing"
-        effect: "NoSchedule"
-  observability:
-    openTelemetry:
-      enabled: true
-      endpoint: "http://otel-collector.monitoring:4317"
-      protocol: "grpc"
       extraEnvVars:
         OTEL_SERVICE_NAME: "production-load-test"
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
 ```
 
-### Deploy the test
+The resources are [values to start with](../how-to-guides/configuration/configure-resources.md#resource-sizing-guidelines). The number of workers depends on the request rate, not the user count. See [Scale worker replicas](../how-to-guides/scaling/scale-workers.md).
+
+## Step 4: Deploy the test
 
 ```bash
+kubectl create namespace load-testing
+
 # Create ConfigMap from enhanced test script
 kubectl create configmap production-test \
   --from-file=production_test.py \
@@ -382,7 +186,7 @@ kubectl create configmap production-test \
 kubectl apply -f production-load-test.yaml
 ```
 
-## Step 6: Monitor and verify
+## Step 5: Monitor and verify
 
 ### Watch test progression
 
@@ -400,40 +204,28 @@ kubectl get locusttest production-load-test -n load-testing -w
 ### Check status conditions
 
 ```bash
-# View detailed status conditions
 kubectl get locusttest production-load-test -n load-testing \
-  -o jsonpath='{.status.conditions[*]}' | jq
-
-# Expected conditions:
-# {
-#   "type": "PodsHealthy",
-#   "status": "True",
-#   "reason": "PodsHealthy",
-#   "message": "All pods are healthy"
-# }
+  -o jsonpath='{.status.conditions}' | jq .
 ```
 
-### Verify worker health
+`PodsHealthy` should be `True`. See [Monitor test status](../how-to-guides/observability/monitor-test-status.md) if it isn't.
+
+### Check node placement
+
+The NODE column should only show your labeled nodes:
 
 ```bash
-# Check all worker pods are running
-kubectl get pods -l performance-test-pod-name=production-load-test-worker \
-  -n load-testing
-
-# Expected: 20 pods in Running state
+kubectl get pods -l performance-test-name=production-load-test -n load-testing -o wide
 ```
 
-### Verify OpenTelemetry traces
+### Verify OpenTelemetry
 
-If OpenTelemetry is configured, check your observability backend:
+```bash
+kubectl get pod -l performance-test-pod-name=production-load-test-master \
+  -n load-testing -o yaml | grep OTEL_
+```
 
-**Jaeger/Tempo (traces):**
-
-Filter by `service.name=production-load-test` to see:
-
-- Individual request spans
-- Request duration distribution
-- Error traces
+In your tracing backend, such as Jaeger or Tempo, filter by `service.name=production-load-test`.
 
 ### Access real-time Locust UI
 
@@ -445,26 +237,7 @@ kubectl port-forward -n load-testing \
 # Open http://localhost:8089 in browser
 ```
 
-The UI shows:
-
-- Live request statistics (RPS, response times, failures)
-- Charts showing performance trends over time
-- Worker connection status
-- Test phase and remaining duration
-
-## What you learned
-
-- How to size master and worker resources for production workloads
-- How to isolate load tests on dedicated nodes using affinity and tolerations
-- How to export traces and metrics to OpenTelemetry collectors
-- How to scale worker replicas based on the request rate
-- How to monitor test health through status conditions
-- How to deploy complete production-grade load tests
-
 ## Next steps
 
-- [Configure resources](../how-to-guides/configuration/configure-resources.md) — Deep dive into resource optimization
-- [Configure OpenTelemetry](../how-to-guides/observability/configure-opentelemetry.md) — Advanced observability setup
-- [Use node affinity](../how-to-guides/scaling/use-node-affinity.md) — More scheduling strategies
-- [API Reference](../api_reference.md) — Explore all configuration options
-- [Security best practices](../security.md) — Secure your load testing infrastructure
+- [Set pass/fail thresholds](../how-to-guides/configuration/set-thresholds.md): fail the test if it is too slow or has too many errors
+- [Security best practices](../security.md): RBAC, secrets and network policies

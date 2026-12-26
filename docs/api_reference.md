@@ -10,8 +10,6 @@ tags:
 
 # API Reference
 
-This document provides a complete reference for the LocustTest Custom Resource Definition (CRD).
-
 ## Overview
 
 | Property | Value |
@@ -25,8 +23,6 @@ This document provides a complete reference for the LocustTest Custom Resource D
 ---
 
 ## LocustTest v2 (Recommended)
-
-The v2 API provides a cleaner, grouped configuration structure with new features.
 
 ### Spec Fields
 
@@ -127,9 +123,9 @@ The operator sets `performance-test-name`, `performance-test-pod-name` and `mana
         runtimeClassName: gvisor
     ```
 
-    The operator-wide default is a convenience default, not an enforcement boundary — any CR author
-    can override it or opt out with `runtimeClassName: ""`. Enforce mandatory sandboxing with a
-    cluster policy engine instead. See
+    The operator-wide default is not an enforcement boundary. Any CR author can override it or
+    opt out with `runtimeClassName: ""`. Enforce mandatory sandboxing with a cluster policy
+    engine instead. See
     [Use a runtime class](how-to-guides/scaling/use-runtime-class.md).
 
 #### EnvConfig
@@ -364,8 +360,7 @@ Appears once the master Job has been created.
 |--------|--------|---------|
 | `True` | `SpecChangeIgnored` | CR spec was modified after creation. Changes are ignored. Delete and recreate to apply. |
 
-!!! info
-    The `SpecDrifted` condition only appears when a user edits the CR spec after initial creation. It serves as a reminder that tests are immutable.
+The `SpecDrifted` condition only appears after the CR spec was edited.
 
 #### Events
 
@@ -404,77 +399,7 @@ kubectl get locusttest my-test -o jsonpath='{.status.connectedWorkers}/{.status.
 
 #### CI/CD Integration
 
-Use `kubectl wait` to integrate LocustTest into CI/CD pipelines. To decide what counts as a failure, use [`thresholds`](#thresholdsconfig). For a complete pipeline, see [CI/CD Integration](tutorials/ci-cd-integration.md). The operator's status conditions follow standard Kubernetes conventions, making them compatible with any tool that supports `kubectl wait`.
-
-**GitHub Actions example:**
-
-```yaml
-name: Load Test
-on:
-  workflow_dispatch:
-
-jobs:
-  load-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Apply test
-        run: kubectl apply -f locusttest.yaml
-
-      - name: Wait for test completion
-        run: |
-          # True whether the test passed or failed
-          kubectl wait locusttest/my-test \
-            --for=condition=TestCompleted \
-            --timeout=30m
-          kubectl get locusttest my-test \
-            -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
-          test "$(kubectl get locusttest my-test -o jsonpath='{.status.phase}')" = "Succeeded"
-
-      - name: Check result
-        if: failure()
-        run: |
-          echo "Test failed or timed out"
-          kubectl describe locusttest my-test
-          kubectl logs -l performance-test-name=my-test --tail=50
-
-      - name: Cleanup
-        if: always()
-        run: kubectl delete locusttest my-test --ignore-not-found
-```
-
-**Generic shell script example:**
-
-```bash
-#!/bin/bash
-set -e
-
-# Apply test
-kubectl apply -f locusttest.yaml
-
-# Wait for completion (either Succeeded or Failed)
-echo "Waiting for test to complete..."
-while true; do
-  PHASE=$(kubectl get locusttest my-test -o jsonpath='{.status.phase}' 2>/dev/null)
-  case "$PHASE" in
-    Succeeded)
-      echo "Test passed!"
-      exit 0
-      ;;
-    Failed)
-      echo "Test failed!"
-      kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
-      kubectl describe locusttest my-test
-      exit 1
-      ;;
-    *)
-      echo "Phase: $PHASE - waiting..."
-      sleep 10
-      ;;
-  esac
-done
-```
+`kubectl wait` works with the conditions above. See [Monitor test status](how-to-guides/observability/monitor-test-status.md) and the [CI/CD Integration](tutorials/ci-cd-integration.md) tutorial, which has a complete GitHub Actions workflow. To decide what counts as a failure, use [`thresholds`](#thresholdsconfig).
 
 ### Complete v2 Example
 
@@ -610,35 +535,16 @@ spec:
 
 ---
 
-## Kubectl Commands
-
-```bash
-# List all LocustTests
-kubectl get locusttests
-kubectl get lotest  # short name
-
-# Describe a LocustTest
-kubectl describe locusttest <name>
-
-# Watch status changes
-kubectl get locusttest <name> -w
-
-# Delete a LocustTest
-kubectl delete locusttest <name>
-```
-
----
-
 ## Printer Columns
 
-When listing LocustTests, the following columns are displayed:
+`kubectl get locusttests` (short: `kubectl get lotest`) shows these columns. Priority columns need `-o wide`:
 
 | Column | Description |
 |--------|-------------|
 | NAME | Resource name |
 | PHASE | Current phase (Pending/Running/Succeeded/Failed) |
 | WORKERS | Requested worker count |
-| CONNECTED | Connected worker count |
+| CONNECTED | Number of worker pods that became ready |
 | P95(ms) | 95th percentile of the response time, for tests with thresholds (priority column) |
 | FAILURES | Share of failed requests, for tests with thresholds (priority column) |
 | IMAGE | Container image (priority column) |
@@ -679,6 +585,4 @@ pass them on the command line.
 | `ENABLE_WEBHOOKS` | `--enable-webhooks` | A future release |
 
 When both are set, the explicit flag wins. Empty `ENABLE_WEBHOOKS=""` is
-ignored (the prior `envVal != "false"` check would have silently enabled
-webhooks on a typo). Valid values are those accepted by Go's
-`strconv.ParseBool`.
+ignored. Valid values are those accepted by Go's `strconv.ParseBool`.

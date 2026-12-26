@@ -11,16 +11,9 @@ tags:
 
 Calculate and configure worker replicas to handle your target user count and request throughput.
 
-## Prerequisites
-
-- Locust Kubernetes Operator installed
-- Basic understanding of distributed load testing
-
 ## How worker replicas affect throughput
 
-Each worker pod generates load independently. More workers = more throughput capacity.
-
-**Key factors:**
+Each worker pod generates load independently, so more workers mean more throughput. What sets the number of workers:
 
 - **Request rate:** This is the usual limit, not the user count. A Locust process uses one CPU core. A simple test can make more than a thousand requests per second on it, and thousands of users are fine if they send few requests
 - **Test complexity:** CPU-intensive tests (complex parsing, encryption) need more workers
@@ -79,111 +72,27 @@ spec:
 !!! note "Replica validation range"
     The operator accepts 1 to 500 worker replicas.
 
-Apply the configuration:
-
-```bash
-kubectl apply -f locusttest-scaled.yaml
-```
-
-## Example: 1000 users test
-
-Complete configuration for 1000 concurrent users that send about 10 requests per second each, with 500 RPS measured per worker:
-
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: high-load-test
-spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: high-load-test-script
-  master:
-    command: |
-      --locustfile /lotest/src/test.py
-      --host https://api.example.com
-      --users 1000
-      --spawn-rate 50
-      --run-time 15m
-    resources:
-      requests:
-        memory: "256Mi"
-        cpu: "200m"
-      limits:
-        memory: "512Mi"
-        cpu: "500m"
-  worker:
-    replicas: 20  # 10000 RPS at 500 RPS per worker
-    command: "--locustfile /lotest/src/test.py"
-    resources:
-      requests:
-        memory: "512Mi"   # More memory for load generation
-        cpu: "500m"
-      limits:
-        memory: "1Gi"
-        # CPU limit omitted for maximum performance
-```
-
 ## Resource implications
 
-See [Resource sizing guidelines](../configuration/configure-resources.md#resource-sizing-guidelines) for what one worker needs.
-
-**Total for the 20 workers above:**
-
-- CPU: 10 cores requested (20 workers × 500m)
-- Memory: 10Gi requested (20 workers × 512Mi), up to 20Gi used (20 workers × 1Gi)
-
-**Planning checklist:**
-
-- [ ] Cluster has enough capacity for all workers
-- [ ] Consider using [node affinity](use-node-affinity.md) to target specific node pools
-- [ ] Configure [resource limits](../configuration/configure-resources.md) appropriately
-- [ ] Use [tolerations](configure-tolerations.md) if running on dedicated nodes
+With requests of 500m CPU and 512Mi memory per worker, 20 workers need 10 cores and 10Gi of free memory in the cluster. See [Resource sizing guidelines](../configuration/configure-resources.md#resource-sizing-guidelines) for what one worker needs.
 
 ## Monitor workers
 
-Verify that all worker pods become ready:
+Check that all worker pods become ready, and on which nodes they run:
 
 ```bash
-# Watch test status
-kubectl get locusttest high-load-test -w
-
-# Check status field
-kubectl get locusttest high-load-test -o jsonpath='{.status}'
+kubectl get locusttest scaled-test -w
+kubectl get pods -l performance-test-pod-name=scaled-test-worker -o wide
 ```
 
-Look for:
-
-```json
-{
-  "phase": "Running",
-  "expectedWorkers": 20,
-  "connectedWorkers": 20,
-  "conditions": [ ... ]
-}
-```
-
-**If `connectedWorkers` < `expectedWorkers`:**
-
-```bash
-# List worker pods
-kubectl get pods -l performance-test-pod-name=high-load-test-worker
-
-# Check for pending or failed pods
-kubectl get pods -l performance-test-pod-name=high-load-test-worker | grep -v Running
-
-# Describe problematic pods
-kubectl describe pod <worker-pod-name>
-```
-
-Common issues:
+If `CONNECTED` stays below `WORKERS`, look at the pods that are not running. Common issues:
 
 - Insufficient cluster capacity (pending pods)
 - Image pull failures
-- Resource quota exceeded. The pods are missing then, and `kubectl describe job high-load-test-worker` shows why
+- Resource quota exceeded. The pods are missing then, and `kubectl describe job scaled-test-worker` shows why
 - Node selector or affinity constraints not satisfied
 
-`connectedWorkers` counts pods that became ready. Whether they have connected to the Locust master is only visible in the master logs.
+`CONNECTED` counts pods that became ready. Whether they have connected to the Locust master is only visible in the master logs.
 
 ## If some workers never join
 
@@ -253,91 +162,17 @@ What to expect:
 - The master has to listen on port 5557. A test that sets another port with `--master-bind-port` or `LOCUST_MASTER_BIND_PORT` is refused with the reason `WorkerStartupInvalid`. The operator can't see a port that comes from a ConfigMap, a Secret or `locust.conf`. The master then never becomes ready, and the workers start after the timeout.
 - [Kueue](https://kueue.sigs.k8s.io/) also uses the suspended state of Jobs. If it manages the worker Job, it can start the workers before the master is ready. This combination is not tested.
 
-## View worker pod distribution
-
-Check which nodes are running workers:
-
-```bash
-kubectl get pods -l performance-test-pod-name=high-load-test-worker -o wide
-```
-
-Output shows pod-to-node distribution:
-
-```
-NAME                            NODE            STATUS
-high-load-test-worker-xxxxx     node-pool-1-a   Running
-high-load-test-worker-yyyyy     node-pool-1-b   Running
-high-load-test-worker-zzzzz     node-pool-1-c   Running
-...
-```
-
-**Best practice:** Distribute workers across multiple nodes for resilience and better resource utilization.
-
 ## Scaling considerations
 
-**Spawn rate:**
-
-Match spawn rate to worker count and network capacity:
-
-```
-recommended_spawn_rate = workers × 5-10 users/second
-```
-
-For 20 workers: 100-200 users/second spawn rate is reasonable.
-
-**Example:**
-
-```yaml
-master:
-  # Spawn rate: 20 workers × 5 users/sec/worker
-  command: |
-    --users 1000
-    --spawn-rate 100
-```
-
-Too high spawn rate overwhelms workers during ramp-up. Too low takes too long to reach target.
-
-**Network bandwidth:**
-
-High worker counts can saturate network:
-
-- 20 workers × 500 RPS = 10000 total RPS
-- At 10KB per request = 100MB/s bandwidth
-
-Ensure cluster networking can handle aggregate throughput.
-
-**Master capacity:**
-
-Master coordinates all workers. Very high worker counts (>50) may require increased master resources:
-
-```yaml
-master:
-  resources:
-    requests:
-      memory: "512Mi"  # Increased from 256Mi
-      cpu: "500m"      # Increased from 200m
-    limits:
-      memory: "1Gi"
-      cpu: "1000m"
-```
+- **Spawn rate:** 5 to 10 users per second and worker is reasonable, so `--spawn-rate 100` to `200` for 20 workers. A rate that is too high overwhelms the workers during ramp-up.
+- **Network bandwidth:** 10000 requests per second at 10KB each need 100MB/s. Check that the cluster network can handle the total.
+- **Master capacity:** With more than about 50 workers, the master may need more resources, for example requests of `512Mi` memory and `500m` CPU in `spec.master.resources`.
 
 ## Adjusting worker count
 
-Editing the CR spec of a running test does **not** live-update it. To change the worker count, delete the existing test and re-apply the updated manifest:
+A running test can't be scaled, because the operator ignores changes to its spec. Delete the test, change `spec.worker.replicas` in your manifest and apply it again:
 
 ```bash
-# Delete the running test
-kubectl delete locusttest my-locust-test
-
-# Edit spec.worker.replicas in your manifest, then apply:
-kubectl apply -f my-locust-test.yaml
+kubectl delete locusttest scaled-test
+kubectl apply -f locusttest-scaled.yaml
 ```
-
-!!! note "No live scaling"
-    The operator does not support in-place updates. You must `kubectl delete` the running LocustTest and then `kubectl apply` the updated manifest to change worker replicas or any other spec field.
-
-## What's next
-
-- **[Configure resources](../configuration/configure-resources.md)** — Set appropriate CPU and memory for workers
-- **[Use node affinity](use-node-affinity.md)** — Target high-performance nodes for workers
-- **[Configure tolerations](configure-tolerations.md)** — Run workers on dedicated node pools

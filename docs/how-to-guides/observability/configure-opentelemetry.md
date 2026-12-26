@@ -11,7 +11,7 @@ tags:
 
 # Configure OpenTelemetry integration
 
-Native OpenTelemetry support in v2 eliminates the need for a metrics exporter sidecar. Your Locust tests can export metrics and traces directly to an OTel Collector.
+Locust can export metrics and traces of a test directly to an OpenTelemetry Collector, without the metrics exporter sidecar.
 
 ## Prerequisites
 
@@ -54,6 +54,8 @@ metadata:
   name: otel-enabled-test
 spec:
   image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
+  testFiles:
+    configMapRef: my-test
   master:
     command: "--locustfile /lotest/src/test.py --host https://api.example.com"
   worker:
@@ -69,13 +71,9 @@ spec:
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"  # Resource attributes
 ```
 
-**Configuration fields explained:**
-
 - `enabled`: Set to `true` to activate OpenTelemetry integration
 - `endpoint`: OTel Collector URL (scheme://hostname:port). Include the scheme, it decides whether the connection uses TLS. For `http/protobuf`, use the HTTP port of the collector, usually 4318.
-- `protocol`: Transport protocol
-    - `grpc` (recommended, default): Use gRPC transport
-    - `http/protobuf`: Use HTTP/protobuf transport
+- `protocol`: `grpc` (default) or `http/protobuf`
 - `insecure`: Set to `true` to connect without TLS if the endpoint has no scheme. This only applies to `grpc`. With a scheme you don't need it: `http://` means no TLS, `https://` means TLS.
 - `extraEnvVars`: Additional OpenTelemetry environment variables
     - `OTEL_SERVICE_NAME`: Identifier for this test in traces
@@ -122,12 +120,6 @@ Filter by:
 - Service name: `my-load-test`
 - Resource attributes: `environment=staging`, `team=platform`
 
-Look for:
-
-- Request spans showing HTTP calls
-- Duration metrics for performance analysis
-- Error traces for debugging failures
-
 ## Troubleshooting
 
 ### No traces appearing in backend
@@ -156,21 +148,16 @@ kubectl logs -n monitoring deployment/otel-collector | grep -i error
 
 ### Performance impact
 
-OpenTelemetry adds overhead to your test execution:
+The overhead depends on the telemetry volume, the sampling rate and the distance to the collector. For tests with many requests, use sampling. Add this to the `extraEnvVars` of the test:
 
-- **Overhead:** Generally minimal overhead, varying with telemetry volume, sampling rate, and collector proximity.
-- **Network overhead:** Depends on telemetry volume and sampling
-
-**Recommendations:**
-
-- **Use sampling** for high-volume tests:
-  ```yaml
-  extraEnvVars:
-    OTEL_TRACES_SAMPLER: "traceidratio"
-    OTEL_TRACES_SAMPLER_ARG: "0.1"  # Sample 10% of traces
-  ```
-- **Adjust collector resources** if experiencing backpressure
-- **Monitor test pods** for resource saturation when OTel is enabled
+```yaml
+spec:
+  observability:
+    openTelemetry:
+      extraEnvVars:
+        OTEL_TRACES_SAMPLER: "traceidratio"
+        OTEL_TRACES_SAMPLER_ARG: "0.1"  # Sample 10% of traces
+```
 
 ## OTel vs Metrics Sidecar comparison
 
@@ -179,9 +166,7 @@ OpenTelemetry adds overhead to your test execution:
 | **Traces** | Yes | No |
 | **Metrics** | Yes | Yes |
 | **Additional containers** | None | 1 sidecar per master pod |
-| **Setup complexity** | Requires OTel Collector | Works with Prometheus directly |
-| **Resource overhead** | Generally minimal, varies with config | Additional sidecar container |
-| **Recommended for** | New deployments, distributed tracing needs | Legacy compatibility, Prometheus-only stacks |
+| **Needs** | OTel Collector | Prometheus |
 | **v2 API** | Yes | Yes (default when OTel disabled) |
 | **v1 API** | No | Yes |
 
@@ -191,13 +176,4 @@ OpenTelemetry adds overhead to your test execution:
 - The metrics exporter sidecar is NOT deployed
 - The metrics port (9646) is excluded from the Service
 
-**When to use each:**
-
-- **Use OpenTelemetry** if you need traces, want to reduce container count, or are building a new observability stack
-- **Use Metrics Sidecar** if you only need Prometheus metrics, have existing Prometheus infrastructure, or need v1 API compatibility
-
-## Related guides
-
-- [Monitor test status and health](monitor-test-status.md) — Check test phase, conditions, and pod health
-- [Configure resources](../configuration/configure-resources.md) — Adjust resource limits for OTel overhead
-- [Metrics & Dashboards](../../metrics_and_dashboards.md) — Complete observability reference
+See [Metrics & Dashboards](../../metrics_and_dashboards.md) for the metrics of the sidecar.
