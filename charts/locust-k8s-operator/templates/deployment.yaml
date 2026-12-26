@@ -48,7 +48,7 @@ spec:
       # Termination grace period for graceful shutdown
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       # Pod security context - enforces non-root execution
-      # Ko uses distroless/static:nonroot which runs as UID 65532
+      # The base image in .ko.yaml runs as UID 65532
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:

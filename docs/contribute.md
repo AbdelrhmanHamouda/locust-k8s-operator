@@ -51,6 +51,7 @@ For developers contributing to the Locust K8s Operator project, we provide detai
 - [Testing Guide](integration-testing.md): Running unit, integration, and E2E tests
 - [Pull Request Process](pull-request-process.md): Guidelines for submitting code changes
 - [How It Works](how_does_it_work.md): Architecture overview
+- [Releasing](releasing.md): How maintainers cut a release
 
 You can also refer to the comprehensive [CONTRIBUTING.MD][contributing-url] file in the GitHub repository for more information.
 

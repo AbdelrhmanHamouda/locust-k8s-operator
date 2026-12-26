@@ -5,3 +5,12 @@ repositoryID: 8e1a59f6-36d5-4e2a-805e-aeb1c38784c0
 owners:
   - name: Abdelrhman Hamouda
     email: abdelrhman.ahmed@outlook.com
+
+# Artifact Hub takes the highest version by semver as the latest one and doesn't
+# look at artifacthub.io/prerelease for that, so a release candidate would
+# replace the stable version on the package page. "version" is a regular
+# expression that matches anywhere in the version, and every pre-release has a
+# hyphen.
+ignore:
+  - name: locust-k8s-operator
+    version: "-"

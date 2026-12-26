@@ -100,6 +100,24 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   -f my-values.yaml
 ```
 
+### :material-package-variant: Alternative: Install from the OCI Registry
+
+From version 2.4.0 on, the same chart package is also published as an OCI artifact on `ghcr.io`, signed with cosign. There is no repository to add:
+
+```bash
+helm install locust-operator oci://ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator \
+  --version 2.4.0 \
+  --namespace locust-system --create-namespace
+```
+
+To upgrade, pass the same `oci://` URL to `helm upgrade`. Older versions are only in the Helm repository above, which remains the main place to get the chart.
+
+To check the signature before you install, see [Verify the operator image and chart](./security.md#verify-the-operator-image-and-chart).
+
+### :material-test-tube: Pre-releases
+
+Release candidates, such as `2.4.0-rc.1`, are published to the same places. Helm only picks one if you ask for it with `--devel` or an exact `--version`.
+
 ## :material-check-decagram-outline: Verifying the Installation
 
 After installation, you can verify that the operator is running correctly by checking the pods in the target namespace:
