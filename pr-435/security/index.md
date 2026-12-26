@@ -66,7 +66,7 @@ The operator supports two RBAC modes:
 
 **Role** (`k8s.clusterRole.enabled: false`)
 
-- Operator limited to its **deployment namespace**. It ignores LocustTests in other namespaces: they stay without a status
+- Operator limited to its **deployment namespace**. It ignores LocustTests in other namespaces
 - Use for single-tenant deployments or strict namespace isolation
 - Typical for security-sensitive environments
 
@@ -80,6 +80,16 @@ k8s:
 ```
 
 This limits the operator, not the installation. The chart installs the CRD in both modes, and a CRD is cluster-scoped. Whoever installs the chart therefore needs cluster-wide rights, and the CRD can belong to only one Helm release per cluster.
+
+Before you switch from `true` to `false`
+
+Delete the LocustTests in all other namespaces while the operator still manages them. Each test it has handled carries its finalizer, `locust.io/cleanup`. After the switch nothing removes it: deleting such a test hangs, and its Jobs can keep running.
+
+If you have already switched, set `k8s.clusterRole.enabled` back to `true`, and the operator finishes the deletions. Or remove the finalizer yourself after you have deleted the test:
+
+```bash
+kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'
+```
 
 ### User RBAC for Test Creators
 

@@ -139,12 +139,12 @@ The v2 Helm chart has been updated for the Go operator. Java-specific settings (
 
 ### Kubernetes Resources
 
-| Parameter                    | Description                                                                                                                                                                                       | Default |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `k8s.clusterRole.enabled`    | Deploy with a cluster-wide role (`true`) or a namespaced role (`false`). With `false` the operator only handles LocustTests in its own namespace and ignores all others.                          | `true`  |
-| `serviceAccount.create`      | Specifies whether a service account should be created.                                                                                                                                            | `true`  |
-| `serviceAccount.name`        | The name of the service account to use. If empty and `serviceAccount.create` is `true`, a name is generated using the release name. If `serviceAccount.create` is `false`, defaults to `default`. | `""`    |
-| `serviceAccount.annotations` | Annotations to add to the service account.                                                                                                                                                        | `{}`    |
+| Parameter                    | Description                                                                                                                                                                                                                                                                                                              | Default |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `k8s.clusterRole.enabled`    | Deploy with a cluster-wide role (`true`) or a namespaced role (`false`). With `false` the operator only handles LocustTests in its own namespace and ignores all others. [Read this before you switch to `false`](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#namespace-scoped-vs-cluster-scoped). | `true`  |
+| `serviceAccount.create`      | Specifies whether a service account should be created.                                                                                                                                                                                                                                                                   | `true`  |
+| `serviceAccount.name`        | The name of the service account to use. If empty and `serviceAccount.create` is `true`, a name is generated using the release name. If `serviceAccount.create` is `false`, defaults to `default`.                                                                                                                        | `""`    |
+| `serviceAccount.annotations` | Annotations to add to the service account.                                                                                                                                                                                                                                                                               | `{}`    |
 
 ### Operator Resources
 
