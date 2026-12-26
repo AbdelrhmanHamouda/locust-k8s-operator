@@ -184,6 +184,35 @@ jobs:
             --config .github/ct.yaml \
             --helm-extra-set-args "--set=image.pullPolicy=Never"
 
+      # ct install only waits for the operator to be ready, and it reports ready
+      # even if its Role doesn't let it watch anything. So run a LocustTest too.
+      # The phase is Running once the Service and both Jobs exist, so the test needs
+      # no pods and the Locust image isn't pulled.
+      - name: 🧪 Run a LocustTest with a namespaced Role
+        run: |
+          trap 'kubectl -n locust-namespaced logs -l app.kubernetes.io/instance=locust-operator --prefix --tail=-1' ERR
+          helm install locust-operator charts/locust-k8s-operator \
+            --namespace locust-namespaced --create-namespace \
+            --values charts/locust-k8s-operator/ci/namespaced-role-values.yaml \
+            --set image.pullPolicy=Never \
+            --wait --timeout=3m
+          kubectl -n locust-namespaced apply -f - <<'EOF'
+          apiVersion: locust.io/v2
+          kind: LocustTest
+          metadata:
+            name: demo
+          spec:
+            image: locustio/locust:2.43.1
+            imagePullPolicy: Never
+            master:
+              command: "--locustfile /lotest/src/locustfile.py"
+            worker:
+              command: "--locustfile /lotest/src/locustfile.py"
+              replicas: 1
+          EOF
+          kubectl -n locust-namespaced wait locusttest/demo \
+            --for=jsonpath='{.status.phase}'=Running --timeout=90s
+
       - name: 📦 Collect kind cluster logs on failure
         if: failure()
         run: kind export logs kind-logs --name chart-testing

@@ -29,8 +29,11 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/yaml"
+	"k8s.io/client-go/rest"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/config"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
@@ -54,8 +57,9 @@ func TestCacheOptions(t *testing.T) {
 }
 
 // The chart sets --watch-namespace when it grants a Role instead of a ClusterRole,
-// so the operator has to work with rights in that one namespace.
-func TestWatchNamespace_NeedsNoRightsInOtherNamespaces(t *testing.T) {
+// so the operator has to work with rights in that one namespace. If somebody grants
+// it more, it must still leave the other namespaces alone.
+func TestWatchNamespace_HandlesOnlyThatNamespace(t *testing.T) {
 	testEnv := &envtest.Environment{
 		CRDDirectoryPaths:     []string{filepath.Join("..", "config", "crd", "bases")},
 		ErrorIfCRDPathMissing: true,
@@ -69,40 +73,65 @@ func TestWatchNamespace_NeedsNoRightsInOtherNamespaces(t *testing.T) {
 	require.NoError(t, err)
 	admin, err := client.New(adminConfig, client.Options{Scheme: scheme})
 	require.NoError(t, err)
-	ctx := t.Context()
 
-	for _, name := range []string{"own", "other"} {
-		require.NoError(t, admin.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}}))
-	}
-
-	// A RoleBinding to the operator's generated ClusterRole grants its rules in the
-	// namespace of the binding only.
 	manifest, err := os.ReadFile(filepath.Join("..", "config", "rbac", "role.yaml"))
 	require.NoError(t, err)
 	role := &rbacv1.ClusterRole{}
 	require.NoError(t, yaml.Unmarshal(manifest, role))
-	require.NoError(t, admin.Create(ctx, role))
-	require.NoError(t, admin.Create(ctx, &rbacv1.RoleBinding{
-		ObjectMeta: metav1.ObjectMeta{Name: "operator", Namespace: "own"},
-		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: role.Name},
-		Subjects:   []rbacv1.Subject{{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: "operator"}},
-	}))
-	operator, err := testEnv.AddUser(envtest.User{Name: "operator"}, nil)
-	require.NoError(t, err)
+	require.NoError(t, admin.Create(t.Context(), role))
+	roleRef := rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: role.Name}
 
-	cacheOpts, err := cacheOptions("own")
+	for _, tc := range []struct {
+		name, user  string
+		clusterWide bool
+	}{
+		{name: "rights in its own namespace", user: "namespaced"},
+		{name: "rights in the whole cluster", user: "cluster-wide", clusterWide: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			own, other := tc.user+"-own", tc.user+"-other"
+			subjects := []rbacv1.Subject{{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: tc.user}}
+			// A RoleBinding to the operator's generated ClusterRole grants its rules in
+			// the namespace of the binding only.
+			var binding client.Object = &rbacv1.RoleBinding{
+				ObjectMeta: metav1.ObjectMeta{Name: tc.user, Namespace: own}, RoleRef: roleRef, Subjects: subjects,
+			}
+			if tc.clusterWide {
+				binding = &rbacv1.ClusterRoleBinding{
+					ObjectMeta: metav1.ObjectMeta{Name: tc.user}, RoleRef: roleRef, Subjects: subjects,
+				}
+			}
+			operator, err := testEnv.AddUser(envtest.User{Name: tc.user}, nil)
+			require.NoError(t, err)
+			checkHandlesOnlyOwnNamespace(t, admin, operator.Config(), binding, own, other)
+		})
+	}
+}
+
+// checkHandlesOnlyOwnNamespace runs the operator with --watch-namespace=own and a
+// test in each of the two namespaces.
+func checkHandlesOnlyOwnNamespace(
+	t *testing.T, admin client.Client, operator *rest.Config, binding client.Object, own, other string,
+) {
+	ctx := t.Context()
+	for _, name := range []string{own, other} {
+		require.NoError(t, admin.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}}))
+	}
+	require.NoError(t, admin.Create(ctx, binding))
+
+	cacheOpts, err := cacheOptions(own)
 	require.NoError(t, err)
-	mgr, err := ctrl.NewManager(operator.Config(), ctrl.Options{
+	mgr, err := ctrl.NewManager(operator, ctrl.Options{
 		Scheme:  scheme,
 		Cache:   cacheOpts,
 		Metrics: metricsserver.Options{BindAddress: "0"},
+		// This process creates the same controllers more than once.
+		Controller: config.Controller{SkipNameValidation: ptr.To(true)},
 	})
 	require.NoError(t, err)
 	require.NoError(t, registerControllersAndWebhooks(mgr, false))
 
-	// The test in the other namespace is there first, so an operator that watched
-	// both would have handled it by the time the second one runs.
-	for _, namespace := range []string{"other", "own"} {
+	for _, namespace := range []string{other, own} {
 		require.NoError(t, admin.Create(ctx, &locustv2.LocustTest{
 			ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: namespace},
 			Spec: locustv2.LocustTestSpec{
@@ -115,21 +144,27 @@ func TestWatchNamespace_NeedsNoRightsInOtherNamespaces(t *testing.T) {
 
 	stopped := make(chan error, 1)
 	go func() { stopped <- mgr.Start(ctx) }()
-	// ctx is cancelled before the cleanups run.
+	// ctx is cancelled before the cleanups run, so the manager is stopped before the
+	// next case starts.
 	t.Cleanup(func() { assert.NoError(t, <-stopped) })
 
 	lt := &locustv2.LocustTest{}
 	require.Eventually(t, func() bool {
-		err := admin.Get(ctx, client.ObjectKey{Namespace: "own", Name: "demo"}, lt)
+		err := admin.Get(ctx, client.ObjectKey{Namespace: own, Name: "demo"}, lt)
 		return err == nil && lt.Status.Phase == locustv2.PhaseRunning
 	}, 30*time.Second, 100*time.Millisecond, "the test in the operator's namespace must start")
 	jobs := &batchv1.JobList{}
-	require.NoError(t, admin.List(ctx, jobs, client.InNamespace("own")))
+	require.NoError(t, admin.List(ctx, jobs, client.InNamespace(own)))
 	assert.Len(t, jobs.Items, 2)
 
-	require.NoError(t, admin.Get(ctx, client.ObjectKey{Namespace: "other", Name: "demo"}, lt))
+	// An operator that watched both namespaces could handle the other test last, so
+	// give it time.
+	time.Sleep(time.Second)
+	lt = &locustv2.LocustTest{}
+	require.NoError(t, admin.Get(ctx, client.ObjectKey{Namespace: other, Name: "demo"}, lt))
 	assert.Empty(t, lt.Status.Phase, "a test in another namespace must be left alone")
 	assert.Empty(t, lt.Finalizers)
-	require.NoError(t, admin.List(ctx, jobs, client.InNamespace("other")))
+	jobs = &batchv1.JobList{}
+	require.NoError(t, admin.List(ctx, jobs, client.InNamespace(other)))
 	assert.Empty(t, jobs.Items)
 }
