@@ -50,6 +50,10 @@ helm install my-locust-operator locust-k8s-operator/locust-k8s-operator \
 | `webhook.certManager.enabled` | Use cert-manager for webhook certs | `true` |
 | `otelCollector.enabled` | Deploy standalone OTel collector (Deployment + Service) | `false` |
 | `leaderElection.enabled` | Enable leader election for HA | `true` |
+| `metrics.enabled` | Expose the operator's own Prometheus metrics | `false` |
+| `metrics.serviceMonitor.enabled` | ServiceMonitor for the operator metrics (needs `metrics.enabled`) | `false` |
+| `locustPods.metricsExporter.serviceMonitor.enabled` | ServiceMonitor for the Locust tests | `false` |
+| `locustPods.metricsExporter.podMonitor.enabled` | PodMonitor for the Locust tests (instead of the ServiceMonitor) | `false` |
 
 ### Example: Production Deployment with HA
 
@@ -62,6 +66,26 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --set otelCollector.enabled=true \
   --set resources.limits.memory=256Mi
 ```
+
+### Example: Scraping with kube-prometheus-stack
+
+```yaml
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack  # The label your Prometheus selects on
+
+locustPods:
+  metricsExporter:
+    serviceMonitor:
+      enabled: true
+      labels:
+        release: kube-prometheus-stack
+```
+
+The monitors need the Prometheus Operator CRDs. Each block also takes `namespace`, `interval`, `scrapeTimeout`, `relabelings` and `metricRelabelings`. Tests in OpenTelemetry mode have no exporter, so the monitors don't find them. See the [metrics documentation](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/) for details.
 
 ## 🔄 Migrating from v1.x
 

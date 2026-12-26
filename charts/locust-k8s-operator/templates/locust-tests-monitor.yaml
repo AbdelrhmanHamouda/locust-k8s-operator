@@ -1,0 +1,76 @@
+{{/*
+=============================================================================
+MONITORS FOR LOCUST TESTS (Optional)
+=============================================================================
+One ServiceMonitor or one PodMonitor that covers every test, present and
+future. Both need the Prometheus Operator CRDs in the cluster.
+
+  - ServiceMonitor: selects the master Service of each test by its labels
+  - PodMonitor: selects test pods by their managed-by label (pods don't have
+    the prefixed labels of the Service), and the exporter by port name.
+    The exporter is a native sidecar (an init container), which Prometheus
+    pod discovery includes. Worker pods have no such port and are dropped.
+
+The operator sets the labels and port names in service.go, labels.go and
+job.go of internal/resources. chart_monitor_test.go there checks that this
+file matches. Tests in OpenTelemetry mode have no exporter and no metrics
+port, so neither monitor finds a target for them.
+=============================================================================
+*/}}
+
+{{- $exporter := (.Values.locustPods).metricsExporter }}
+{{- $serviceMonitor := ($exporter).serviceMonitor }}
+{{- $podMonitor := ($exporter).podMonitor }}
+{{- if and ($serviceMonitor).enabled ($podMonitor).enabled }}
+{{- fail "locustPods.metricsExporter.serviceMonitor.enabled and locustPods.metricsExporter.podMonitor.enabled are both true: every test would be scraped twice. Enable only one of them" }}
+{{- end }}
+{{- if ($serviceMonitor).enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "locust-k8s-operator.fullname" . }}-tests
+  namespace: {{ $serviceMonitor.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "locust-k8s-operator.monitorLabels" (list . $serviceMonitor) | nindent 4 }}
+spec:
+  {{- include "locust-k8s-operator.testsNamespaceSelector" . | nindent 2 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/managed-by: locust-k8s-operator
+      locust.io/role: master
+  # Every test gets the job label locust-k8s-operator
+  jobLabel: app.kubernetes.io/managed-by
+  # Adds the test name to every series as performance_test_name
+  targetLabels:
+    - performance-test-name
+  endpoints:
+    - port: prometheus-metrics
+      path: /metrics
+      {{- with include "locust-k8s-operator.monitorScrapeSettings" $serviceMonitor | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- else if ($podMonitor).enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "locust-k8s-operator.fullname" . }}-tests
+  namespace: {{ $podMonitor.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "locust-k8s-operator.monitorLabels" (list . $podMonitor) | nindent 4 }}
+spec:
+  {{- include "locust-k8s-operator.testsNamespaceSelector" . | nindent 2 }}
+  selector:
+    matchLabels:
+      managed-by: locust-k8s-operator
+  # Every test gets the job label locust-k8s-operator
+  jobLabel: managed-by
+  # Adds the test name to every series as performance_test_name
+  podTargetLabels:
+    - performance-test-name
+  podMetricsEndpoints:
+    - port: locust-metrics
+      path: /metrics
+      {{- with include "locust-k8s-operator.monitorScrapeSettings" $podMonitor | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}

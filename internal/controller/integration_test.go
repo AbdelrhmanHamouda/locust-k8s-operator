@@ -106,6 +106,9 @@ var _ = Describe("LocustTest Controller Integration", func() {
 			// Verify Service properties
 			// Service selector uses performance-test-pod-name label
 			Expect(createdSvc.Spec.Selector).To(HaveKeyWithValue("performance-test-pod-name", "create-service-test-master"))
+			// Labels let a ServiceMonitor select the Service
+			Expect(createdSvc.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "locust-k8s-operator"))
+			Expect(createdSvc.Labels).To(HaveKeyWithValue("locust.io/role", "master"))
 			// Service has 3 ports: 5557, 5558, metrics (WebUI 8089 is excluded)
 			Expect(createdSvc.Spec.Ports).To(HaveLen(3))
 		})
