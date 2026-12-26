@@ -1,0 +1,129 @@
+metadata:
+  name: team-a-shop-worker
+  namespace: load
+spec:
+  backoffLimit: 0
+  parallelism: 3
+  template:
+    metadata:
+      annotations:
+        note: for-worker
+      labels:
+        app: team-a.shop
+        managed-by: locust-k8s-operator
+        performance-test-name: team-a.shop
+        performance-test-pod-name: team-a-shop-worker
+        tier: generator
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: zone
+                operator: In
+                values:
+                - a
+      containers:
+      - args:
+        - -f
+        - /src/shop.py
+        - --tags
+        - c d
+        - --worker
+        - --master-port=5557
+        - --master-host=team-a-shop-master
+        - --processes=2
+        env:
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: kafka:9092
+        - name: KAFKA_SECURITY_ENABLED
+          value: "true"
+        - name: KAFKA_SECURITY_PROTOCOL_CONFIG
+          value: SASL_SSL
+        - name: KAFKA_SASL_MECHANISM
+          value: PLAIN
+        - name: KAFKA_SASL_JAAS_CONFIG
+          value: kafka-jaas
+        - name: KAFKA_USERNAME
+          value: kafka-user
+        - name: KAFKA_PASSWORD
+          value: kafka-password
+        - name: STAGE
+          value: test
+        - name: TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: token
+              name: login
+        envFrom:
+        - configMapRef:
+            name: settings
+          prefix: CM_
+        - prefix: S_
+          secretRef:
+            name: login
+        image: locust:v1
+        imagePullPolicy: Always
+        name: team-a-shop-worker
+        ports:
+        - containerPort: 8080
+        resources:
+          limits:
+            memory: 401Mi
+          requests:
+            cpu: 301m
+            memory: 301Mi
+        securityContext:
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /src
+          name: team-a-shop-worker
+        - mountPath: /lib
+          name: locust-lib
+        - mountPath: /certs
+          name: secret-certs
+          readOnly: true
+        - mountPath: /ssh
+          name: secret-ssh-keys-a5895396e0
+        - mountPath: /more-certs
+          name: secret-certs
+        - mountPath: /both
+          name: for-both
+        - mountPath: /no-target
+          name: for-both
+        - mountPath: /worker
+          name: for-worker
+          readOnly: true
+          subPath: sub
+      imagePullSecrets:
+      - name: registry
+      nodeSelector:
+        disk: ssd
+      restartPolicy: Never
+      runtimeClassName: own-runtime
+      securityContext:
+        runAsUser: 1000
+      tolerations:
+      - effect: NoSchedule
+        key: load
+        operator: Exists
+      volumes:
+      - configMap:
+          name: tests
+        name: team-a-shop-worker
+      - configMap:
+          name: lib
+        name: locust-lib
+      - name: secret-certs
+        secret:
+          secretName: certs
+      - name: secret-ssh-keys-a5895396e0
+        secret:
+          secretName: ssh.keys
+      - emptyDir: {}
+        name: for-both
+      - emptyDir: {}
+        name: for-worker
+  ttlSecondsAfterFinished: 600
+status: {}

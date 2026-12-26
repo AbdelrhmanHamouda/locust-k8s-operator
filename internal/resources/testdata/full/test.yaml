@@ -1,0 +1,62 @@
+# Sets every field that changes the Jobs or the Service, except the ones in ../otel
+# and worker.startup.
+metadata: {name: team-a.shop, namespace: load, generation: 12}
+spec:
+  image: locust:v1
+  imagePullPolicy: Always
+  imagePullSecrets: [{name: registry}]
+  master:
+    command: -f /src/shop.py --tags "a b"
+    # No resources: the defaults of the operator apply
+    labels: {team: shop, app: my-app}
+    annotations: {note: for-master}
+    autostart: true
+    autoquit: {enabled: true, timeout: 90}
+    # Locust uses the last occurrence of a flag
+    extraArgs: [--loglevel=DEBUG, --master-port=6000]
+  worker:
+    command: -f /src/shop.py --tags "c d"
+    replicas: 3
+    resources:
+      requests: {cpu: 301m, memory: 301Mi}
+      limits: {memory: 401Mi}
+    labels: {tier: generator}
+    annotations: {note: for-worker}
+    extraArgs: [--processes=2]
+  testFiles:
+    configMapRef: tests
+    libConfigMapRef: lib
+    srcMountPath: /src
+    libMountPath: /lib
+  scheduling:
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions: [{key: zone, operator: In, values: [a]}]
+    tolerations: [{key: load, operator: Exists, effect: NoSchedule}]
+    nodeSelector: {disk: ssd}
+    runtimeClassName: own-runtime
+  env:
+    configMapRefs: [{name: settings, prefix: CM_}]
+    secretRefs: [{name: login, prefix: S_}]
+    variables:
+    - {name: STAGE, value: test}
+    - {name: TOKEN, valueFrom: {secretKeyRef: {name: login, key: token}}}
+    secretMounts:
+    - {name: certs, mountPath: /certs, readOnly: true}
+    - {name: ssh.keys, mountPath: /ssh, readOnly: false}
+    - {name: certs, mountPath: /more-certs, readOnly: false}
+  volumes:
+  - {name: for-both, emptyDir: {}}
+  - {name: for-master, emptyDir: {}}
+  - {name: for-worker, emptyDir: {}}
+  - {name: not-mounted, emptyDir: {}}
+  volumeMounts:
+  - {name: for-both, mountPath: /both, target: both}
+  - {name: for-both, mountPath: /no-target}
+  - {name: for-master, mountPath: /master, target: master}
+  - {name: for-worker, mountPath: /worker, target: worker, subPath: sub, readOnly: true}
+  security:
+    podSecurityContext: {runAsUser: 1000}
+    containerSecurityContext: {readOnlyRootFilesystem: true}

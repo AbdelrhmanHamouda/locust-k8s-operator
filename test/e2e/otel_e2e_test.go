@@ -17,8 +17,6 @@ limitations under the License.
 package e2e
 
 import (
-	"fmt"
-	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -29,7 +27,6 @@ import (
 )
 
 var _ = Describe("OpenTelemetry", Ordered, func() {
-	const testNamespace = "locust-k8s-operator-system"
 	const crName = "e2e-test-otel"
 	var testdataDir string
 
@@ -39,77 +36,65 @@ var _ = Describe("OpenTelemetry", Ordered, func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		By("ensuring test ConfigMap exists")
-		_, err = utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "configmaps", "test-config.yaml"))
+		_, err = utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "configmaps", "test-config.yaml"))
 		Expect(err).NotTo(HaveOccurred())
 	})
 
 	AfterAll(func() {
 		By("cleaning up OTel LocustTest CR")
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-with-otel.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-with-otel.yaml"))
 		Eventually(func() bool {
-			return !utils.ResourceExists("locusttest", testNamespace, crName)
+			return !utils.ResourceExists("locusttest", namespace, crName)
 		}, 30*time.Second, time.Second).Should(BeTrue())
 	})
 
-	AfterEach(func() {
-		if CurrentSpecReport().Failed() {
-			By("Fetching LocustTest CRs on failure")
-			cmd := exec.Command("kubectl", "get", "locusttest", "-n", testNamespace, "-o", "yaml")
-			output, _ := utils.Run(cmd)
-			_, _ = fmt.Fprintf(GinkgoWriter, "LocustTest CRs:\n%s", output)
-
-			By("Fetching Jobs on failure")
-			cmd = exec.Command("kubectl", "get", "jobs", "-n", testNamespace, "-o", "yaml")
-			output, _ = utils.Run(cmd)
-			_, _ = fmt.Fprintf(GinkgoWriter, "Jobs:\n%s", output)
-		}
-	})
+	AfterEach(func() { printOnFailure() })
 
 	It("should create resources with OTel enabled", func() {
 		By("applying LocustTest with OTel config")
-		_, err := utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-with-otel.yaml"))
+		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-with-otel.yaml"))
 		Expect(err).NotTo(HaveOccurred())
 
 		By("waiting for master Job")
 		Eventually(func() bool {
-			return utils.ResourceExists("job", testNamespace, crName+"-master")
+			return utils.ResourceExists("job", namespace, crName+"-master")
 		}, 60*time.Second, time.Second).Should(BeTrue())
 	})
 
 	It("should add --otel flag when enabled", func() {
 		Eventually(func() string {
-			args, _ := utils.GetJobContainerArgs(testNamespace, crName+"-master", crName+"-master")
+			args, _ := utils.GetJobContainerArgs(namespace, crName+"-master", crName+"-master")
 			return args
 		}, 30*time.Second, time.Second).Should(ContainSubstring("--otel"))
 	})
 
 	It("should inject OTEL_* environment variables", func() {
 		Eventually(func() string {
-			env, _ := utils.GetJobContainerEnv(testNamespace, crName+"-master", crName+"-master")
+			env, _ := utils.GetJobContainerEnv(namespace, crName+"-master", crName+"-master")
 			return env
 		}, 30*time.Second, time.Second).Should(ContainSubstring("OTEL_EXPORTER_OTLP_ENDPOINT"))
 	})
 
 	It("should NOT deploy metrics sidecar when OTel enabled", func() {
-		Eventually(func() string {
-			containers, _ := utils.GetJobContainerNames(testNamespace, crName+"-master")
-			return containers
-		}, 30*time.Second, time.Second).ShouldNot(ContainSubstring("metrics-exporter"))
+		// The exporter is a native sidecar, which is an init container
+		initContainers, err := utils.GetJobInitContainerNames(namespace, crName+"-master")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(initContainers).NotTo(ContainSubstring("metrics-exporter"))
 	})
 
 	It("should have only one container (locust) in master pod", func() {
 		Eventually(func() string {
-			containers, _ := utils.GetJobContainerNames(testNamespace, crName+"-master")
+			containers, _ := utils.GetJobContainerNames(namespace, crName+"-master")
 			return containers
 		}, 30*time.Second, time.Second).Should(Equal(crName + "-master"))
 	})
 
 	It("should exclude metrics port from Service when OTel enabled", func() {
 		Eventually(func() bool {
-			return utils.ResourceExists("service", testNamespace, crName+"-master")
+			return utils.ResourceExists("service", namespace, crName+"-master")
 		}, 60*time.Second, time.Second).Should(BeTrue())
 
-		ports, err := utils.GetServicePorts(testNamespace, crName+"-master")
+		ports, err := utils.GetServicePorts(namespace, crName+"-master")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ports).NotTo(ContainSubstring("metrics"))
 	})

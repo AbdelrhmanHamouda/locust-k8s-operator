@@ -1,0 +1,16 @@
+# OpenTelemetry, which replaces the metrics exporter. Most other fields are left out,
+# so the Jobs also show the defaults.
+metadata: {name: shop, namespace: load}
+spec:
+  image: locust:v1
+  master: {command: --headless}
+  worker: {command: --headless, replicas: 1}
+  testFiles: {configMapRef: tests, libConfigMapRef: lib}
+  env:
+    secretMounts: [{name: collector-tls, mountPath: /tls, readOnly: true}]
+  observability:
+    openTelemetry:
+      enabled: true
+      endpoint: collector:4317
+      insecure: true
+      extraEnvVars: {B: "2", C: "3", A: "1"} # sorted in the Jobs

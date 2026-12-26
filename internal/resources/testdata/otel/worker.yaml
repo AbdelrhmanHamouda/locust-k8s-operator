@@ -1,0 +1,91 @@
+metadata:
+  name: shop-worker
+  namespace: load
+spec:
+  backoffLimit: 0
+  parallelism: 1
+  template:
+    metadata:
+      labels:
+        app: shop
+        managed-by: locust-k8s-operator
+        performance-test-name: shop
+        performance-test-pod-name: shop-worker
+    spec:
+      containers:
+      - args:
+        - --headless
+        - --otel
+        - --worker
+        - --master-port=5557
+        - --master-host=shop-master
+        env:
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: kafka:9092
+        - name: KAFKA_SECURITY_ENABLED
+          value: "true"
+        - name: KAFKA_SECURITY_PROTOCOL_CONFIG
+          value: SASL_SSL
+        - name: KAFKA_SASL_MECHANISM
+          value: PLAIN
+        - name: KAFKA_SASL_JAAS_CONFIG
+          value: kafka-jaas
+        - name: KAFKA_USERNAME
+          value: kafka-user
+        - name: KAFKA_PASSWORD
+          value: kafka-password
+        - name: OTEL_TRACES_EXPORTER
+          value: otlp
+        - name: OTEL_METRICS_EXPORTER
+          value: otlp
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: collector:4317
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: grpc
+        - name: OTEL_EXPORTER_OTLP_INSECURE
+          value: "true"
+        - name: A
+          value: "1"
+        - name: B
+          value: "2"
+        - name: C
+          value: "3"
+        image: locust:v1
+        imagePullPolicy: IfNotPresent
+        name: shop-worker
+        ports:
+        - containerPort: 8080
+        resources:
+          limits:
+            cpu: 202m
+            ephemeral-storage: 202M
+            memory: 202Mi
+          requests:
+            cpu: 102m
+            ephemeral-storage: 102M
+            memory: 102Mi
+        volumeMounts:
+        - mountPath: /lotest/src
+          name: shop-worker
+        - mountPath: /opt/locust/lib
+          name: locust-lib
+        - mountPath: /tls
+          name: secret-collector-tls
+          readOnly: true
+      restartPolicy: Never
+      runtimeClassName: default-runtime
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - configMap:
+          name: tests
+        name: shop-worker
+      - configMap:
+          name: lib
+        name: locust-lib
+      - name: secret-collector-tls
+        secret:
+          secretName: collector-tls
+  ttlSecondsAfterFinished: 600
+status: {}

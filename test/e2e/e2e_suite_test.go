@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,15 +84,15 @@ var _ = BeforeSuite(func() {
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to deploy the operator")
 
 	By("waiting for the controller-manager deployment to be ready")
-	err = utils.WaitForControllerReady("locust-k8s-operator-system", "5m")
+	err = utils.WaitForControllerReady(namespace, "5m")
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Controller-manager deployment not ready")
 
 	By("waiting for the webhook certificate to be ready")
-	err = utils.WaitForCertificateReady("locust-k8s-operator-system", "locust-k8s-operator-serving-cert", "2m")
+	err = utils.WaitForCertificateReady(namespace, "locust-k8s-operator-serving-cert", "2m")
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Webhook certificate not ready")
 
 	By("waiting for the webhook service endpoint to be ready")
-	err = utils.WaitForWebhookReady("locust-k8s-operator-system", "locust-k8s-operator-webhook-service", "2m")
+	err = utils.WaitForWebhookReady(namespace, "locust-k8s-operator-webhook-service", "2m")
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Webhook service endpoint not ready")
 
 	// An endpoint address only means the pod passed its readiness probe on the
@@ -100,7 +101,7 @@ var _ = BeforeSuite(func() {
 	By("waiting for the webhook to serve admission requests")
 	probeManifest, err := filepath.Abs(filepath.Join("testdata", "v2", "locusttest-basic.yaml"))
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to resolve webhook probe manifest")
-	err = utils.WaitForWebhookServing("locust-k8s-operator-system", probeManifest, 2*time.Minute)
+	err = utils.WaitForWebhookServing(namespace, probeManifest, 2*time.Minute)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Webhook not serving admission requests")
 })
 
@@ -115,3 +116,23 @@ var _ = AfterSuite(func() {
 		utils.UninstallCertManager()
 	}
 })
+
+// printOnFailure prints the state of the cluster if the current spec failed.
+// The kubectl commands in more are run in the namespace of the operator.
+func printOnFailure(more ...string) {
+	if !CurrentSpecReport().Failed() {
+		return
+	}
+	for _, command := range append([]string{
+		"get locusttests -o yaml",
+		"get jobs -o yaml",
+		"get services",
+	}, more...) {
+		//nolint:gosec // Test code with fixed arguments
+		output, err := utils.Run(exec.Command("kubectl", append(strings.Fields(command), "-n", namespace)...))
+		if err != nil {
+			output = err.Error()
+		}
+		_, _ = fmt.Fprintf(GinkgoWriter, "kubectl %s:\n%s\n", command, output)
+	}
+}

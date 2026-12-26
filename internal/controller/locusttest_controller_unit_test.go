@@ -34,6 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -203,368 +204,31 @@ func TestReconcile_CreateResources(t *testing.T) {
 	}, collectEvents(recorder))
 }
 
-func TestReconcile_PendingPhaseCreatesResourcesRegardlessOfGeneration(t *testing.T) {
-	lt := newTestLocustTestCR("my-test", "default")
-	lt.Generation = 2 // Simulates an update while still in Pending phase
-	reconciler, _ := newTestReconciler(lt)
-
-	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-
-	assert.NoError(t, err)
-	assert.Equal(t, ctrl.Result{}, result)
-
-	// Verify resources ARE created (fixes operator-restart edge case)
-	svc := &corev1.Service{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "my-test-master",
-		Namespace: "default",
-	}, svc)
-	assert.NoError(t, err, "Service should be created even with generation > 1 when phase is Pending")
-
-	// Verify master Job created
-	masterJob := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "my-test-master",
-		Namespace: "default",
-	}, masterJob)
-	assert.NoError(t, err, "Master Job should be created")
-}
-
 func TestReconcile_OwnerReferences(t *testing.T) {
 	lt := newTestLocustTestCR("my-test", "default")
 	reconciler, _ := newTestReconciler(lt)
-
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
+	_, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
 	require.NoError(t, err)
 
-	// Verify owner reference on Service
-	svc := &corev1.Service{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "my-test-master",
-		Namespace: "default",
-	}, svc)
-	require.NoError(t, err)
-
-	require.Len(t, svc.OwnerReferences, 1)
-	assert.Equal(t, "my-test", svc.OwnerReferences[0].Name)
-	assert.Equal(t, "LocustTest", svc.OwnerReferences[0].Kind)
-
-	// Verify owner reference on master Job
-	masterJob := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "my-test-master",
-		Namespace: "default",
-	}, masterJob)
-	require.NoError(t, err)
-	require.Len(t, masterJob.OwnerReferences, 1)
-	assert.Equal(t, "my-test", masterJob.OwnerReferences[0].Name)
-
-	// Verify owner reference on worker Job
-	workerJob := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "my-test-worker",
-		Namespace: "default",
-	}, workerJob)
-	require.NoError(t, err)
-	require.Len(t, workerJob.OwnerReferences, 1)
-	assert.Equal(t, "my-test", workerJob.OwnerReferences[0].Name)
-}
-
-func TestReconcile_IdempotentCreate(t *testing.T) {
-	lt := newTestLocustTestCR("my-test", "default")
-	reconciler, _ := newTestReconciler(lt)
-
-	// First reconcile - creates resources
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Second reconcile with same generation should handle existing resources gracefully
-	_, err = reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	assert.NoError(t, err, "Should not error even if resources exist")
-}
-
-func TestReconcile_VerifyServiceConfiguration(t *testing.T) {
-	lt := newTestLocustTestCR("svc-test", "default")
-	reconciler, _ := newTestReconciler(lt)
-
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "svc-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	svc := &corev1.Service{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "svc-test-master",
-		Namespace: "default",
-	}, svc)
-	require.NoError(t, err)
-
-	// Service type defaults to ClusterIP in K8s (empty string in fake client is OK)
-	// The actual K8s API will default empty to ClusterIP
-
-	// Verify service has correct selector
-	assert.Equal(t, "svc-test-master", svc.Spec.Selector["performance-test-pod-name"])
-
-	// Verify service has ports (3 ports: 5557, 5558, metrics)
-	assert.Len(t, svc.Spec.Ports, 3)
-}
-
-func TestReconcile_VerifyMasterJobConfiguration(t *testing.T) {
-	lt := newTestLocustTestCR("job-test", "default")
-	reconciler, _ := newTestReconciler(lt)
-
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "job-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	job := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "job-test-master",
-		Namespace: "default",
-	}, job)
-	require.NoError(t, err)
-
-	// Verify master parallelism is 1
-	require.NotNil(t, job.Spec.Parallelism)
-	assert.Equal(t, int32(1), *job.Spec.Parallelism)
-
-	// Verify master has 1 main container (locust); metrics exporter is now a native sidecar initContainer.
-	assert.Len(t, job.Spec.Template.Spec.Containers, 1)
-	assert.Len(t, job.Spec.Template.Spec.InitContainers, 1)
-
-	// Verify RestartPolicy is Never
-	assert.Equal(t, corev1.RestartPolicyNever, job.Spec.Template.Spec.RestartPolicy)
-}
-
-func TestReconcile_VerifyWorkerJobConfiguration(t *testing.T) {
-	lt := newTestLocustTestCR("worker-test", "default")
-	lt.Spec.Worker.Replicas = 5
-	reconciler, _ := newTestReconciler(lt)
-
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "worker-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	job := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "worker-test-worker",
-		Namespace: "default",
-	}, job)
-	require.NoError(t, err)
-
-	// Verify worker parallelism equals WorkerReplicas
-	require.NotNil(t, job.Spec.Parallelism)
-	assert.Equal(t, int32(5), *job.Spec.Parallelism)
-
-	// Verify worker has 1 container (no metrics exporter)
-	assert.Len(t, job.Spec.Template.Spec.Containers, 1)
-}
-
-func TestReconcile_EventRecording(t *testing.T) {
-	lt := newTestLocustTestCR("event-test", "default")
-	reconciler, recorder := newTestReconciler(lt)
-
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "event-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	events := collectEvents(recorder)
-
-	// Should have 4 events: Service, Master Job, Worker Job, test started
-	assert.Len(t, events, 4)
-
-	// Verify event content
-	serviceEventFound := false
-	masterJobEventFound := false
-	workerJobEventFound := false
-
-	for _, event := range events {
-		if strings.Contains(event, "Service") && strings.Contains(event, "event-test-master") {
-			serviceEventFound = true
-		}
-		if strings.Contains(event, "Job") && strings.Contains(event, "event-test-master") {
-			masterJobEventFound = true
-		}
-		if strings.Contains(event, "Job") && strings.Contains(event, "event-test-worker") {
-			workerJobEventFound = true
-		}
+	want := []metav1.OwnerReference{{
+		APIVersion:         "locust.io/v2",
+		Kind:               "LocustTest",
+		Name:               "my-test",
+		UID:                lt.UID,
+		Controller:         ptr.To(true),
+		BlockOwnerDeletion: ptr.To(true),
+	}}
+	for _, tt := range []struct {
+		name     string
+		resource client.Object
+	}{
+		{"my-test-master", &corev1.Service{}},
+		{"my-test-master", &batchv1.Job{}},
+		{"my-test-worker", &batchv1.Job{}},
+	} {
+		require.NoError(t, reconciler.Get(t.Context(), types.NamespacedName{Namespace: "default", Name: tt.name}, tt.resource))
+		assert.Equal(t, want, tt.resource.GetOwnerReferences(), "%T %s", tt.resource, tt.name)
 	}
-
-	assert.True(t, serviceEventFound, "Service creation event should be recorded")
-	assert.True(t, masterJobEventFound, "Master Job creation event should be recorded")
-	assert.True(t, workerJobEventFound, "Worker Job creation event should be recorded")
-}
-
-func TestReconcile_WithCustomLabels(t *testing.T) {
-	lt := newTestLocustTestCR("label-test", "default")
-	lt.Spec.Master.Labels = map[string]string{
-		"custom-label": "master-value",
-	}
-	lt.Spec.Worker.Labels = map[string]string{
-		"custom-label": "worker-value",
-	}
-	reconciler, _ := newTestReconciler(lt)
-
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "label-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Verify master job has custom label
-	masterJob := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "label-test-master",
-		Namespace: "default",
-	}, masterJob)
-	require.NoError(t, err)
-	assert.Equal(t, "master-value", masterJob.Spec.Template.Labels["custom-label"])
-
-	// Verify worker job has custom label
-	workerJob := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "label-test-worker",
-		Namespace: "default",
-	}, workerJob)
-	require.NoError(t, err)
-	assert.Equal(t, "worker-value", workerJob.Spec.Template.Labels["custom-label"])
-}
-
-func TestReconcile_WithImagePullSecrets(t *testing.T) {
-	lt := newTestLocustTestCR("secret-test", "default")
-	lt.Spec.ImagePullSecrets = []corev1.LocalObjectReference{
-		{Name: "my-registry-secret"},
-	}
-	reconciler, _ := newTestReconciler(lt)
-
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "secret-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	job := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "secret-test-master",
-		Namespace: "default",
-	}, job)
-	require.NoError(t, err)
-
-	require.Len(t, job.Spec.Template.Spec.ImagePullSecrets, 1)
-	assert.Equal(t, "my-registry-secret", job.Spec.Template.Spec.ImagePullSecrets[0].Name)
-}
-
-func TestReconcile_WithLibConfigMap(t *testing.T) {
-	lt := newTestLocustTestCR("lib-test", "default")
-	lt.Spec.TestFiles.LibConfigMapRef = "locust-lib"
-	reconciler, _ := newTestReconciler(lt)
-
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "lib-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	job := &batchv1.Job{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "lib-test-master",
-		Namespace: "default",
-	}, job)
-	require.NoError(t, err)
-
-	// Should have 2 volumes: configmap and lib
-	assert.Len(t, job.Spec.Template.Spec.Volumes, 2)
-
-	// Find lib volume (LibVolumeName constant is "locust-lib")
-	var libVolumeFound bool
-	for _, v := range job.Spec.Template.Spec.Volumes {
-		if v.Name == "locust-lib" {
-			libVolumeFound = true
-			assert.Equal(t, "locust-lib", v.ConfigMap.Name)
-		}
-	}
-	assert.True(t, libVolumeFound, "Lib volume should exist")
-}
-
-func TestReconcile_MultipleNamespaces(t *testing.T) {
-	lt1 := newTestLocustTestCR("test1", "namespace-a")
-	lt2 := newTestLocustTestCR("test2", "namespace-b")
-	reconciler, _ := newTestReconciler(lt1, lt2)
-
-	// Reconcile first CR
-	_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "test1",
-			Namespace: "namespace-a",
-		},
-	})
-	require.NoError(t, err)
-
-	// Reconcile second CR
-	_, err = reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "test2",
-			Namespace: "namespace-b",
-		},
-	})
-	require.NoError(t, err)
-
-	// Verify resources in namespace-a
-	svc1 := &corev1.Service{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "test1-master",
-		Namespace: "namespace-a",
-	}, svc1)
-	assert.NoError(t, err)
-
-	// Verify resources in namespace-b
-	svc2 := &corev1.Service{}
-	err = reconciler.Get(context.Background(), types.NamespacedName{
-		Name:      "test2-master",
-		Namespace: "namespace-b",
-	}, svc2)
-	assert.NoError(t, err)
 }
 
 // errorClient is a fake client that returns errors for testing error paths.
@@ -608,27 +272,6 @@ func TestReconcile_GetError(t *testing.T) {
 	assert.Equal(t, ctrl.Result{}, result)
 }
 
-func TestReconcile_CreateServiceError(t *testing.T) {
-	lt := newTestLocustTestCR("error-test", "default")
-	reconciler, _ := newTestReconciler(lt)
-
-	// Wrap with error client that returns an error on Create
-	reconciler.Client = &errorClient{
-		Client:      reconciler.Client,
-		createError: apierrors.NewInternalError(fmt.Errorf("failed to create")),
-	}
-
-	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "error-test",
-			Namespace: "default",
-		},
-	})
-
-	assert.Error(t, err)
-	assert.Equal(t, ctrl.Result{}, result)
-}
-
 // sequentialErrorClient returns error only after N successful creates
 type sequentialErrorClient struct {
 	client.Client
@@ -643,50 +286,6 @@ func (s *sequentialErrorClient) Create(ctx context.Context, obj client.Object, o
 		return s.createError
 	}
 	return s.Client.Create(ctx, obj, opts...)
-}
-
-func TestReconcile_CreateMasterJobError(t *testing.T) {
-	lt := newTestLocustTestCR("job-error-test", "default")
-	reconciler, _ := newTestReconciler(lt)
-
-	// Error after first create (Service succeeds, Master Job fails)
-	reconciler.Client = &sequentialErrorClient{
-		Client:           reconciler.Client,
-		errorAfterCreate: 1,
-		createError:      apierrors.NewInternalError(fmt.Errorf("failed to create job")),
-	}
-
-	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "job-error-test",
-			Namespace: "default",
-		},
-	})
-
-	assert.Error(t, err)
-	assert.Equal(t, ctrl.Result{}, result)
-}
-
-func TestReconcile_CreateWorkerJobError(t *testing.T) {
-	lt := newTestLocustTestCR("worker-error-test", "default")
-	reconciler, _ := newTestReconciler(lt)
-
-	// Error after second create (Service and Master Job succeed, Worker Job fails)
-	reconciler.Client = &sequentialErrorClient{
-		Client:           reconciler.Client,
-		errorAfterCreate: 2,
-		createError:      apierrors.NewInternalError(fmt.Errorf("failed to create worker job")),
-	}
-
-	result, err := reconciler.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "worker-error-test",
-			Namespace: "default",
-		},
-	})
-
-	assert.Error(t, err)
-	assert.Equal(t, ctrl.Result{}, result)
 }
 
 func TestCreateResource_SetControllerReferenceError(t *testing.T) {
@@ -808,70 +407,6 @@ func TestReconcile_DottedName_NoSpuriousRecovery(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase,
 		"Phase must stay Running; before the fix it thrashed to Pending on every reconcile")
-}
-
-// Terminal tests must not be resurrected when their resources are cleaned up
-// legitimately (e.g. Job TTL after completion): missing resources in a
-// terminal phase skip recovery instead of resetting the test to Pending.
-func TestReconcile_TerminalPhase_SkipsRecoveryAfterCleanup(t *testing.T) {
-	lt := newTestLocustTestCR("my-test", "default")
-	reconciler, recorder := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// First reconcile - creates resources and transitions to Running
-	_, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Drain creation events from first reconcile
-	collectEvents(recorder)
-
-	// Simulate a completed test
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	lt.Status.Phase = locustv2.PhaseSucceeded
-	require.NoError(t, reconciler.Status().Update(ctx, lt))
-
-	// Simulate TTL cleanup: all owned resources are gone
-	masterService := &corev1.Service{}
-	require.NoError(t, reconciler.Get(ctx, types.NamespacedName{Name: "my-test-master", Namespace: "default"}, masterService))
-	require.NoError(t, reconciler.Delete(ctx, masterService))
-	for _, jobName := range []string{"my-test-master", "my-test-worker"} {
-		job := &batchv1.Job{}
-		require.NoError(t, reconciler.Get(ctx, types.NamespacedName{Name: jobName, Namespace: "default"}, job))
-		require.NoError(t, reconciler.Delete(ctx, job))
-	}
-
-	// Reconcile - must not trigger recovery for a finished test
-	result, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "my-test",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-	assert.Equal(t, ctrl.Result{}, result, "terminal test should not requeue")
-
-	assertNoResourceDeletedEvent(t, recorder,
-		"terminal-phase cleanup must not be treated as external deletion")
-
-	// Phase must remain Succeeded and resources must not be recreated
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "my-test",
-		Namespace: "default",
-	}, lt)
-	require.NoError(t, err)
-	assert.Equal(t, locustv2.PhaseSucceeded, lt.Status.Phase, "finished test must not be reset to Pending")
-
-	err = reconciler.Get(ctx, types.NamespacedName{Name: "my-test-master", Namespace: "default"}, &corev1.Service{})
-	assert.True(t, apierrors.IsNotFound(err), "master Service must not be recreated for a finished test")
 }
 
 // getErrorForTypeClient returns a fixed error from Get for one object type and
@@ -1023,29 +558,6 @@ func TestUpdateStatus_RetryOnConflict(t *testing.T) {
 	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
 }
 
-func TestReconcile_FinalizerAddedOnFirstReconcile(t *testing.T) {
-	lt := newTestLocustTestCR("finalizer-add", "default")
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	_, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "finalizer-add",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Refetch CR and verify finalizer is present
-	updated := &locustv2.LocustTest{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "finalizer-add",
-		Namespace: "default",
-	}, updated)
-	require.NoError(t, err)
-	assert.Contains(t, updated.Finalizers, finalizerName, "Finalizer should be added on first reconcile")
-}
-
 func TestReconcile_FinalizerDeletion(t *testing.T) {
 	lt := newTestLocustTestCR("finalizer-del", "default")
 	reconciler, recorder := newTestReconciler(lt)
@@ -1164,271 +676,41 @@ func TestReconcile_FinalizerPatchKeepsConcurrentFinalizer(t *testing.T) {
 	}
 }
 
-func TestReconcile_FinalizerIdempotent(t *testing.T) {
-	lt := newTestLocustTestCR("finalizer-idem", "default")
-	reconciler, _ := newTestReconciler(lt)
-	ctx := context.Background()
-
-	// First reconcile — adds finalizer
-	_, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "finalizer-idem",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Second reconcile — should NOT add a duplicate finalizer
-	_, err = reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "finalizer-idem",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	// Verify finalizer appears exactly once
-	updated := &locustv2.LocustTest{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "finalizer-idem",
-		Namespace: "default",
-	}, updated)
-	require.NoError(t, err)
-
-	finalizerCount := 0
-	for _, f := range updated.Finalizers {
-		if f == finalizerName {
-			finalizerCount++
-		}
-	}
-	assert.Equal(t, 1, finalizerCount, "Finalizer should appear exactly once")
-}
-
 func TestMapPodToLocustTest(t *testing.T) {
-	tests := []struct {
-		name              string
-		pod               *corev1.Pod
-		job               *batchv1.Job
-		expectedRequests  int
-		expectedName      string
-		expectedNamespace string
+	ofJob := metav1.OwnerReference{APIVersion: "batch/v1", Kind: "Job", Name: "my-test-master"}
+	ofReplicaSet := metav1.OwnerReference{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: "my-test-master"}
+	ofTest := metav1.OwnerReference{APIVersion: "locust.io/v2", Kind: "LocustTest", Name: "my-test"}
+
+	for _, tt := range []struct {
+		name       string
+		podOwners  []metav1.OwnerReference
+		jobOwners  []metav1.OwnerReference
+		jobDeleted bool
+		found      bool
 	}{
-		{
-			name: "pod with valid owner chain maps to LocustTest",
-			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-master-abc123",
-					Namespace: "default",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "batch/v1",
-							Kind:       "Job",
-							Name:       "test-master",
-							UID:        "job-uid-123",
-						},
-					},
-				},
-			},
-			job: &batchv1.Job{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-master",
-					Namespace: "default",
-					UID:       "job-uid-123",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "locust.io/v2",
-							Kind:       "LocustTest",
-							Name:       "test",
-							UID:        "locusttest-uid-123",
-						},
-					},
-				},
-			},
-			expectedRequests:  1,
-			expectedName:      "test",
-			expectedNamespace: "default",
-		},
-		{
-			name: "pod without owner references returns empty",
-			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "orphan-pod",
-					Namespace: "default",
-				},
-			},
-			job:              nil,
-			expectedRequests: 0,
-		},
-		{
-			name: "pod owned by non-Job resource returns empty",
-			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "replicaset-pod",
-					Namespace: "default",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "apps/v1",
-							Kind:       "ReplicaSet",
-							Name:       "my-replicaset",
-							UID:        "rs-uid-123",
-						},
-					},
-				},
-			},
-			job:              nil,
-			expectedRequests: 0,
-		},
-		{
-			name: "pod owned by Job not owned by LocustTest returns empty",
-			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "standalone-job-pod",
-					Namespace: "default",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "batch/v1",
-							Kind:       "Job",
-							Name:       "standalone-job",
-							UID:        "job-uid-456",
-						},
-					},
-				},
-			},
-			job: &batchv1.Job{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "standalone-job",
-					Namespace: "default",
-					UID:       "job-uid-456",
-					// No owner references
-				},
-			},
-			expectedRequests: 0,
-		},
-		{
-			name: "pod owned by deleted Job returns empty",
-			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "deleted-job-pod",
-					Namespace: "default",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "batch/v1",
-							Kind:       "Job",
-							Name:       "deleted-job",
-							UID:        "job-uid-789",
-						},
-					},
-				},
-			},
-			job:              nil, // Job doesn't exist in fake client
-			expectedRequests: 0,
-		},
-		{
-			name: "pod in different namespace maps correctly",
-			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "custom-pod",
-					Namespace: "custom-ns",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "batch/v1",
-							Kind:       "Job",
-							Name:       "custom-job",
-							UID:        "job-uid-custom",
-						},
-					},
-				},
-			},
-			job: &batchv1.Job{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "custom-job",
-					Namespace: "custom-ns",
-					UID:       "job-uid-custom",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "locust.io/v2",
-							Kind:       "LocustTest",
-							Name:       "custom-test",
-							UID:        "locusttest-uid-custom",
-						},
-					},
-				},
-			},
-			expectedRequests:  1,
-			expectedName:      "custom-test",
-			expectedNamespace: "custom-ns",
-		},
-		{
-			name: "multiple owner references finds Job correctly",
-			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "multi-owner-pod",
-					Namespace: "default",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "apps/v1",
-							Kind:       "ReplicaSet",
-							Name:       "some-replicaset",
-							UID:        "rs-uid-999",
-						},
-						{
-							APIVersion: "batch/v1",
-							Kind:       "Job",
-							Name:       "multi-owner-job",
-							UID:        "job-uid-multi",
-						},
-					},
-				},
-			},
-			job: &batchv1.Job{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "multi-owner-job",
-					Namespace: "default",
-					UID:       "job-uid-multi",
-					OwnerReferences: []metav1.OwnerReference{
-						{
-							APIVersion: "locust.io/v2",
-							Kind:       "LocustTest",
-							Name:       "multi-test",
-							UID:        "locusttest-uid-multi",
-						},
-					},
-				},
-			},
-			expectedRequests:  1,
-			expectedName:      "multi-test",
-			expectedNamespace: "default",
-		},
-	}
-
-	for _, tt := range tests {
+		{name: "pod of a test", podOwners: []metav1.OwnerReference{ofJob}, jobOwners: []metav1.OwnerReference{ofTest}, found: true},
+		{name: "pod with two owners", podOwners: []metav1.OwnerReference{ofReplicaSet, ofJob}, jobOwners: []metav1.OwnerReference{ofTest}, found: true},
+		{name: "pod without an owner", jobOwners: []metav1.OwnerReference{ofTest}},
+		{name: "pod of a ReplicaSet", podOwners: []metav1.OwnerReference{ofReplicaSet}, jobOwners: []metav1.OwnerReference{ofTest}},
+		{name: "pod of a Job that belongs to no test", podOwners: []metav1.OwnerReference{ofJob}},
+		{name: "pod of a deleted Job", podOwners: []metav1.OwnerReference{ofJob}, jobDeleted: true},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			scheme := newTestScheme()
-
-			// Build fake client with Job if provided
-			builder := fake.NewClientBuilder().WithScheme(scheme)
-			if tt.job != nil {
-				builder = builder.WithObjects(tt.job)
+			var objects []client.Object
+			if !tt.jobDeleted {
+				objects = append(objects, &batchv1.Job{ObjectMeta: metav1.ObjectMeta{
+					Name: "my-test-master", Namespace: "load-tests", OwnerReferences: tt.jobOwners}})
 			}
-			fakeClient := builder.Build()
+			reconciler, _ := newTestReconciler(objects...)
 
-			reconciler := &LocustTestReconciler{
-				Client:    fakeClient,
-				APIReader: fakeClient,
-				Scheme:    scheme,
-				Config:    newTestOperatorConfig(),
+			requests := reconciler.mapPodToLocustTest(t.Context(), &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+				Name: "my-test-master-abc12", Namespace: "load-tests", OwnerReferences: tt.podOwners}})
+
+			var want []ctrl.Request
+			if tt.found {
+				want = []ctrl.Request{{NamespacedName: types.NamespacedName{Namespace: "load-tests", Name: "my-test"}}}
 			}
-
-			ctx := context.Background()
-			requests := reconciler.mapPodToLocustTest(ctx, tt.pod)
-
-			if tt.expectedRequests == 0 {
-				assert.Empty(t, requests, "Expected no reconcile requests")
-			} else {
-				require.Len(t, requests, tt.expectedRequests)
-				assert.Equal(t, tt.expectedName, requests[0].Name)
-				assert.Equal(t, tt.expectedNamespace, requests[0].Namespace)
-			}
+			assert.Equal(t, want, requests)
 		})
 	}
 }

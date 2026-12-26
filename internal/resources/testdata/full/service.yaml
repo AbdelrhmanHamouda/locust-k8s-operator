@@ -1,0 +1,25 @@
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: locust-k8s-operator
+    locust.io/role: master
+    performance-test-name: team-a.shop
+  name: team-a-shop-master
+  namespace: load
+spec:
+  ports:
+  - name: port5557
+    port: 5557
+    protocol: TCP
+    targetPort: 0
+  - name: port5558
+    port: 5558
+    protocol: TCP
+    targetPort: 0
+  - name: prometheus-metrics
+    port: 9999
+    protocol: TCP
+    targetPort: 0
+  selector:
+    performance-test-pod-name: team-a-shop-master
+status:
+  loadBalancer: {}

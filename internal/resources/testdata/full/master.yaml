@@ -1,0 +1,171 @@
+metadata:
+  annotations:
+    locust.io/generation: "12"
+  name: team-a-shop-master
+  namespace: load
+spec:
+  backoffLimit: 0
+  parallelism: 1
+  template:
+    metadata:
+      annotations:
+        note: for-master
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9999"
+        prometheus.io/scrape: "true"
+      labels:
+        app: my-app
+        managed-by: locust-k8s-operator
+        performance-test-name: team-a.shop
+        performance-test-pod-name: team-a-shop-master
+        team: shop
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: zone
+                operator: In
+                values:
+                - a
+      containers:
+      - args:
+        - -f
+        - /src/shop.py
+        - --tags
+        - a b
+        - --master
+        - --master-port=5557
+        - --expect-workers=3
+        - --autostart
+        - --autoquit
+        - "90"
+        - --enable-rebalancing
+        - --only-summary
+        - --loglevel=DEBUG
+        - --master-port=6000
+        env:
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: kafka:9092
+        - name: KAFKA_SECURITY_ENABLED
+          value: "true"
+        - name: KAFKA_SECURITY_PROTOCOL_CONFIG
+          value: SASL_SSL
+        - name: KAFKA_SASL_MECHANISM
+          value: PLAIN
+        - name: KAFKA_SASL_JAAS_CONFIG
+          value: kafka-jaas
+        - name: KAFKA_USERNAME
+          value: kafka-user
+        - name: KAFKA_PASSWORD
+          value: kafka-password
+        - name: STAGE
+          value: test
+        - name: TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: token
+              name: login
+        envFrom:
+        - configMapRef:
+            name: settings
+          prefix: CM_
+        - prefix: S_
+          secretRef:
+            name: login
+        image: locust:v1
+        imagePullPolicy: Always
+        name: team-a-shop-master
+        ports:
+        - containerPort: 5557
+        - containerPort: 5558
+        - containerPort: 8089
+        resources:
+          limits:
+            cpu: 201m
+            ephemeral-storage: 201M
+            memory: 201Mi
+          requests:
+            cpu: 101m
+            ephemeral-storage: 101M
+            memory: 101Mi
+        securityContext:
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /src
+          name: team-a-shop-master
+        - mountPath: /lib
+          name: locust-lib
+        - mountPath: /certs
+          name: secret-certs
+          readOnly: true
+        - mountPath: /ssh
+          name: secret-ssh-keys-a5895396e0
+        - mountPath: /more-certs
+          name: secret-certs
+        - mountPath: /both
+          name: for-both
+        - mountPath: /no-target
+          name: for-both
+        - mountPath: /master
+          name: for-master
+      imagePullSecrets:
+      - name: registry
+      initContainers:
+      - env:
+        - name: LOCUST_EXPORTER_URI
+          value: http://localhost:8089
+        - name: LOCUST_EXPORTER_WEB_LISTEN_ADDRESS
+          value: :9999
+        image: exporter:v1
+        imagePullPolicy: Never
+        name: locust-metrics-exporter
+        ports:
+        - containerPort: 9999
+          name: locust-metrics
+        resources:
+          limits:
+            cpu: 203m
+            ephemeral-storage: 203M
+            memory: 203Mi
+          requests:
+            cpu: 103m
+            ephemeral-storage: 103M
+            memory: 103Mi
+        restartPolicy: Always
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+      nodeSelector:
+        disk: ssd
+      restartPolicy: Never
+      runtimeClassName: own-runtime
+      securityContext:
+        runAsUser: 1000
+      tolerations:
+      - effect: NoSchedule
+        key: load
+        operator: Exists
+      volumes:
+      - configMap:
+          name: tests
+        name: team-a-shop-master
+      - configMap:
+          name: lib
+        name: locust-lib
+      - name: secret-certs
+        secret:
+          secretName: certs
+      - name: secret-ssh-keys-a5895396e0
+        secret:
+          secretName: ssh.keys
+      - emptyDir: {}
+        name: for-both
+      - emptyDir: {}
+        name: for-master
+  ttlSecondsAfterFinished: 600
+status: {}
