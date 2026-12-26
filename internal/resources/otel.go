@@ -17,7 +17,9 @@ limitations under the License.
 package resources
 
 import (
-	"sort"
+	"cmp"
+	"maps"
+	"slices"
 	"strconv"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -39,44 +41,24 @@ const (
 	OTelProtocolGRPC = "grpc"
 )
 
-// IsOTelEnabled returns true if OpenTelemetry is enabled in the spec.
-func IsOTelEnabled(lt *locustv2.LocustTest) bool {
-	if lt.Spec.Observability == nil {
-		return false
-	}
-	if lt.Spec.Observability.OpenTelemetry == nil {
-		return false
-	}
-	return lt.Spec.Observability.OpenTelemetry.Enabled
+// isOTelEnabled returns true if OpenTelemetry is enabled in the spec.
+func isOTelEnabled(lt *locustv2.LocustTest) bool {
+	return lt.EnabledOTel() != nil
 }
 
-// GetOTelConfig returns the OpenTelemetry configuration, or nil if not configured.
-func GetOTelConfig(lt *locustv2.LocustTest) *locustv2.OpenTelemetryConfig {
-	if lt.Spec.Observability == nil {
-		return nil
-	}
-	return lt.Spec.Observability.OpenTelemetry
-}
-
-// BuildOTelEnvVars creates environment variables for OpenTelemetry configuration.
+// buildOTelEnvVars creates environment variables for OpenTelemetry configuration.
 // Returns nil if OTel is not enabled.
-func BuildOTelEnvVars(lt *locustv2.LocustTest) []corev1.EnvVar {
-	if !IsOTelEnabled(lt) {
-		return nil
-	}
-
-	otelCfg := GetOTelConfig(lt)
+func buildOTelEnvVars(lt *locustv2.LocustTest) []corev1.EnvVar {
+	otelCfg := lt.EnabledOTel()
 	if otelCfg == nil {
 		return nil
 	}
 
-	var envVars []corev1.EnvVar
-
 	// Core OTel exporter configuration
-	envVars = append(envVars,
-		corev1.EnvVar{Name: EnvOTelTracesExporter, Value: OTelExporterOTLP},
-		corev1.EnvVar{Name: EnvOTelMetricsExporter, Value: OTelExporterOTLP},
-	)
+	envVars := []corev1.EnvVar{
+		{Name: EnvOTelTracesExporter, Value: OTelExporterOTLP},
+		{Name: EnvOTelMetricsExporter, Value: OTelExporterOTLP},
+	}
 
 	// Endpoint (required when enabled - validated by webhook)
 	if otelCfg.Endpoint != "" {
@@ -86,14 +68,9 @@ func BuildOTelEnvVars(lt *locustv2.LocustTest) []corev1.EnvVar {
 		})
 	}
 
-	// Protocol (default: grpc)
-	protocol := otelCfg.Protocol
-	if protocol == "" {
-		protocol = OTelProtocolGRPC
-	}
 	envVars = append(envVars, corev1.EnvVar{
 		Name:  EnvOTelExporterProtocol,
-		Value: protocol,
+		Value: cmp.Or(otelCfg.Protocol, OTelProtocolGRPC),
 	})
 
 	// Insecure flag (only set if true)
@@ -105,19 +82,8 @@ func BuildOTelEnvVars(lt *locustv2.LocustTest) []corev1.EnvVar {
 	}
 
 	// Extra environment variables from spec (sorted for deterministic order)
-	if len(otelCfg.ExtraEnvVars) > 0 {
-		keys := make([]string, 0, len(otelCfg.ExtraEnvVars))
-		for key := range otelCfg.ExtraEnvVars {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-
-		for _, key := range keys {
-			envVars = append(envVars, corev1.EnvVar{
-				Name:  key,
-				Value: otelCfg.ExtraEnvVars[key],
-			})
-		}
+	for _, key := range slices.Sorted(maps.Keys(otelCfg.ExtraEnvVars)) {
+		envVars = append(envVars, corev1.EnvVar{Name: key, Value: otelCfg.ExtraEnvVars[key]})
 	}
 
 	return envVars

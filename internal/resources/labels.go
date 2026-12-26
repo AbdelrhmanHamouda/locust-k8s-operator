@@ -18,6 +18,7 @@ package resources
 
 import (
 	"fmt"
+	"maps"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
@@ -33,9 +34,9 @@ func NodeName(crName string, mode OperationalMode) string {
 	return locustv2.GeneratedNodeName(crName, mode.String())
 }
 
-// BuildLabels constructs the labels for a pod based on the LocustTest CR and mode.
+// buildLabels constructs the labels for a pod based on the LocustTest CR and mode.
 // Includes required labels and merges user-defined labels from the CR spec.
-func BuildLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]string {
+func buildLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]string {
 	nodeName := NodeName(lt.Name, mode)
 
 	labels := map[string]string{
@@ -47,7 +48,11 @@ func BuildLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]strin
 
 	// Merge user-defined labels, protecting operator-critical labels: the master
 	// Service selects on LabelPodName and the pod health check on LabelTestName.
-	for k, v := range getUserLabels(lt, mode) {
+	userLabels := lt.Spec.Worker.Labels
+	if mode == Master {
+		userLabels = lt.Spec.Master.Labels
+	}
+	for k, v := range userLabels {
 		if k == LabelPodName || k == LabelManagedBy || k == LabelTestName {
 			continue
 		}
@@ -57,49 +62,21 @@ func BuildLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]strin
 	return labels
 }
 
-// getUserLabels extracts user-defined labels from the CR spec for the given mode.
-func getUserLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]string {
-	switch mode {
-	case Master:
-		return lt.Spec.Master.Labels
-	case Worker:
-		return lt.Spec.Worker.Labels
-	default:
-		return nil
-	}
-}
-
-// BuildAnnotations constructs the annotations for a pod based on the LocustTest CR and mode.
+// buildAnnotations constructs the annotations for a pod based on the LocustTest CR and mode.
 // Master pods include Prometheus scrape annotations; worker pods do not.
 // When OTel is enabled, Prometheus annotations are suppressed (Locust exports natively via OTLP).
 // Merges user-defined annotations from the CR spec.
-func BuildAnnotations(lt *locustv2.LocustTest, mode OperationalMode, cfg *config.OperatorConfig) map[string]string {
-	annotations := make(map[string]string)
-
-	// Master pods get Prometheus annotations ONLY if OTel is disabled
-	// When OTel is enabled, Locust exports metrics natively via OTLP — no sidecar or scrape annotations needed
-	if mode == Master && !IsOTelEnabled(lt) {
-		annotations[AnnotationPrometheusScrape] = "true"
-		annotations[AnnotationPrometheusPath] = MetricsEndpointPath
-		annotations[AnnotationPrometheusPort] = fmt.Sprintf("%d", cfg.MetricsExporterPort)
+func buildAnnotations(lt *locustv2.LocustTest, mode OperationalMode, cfg *config.OperatorConfig) map[string]string {
+	annotations := map[string]string{}
+	userAnnotations := lt.Spec.Worker.Annotations
+	if mode == Master {
+		userAnnotations = lt.Spec.Master.Annotations
+		if !isOTelEnabled(lt) {
+			annotations[AnnotationPrometheusScrape] = "true"
+			annotations[AnnotationPrometheusPath] = MetricsEndpointPath
+			annotations[AnnotationPrometheusPort] = fmt.Sprintf("%d", cfg.MetricsExporterPort)
+		}
 	}
-
-	// Merge user-defined annotations
-	for k, v := range getUserAnnotations(lt, mode) {
-		annotations[k] = v
-	}
-
+	maps.Copy(annotations, userAnnotations)
 	return annotations
-}
-
-// getUserAnnotations extracts user-defined annotations from the CR spec for the given mode.
-func getUserAnnotations(lt *locustv2.LocustTest, mode OperationalMode) map[string]string {
-	switch mode {
-	case Master:
-		return lt.Spec.Master.Annotations
-	case Worker:
-		return lt.Spec.Worker.Annotations
-	default:
-		return nil
-	}
 }

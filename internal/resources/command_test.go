@@ -42,7 +42,7 @@ func TestBuildMasterCommand(t *testing.T) {
 	workerReplicas := int32(5)
 	masterSpec := testMasterSpec()
 
-	cmd := BuildMasterCommand(masterSpec, workerReplicas, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, workerReplicas, false, logr.Discard())
 
 	// Verify all expected flags are present
 	assert.Contains(t, cmd, "locust")
@@ -65,7 +65,7 @@ func TestBuildMasterCommand_SplitsCorrectly(t *testing.T) {
 	}
 	workerReplicas := int32(3)
 
-	cmd := BuildMasterCommand(masterSpec, workerReplicas, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, workerReplicas, false, logr.Discard())
 
 	// Repeated spaces do not produce empty arguments
 	assert.Equal(t, "locust", cmd[0])
@@ -77,17 +77,17 @@ func TestBuildCommands_QuotedArguments(t *testing.T) {
 	const seed = `-f x.py --tags "a b"`
 	expected := []string{"-f", "x.py", "--tags", "a b"}
 
-	master := BuildMasterCommand(&locustv2.MasterSpec{Command: seed}, 1, false, logr.Discard())
+	master := buildMasterCommand(&locustv2.MasterSpec{Command: seed}, 1, false, logr.Discard())
 	assert.Equal(t, expected, master[:4])
 
-	worker := BuildWorkerCommand(seed, testMasterHost, false, nil, logr.Discard())
+	worker := buildWorkerCommand(seed, testMasterHost, false, nil, logr.Discard())
 	assert.Equal(t, expected, worker[:4])
 }
 
 func TestBuildWorkerCommand(t *testing.T) {
 	masterHost := testMasterHost
 
-	cmd := BuildWorkerCommand(testCommandSeed, masterHost, false, nil, logr.Discard())
+	cmd := buildWorkerCommand(testCommandSeed, masterHost, false, nil, logr.Discard())
 
 	// Verify all expected flags are present
 	assert.Contains(t, cmd, "locust")
@@ -101,7 +101,7 @@ func TestBuildWorkerCommand(t *testing.T) {
 func TestBuildWorkerCommand_MasterHostCorrect(t *testing.T) {
 	masterHost := "team-a-load-test-master"
 
-	cmd := BuildWorkerCommand(testCommandSeed, masterHost, false, nil, logr.Discard())
+	cmd := buildWorkerCommand(testCommandSeed, masterHost, false, nil, logr.Discard())
 
 	// Find the master-host flag
 	found := false
@@ -120,7 +120,7 @@ func TestBuildMasterCommand_OTelDisabled(t *testing.T) {
 	workerReplicas := int32(3)
 	masterSpec := testMasterSpec()
 
-	cmd := BuildMasterCommand(masterSpec, workerReplicas, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, workerReplicas, false, logr.Discard())
 
 	// --otel flag should NOT be present
 	assert.NotContains(t, cmd, "--otel")
@@ -130,7 +130,7 @@ func TestBuildMasterCommand_OTelEnabled(t *testing.T) {
 	workerReplicas := int32(3)
 	masterSpec := testMasterSpec()
 
-	cmd := BuildMasterCommand(masterSpec, workerReplicas, true, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, workerReplicas, true, logr.Discard())
 
 	// --otel flag should be present
 	assert.Contains(t, cmd, "--otel")
@@ -140,7 +140,7 @@ func TestBuildMasterCommand_OTelFlagPosition(t *testing.T) {
 	workerReplicas := int32(3)
 	masterSpec := testMasterSpec()
 
-	cmd := BuildMasterCommand(masterSpec, workerReplicas, true, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, workerReplicas, true, logr.Discard())
 
 	// Find positions of --otel and --master
 	otelIndex := -1
@@ -168,7 +168,7 @@ func TestBuildMasterCommand_AutostartDisabled(t *testing.T) {
 		Autostart: ptr.To(false),
 	}
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	assert.NotContains(t, cmd, "--autostart")
 }
@@ -180,7 +180,7 @@ func TestBuildMasterCommand_AutoquitNeedsAutostart(t *testing.T) {
 		"autoquit enabled": {Enabled: true, Timeout: 60},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cmd := BuildMasterCommand(&locustv2.MasterSpec{
+			cmd := buildMasterCommand(&locustv2.MasterSpec{
 				Command:   testCommandSeed,
 				Autostart: ptr.To(false),
 				Autoquit:  autoquit,
@@ -205,7 +205,7 @@ func TestBuildMasterCommand_AutoquitWithUserAutostart(t *testing.T) {
 			spec.Autostart = ptr.To(false)
 			spec.Autoquit = &locustv2.AutoquitConfig{Enabled: true, Timeout: 120}
 
-			cmd := BuildMasterCommand(&spec, 3, false, logr.Discard())
+			cmd := buildMasterCommand(&spec, 3, false, logr.Discard())
 
 			assert.Contains(t, strings.Join(cmd, " "), "--autoquit 120")
 		})
@@ -218,7 +218,7 @@ func TestBuildMasterCommand_AutostartDefault(t *testing.T) {
 		Command: testCommandSeed,
 	}
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	assert.Contains(t, cmd, "--autostart")
 }
@@ -230,7 +230,7 @@ func TestBuildMasterCommand_AutoquitDisabled(t *testing.T) {
 		Autoquit:  &locustv2.AutoquitConfig{Enabled: false},
 	}
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	assert.NotContains(t, cmd, "--autoquit")
 }
@@ -242,7 +242,7 @@ func TestBuildMasterCommand_AutoquitCustomTimeout(t *testing.T) {
 		Autoquit:  &locustv2.AutoquitConfig{Enabled: true, Timeout: 120},
 	}
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	assert.Contains(t, cmd, "--autoquit")
 	assert.Contains(t, cmd, "120")
@@ -255,7 +255,7 @@ func TestBuildMasterCommand_AutoquitDefault(t *testing.T) {
 		Command: testCommandSeed,
 	}
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	assert.Contains(t, cmd, "--autoquit")
 	assert.Contains(t, cmd, "60")
@@ -264,7 +264,7 @@ func TestBuildMasterCommand_AutoquitDefault(t *testing.T) {
 func TestBuildWorkerCommand_OTelDisabled(t *testing.T) {
 	masterHost := testMasterHost
 
-	cmd := BuildWorkerCommand(testCommandSeed, masterHost, false, nil, logr.Discard())
+	cmd := buildWorkerCommand(testCommandSeed, masterHost, false, nil, logr.Discard())
 
 	// --otel flag should NOT be present
 	assert.NotContains(t, cmd, "--otel")
@@ -273,7 +273,7 @@ func TestBuildWorkerCommand_OTelDisabled(t *testing.T) {
 func TestBuildWorkerCommand_OTelEnabled(t *testing.T) {
 	masterHost := testMasterHost
 
-	cmd := BuildWorkerCommand(testCommandSeed, masterHost, true, nil, logr.Discard())
+	cmd := buildWorkerCommand(testCommandSeed, masterHost, true, nil, logr.Discard())
 
 	// --otel flag should be present
 	assert.Contains(t, cmd, "--otel")
@@ -282,7 +282,7 @@ func TestBuildWorkerCommand_OTelEnabled(t *testing.T) {
 func TestBuildWorkerCommand_OTelFlagPosition(t *testing.T) {
 	masterHost := testMasterHost
 
-	cmd := BuildWorkerCommand(testCommandSeed, masterHost, true, nil, logr.Discard())
+	cmd := buildWorkerCommand(testCommandSeed, masterHost, true, nil, logr.Discard())
 
 	// Find positions of --otel and --worker
 	otelIndex := -1
@@ -308,7 +308,7 @@ func TestBuildMasterCommand_WithExtraArgs(t *testing.T) {
 	masterSpec := testMasterSpec()
 	masterSpec.ExtraArgs = []string{"--csv=results", "--users=100"}
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	// ExtraArgs should be present in command
 	assert.Contains(t, cmd, "--csv=results")
@@ -332,7 +332,7 @@ func TestBuildMasterCommand_WithExtraArgsNil(t *testing.T) {
 	masterSpec := testMasterSpec()
 	masterSpec.ExtraArgs = nil
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	// Command should be identical to behavior without extraArgs
 	assert.Contains(t, cmd, "--master")
@@ -343,7 +343,7 @@ func TestBuildMasterCommand_WithExtraArgsEmpty(t *testing.T) {
 	masterSpec := testMasterSpec()
 	masterSpec.ExtraArgs = []string{}
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	// Command should be identical to behavior without extraArgs
 	assert.Contains(t, cmd, "--master")
@@ -354,7 +354,7 @@ func TestBuildMasterCommand_WithConflictingExtraArgs(t *testing.T) {
 	masterSpec := testMasterSpec()
 	masterSpec.ExtraArgs = []string{"--master-port=9999"}
 
-	cmd := BuildMasterCommand(masterSpec, 3, false, logr.Discard())
+	cmd := buildMasterCommand(masterSpec, 3, false, logr.Discard())
 
 	// Command should contain both operator flag and user flag
 	// User flag comes last, so it wins per POSIX behavior
@@ -378,7 +378,7 @@ func TestBuildMasterCommand_WithConflictingExtraArgs(t *testing.T) {
 func TestBuildWorkerCommand_WithExtraArgs(t *testing.T) {
 	extraArgs := []string{"--csv=results"}
 
-	cmd := BuildWorkerCommand(testCommandSeed, testMasterHost, false, extraArgs, logr.Discard())
+	cmd := buildWorkerCommand(testCommandSeed, testMasterHost, false, extraArgs, logr.Discard())
 
 	// ExtraArgs should be present in command
 	assert.Contains(t, cmd, "--csv=results")
@@ -401,7 +401,7 @@ func TestBuildWorkerCommand_WithExtraArgs(t *testing.T) {
 func TestBuildWorkerCommand_WithConflictingExtraArgs(t *testing.T) {
 	extraArgs := []string{"--worker", "--master-host=evil"}
 
-	cmd := BuildWorkerCommand(testCommandSeed, testMasterHost, false, extraArgs, logr.Discard())
+	cmd := buildWorkerCommand(testCommandSeed, testMasterHost, false, extraArgs, logr.Discard())
 
 	// Command should contain both operator flags and user flags
 	assert.Contains(t, cmd, "--worker")
@@ -431,7 +431,7 @@ func TestBuildMasterCommand_ExpectWorkersMaxWait(t *testing.T) {
 	for _, extraArgs := range [][]string{{"--expect-workers-max-wait=300"}, {"--expect-workers-max-wait", "300"}} {
 		assert.Empty(t, detectFlagConflicts(extraArgs))
 
-		cmd := BuildMasterCommand(&locustv2.MasterSpec{Command: testCommandSeed, ExtraArgs: extraArgs}, 5, false, logr.Discard())
+		cmd := buildMasterCommand(&locustv2.MasterSpec{Command: testCommandSeed, ExtraArgs: extraArgs}, 5, false, logr.Discard())
 		assert.Contains(t, cmd, "--expect-workers=5")
 		assert.Equal(t, extraArgs, cmd[len(cmd)-len(extraArgs):])
 	}
@@ -464,7 +464,7 @@ func TestBuildMasterCommand_LogsWarningOnConflict(t *testing.T) {
 	masterSpec := testMasterSpec()
 	masterSpec.ExtraArgs = []string{"--master-port=9999"}
 
-	BuildMasterCommand(masterSpec, 3, false, logger)
+	buildMasterCommand(masterSpec, 3, false, logger)
 
 	// Verify that warning was logged (exact message match not required, just presence)
 	logOutput := logBuffer.String()
@@ -477,7 +477,7 @@ func TestBuildWorkerCommand_LogsWarningOnConflict(t *testing.T) {
 
 	extraArgs := []string{"--worker"}
 
-	BuildWorkerCommand(testCommandSeed, testMasterHost, false, extraArgs, logger)
+	buildWorkerCommand(testCommandSeed, testMasterHost, false, extraArgs, logger)
 
 	logOutput := logBuffer.String()
 	assert.Contains(t, logOutput, "extraArgs override operator-managed flags", "should log conflict warning")

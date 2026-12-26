@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -52,6 +53,9 @@ const maxNamedPods = 5
 
 // secretRegex matches the kubelet's messages about a missing Secret or key.
 var secretRegex = regexp.MustCompile(`(?:^secrets? "|in Secret )`)
+
+// configMapRegex finds the name in messages such as `configmap "name" not found`.
+var configMapRegex = regexp.MustCompile(`[Cc]onfig[Mm]ap\s+"([^"]+)"`)
 
 // PodHealthStatus represents the aggregated health status of all pods for a LocustTest.
 type PodHealthStatus struct {
@@ -170,12 +174,6 @@ func analyzePodFailure(pod *corev1.Pod, lt *locustv2.LocustTest) *PodFailureInfo
 		}
 	}
 
-	// Identify native sidecars (initContainers with restartPolicy: Always, KEP-753).
-	// Kubelet SIGTERMs these when the main containers exit; that termination is expected
-	// and must not race the JobComplete signal to incorrectly mark the test Failed.
-	// Deliberately structural (not scoped to the operator's exporter): injected sidecars
-	// such as a service mesh proxy get the same end-of-life SIGTERM, and genuine mid-run
-	// failures still surface as CrashLoopBackOff, which is never exempted.
 	nativeSidecars := make(map[string]bool)
 	for _, c := range pod.Spec.InitContainers {
 		if resources.IsNativeSidecar(c) {
@@ -207,101 +205,49 @@ func analyzePodFailure(pod *corev1.Pod, lt *locustv2.LocustTest) *PodFailureInfo
 // pod end-of-life; genuine failures still surface via the Waiting checks (CrashLoopBackOff,
 // ImagePullBackOff, CreateContainerConfigError), which run for all containers.
 func analyzeContainerStatus(pod *corev1.Pod, status corev1.ContainerStatus, isInitContainer bool, isNativeSidecar bool, lt *locustv2.LocustTest) *PodFailureInfo {
-	// Check waiting state
-	if status.State.Waiting != nil {
-		waiting := status.State.Waiting
-		reason := waiting.Reason
+	failure := func(failureType, message string) *PodFailureInfo {
+		return &PodFailureInfo{Name: pod.Name, FailureType: failureType, ErrorMessage: message}
+	}
+
+	if waiting := status.State.Waiting; waiting != nil {
 		message := sanitise(waiting.Message)
-
 		switch {
-		case reason == reasonCreateContainerConfigError:
-			// Extract ConfigMap name if this is a config error
-			enhancedMsg := extractConfigMapError(message, lt)
-			return &PodFailureInfo{
-				Name:         pod.Name,
-				FailureType:  locustv2.ReasonPodConfigError,
-				ErrorMessage: enhancedMsg,
-			}
-
-		case reason == "ImagePullBackOff" || reason == "ErrImagePull" || strings.Contains(reason, "ImagePull"):
-			return &PodFailureInfo{
-				Name:         pod.Name,
-				FailureType:  locustv2.ReasonPodImagePullError,
-				ErrorMessage: message,
-			}
-
-		case reason == reasonCrashLoopBackOff:
+		case waiting.Reason == reasonCreateContainerConfigError:
+			return failure(locustv2.ReasonPodConfigError, extractConfigMapError(message, lt))
+		case strings.Contains(waiting.Reason, "ImagePull"):
+			return failure(locustv2.ReasonPodImagePullError, message)
+		case waiting.Reason == reasonCrashLoopBackOff:
 			if last := status.LastTerminationState.Terminated; last != nil {
 				message += ". " + newContainerExit(pod, status.Name, last).describe("Container "+status.Name)
 			}
-			return &PodFailureInfo{
-				Name:         pod.Name,
-				FailureType:  locustv2.ReasonPodCrashLoop,
-				ErrorMessage: message,
-			}
+			return failure(locustv2.ReasonPodCrashLoop, message)
 		}
 	}
 
-	// Check terminated state (for init containers or recently failed containers).
-	// Skip for native sidecars: kubelet SIGTERMs them when main containers exit, so
-	// their non-zero terminated exit is expected and would otherwise race the
-	// JobComplete signal and flag a successful test as Failed.
-	if !isNativeSidecar && status.State.Terminated != nil {
-		terminated := status.State.Terminated
-		if terminated.ExitCode != 0 {
-			failureType := locustv2.ReasonPodInitError
-			if !isInitContainer {
-				failureType = locustv2.ReasonPodCrashLoop
-			}
-			return &PodFailureInfo{
-				Name:         pod.Name,
-				FailureType:  failureType,
-				ErrorMessage: newContainerExit(pod, status.Name, terminated).describe("Container " + status.Name),
-			}
+	if terminated := status.State.Terminated; terminated != nil && terminated.ExitCode != 0 && !isNativeSidecar {
+		failureType := locustv2.ReasonPodCrashLoop
+		if isInitContainer {
+			failureType = locustv2.ReasonPodInitError
 		}
+		return failure(failureType, newContainerExit(pod, status.Name, terminated).describe("Container "+status.Name))
 	}
-
 	return nil
 }
 
 // extractConfigMapError enhances ConfigMap error messages with the expected ConfigMap name from spec.
 func extractConfigMapError(errorMsg string, lt *locustv2.LocustTest) string {
 	// The ConfigMap from the spec has nothing to do with a Secret problem
-	if mentionsSecret(errorMsg) {
+	if lt.Spec.TestFiles == nil || mentionsSecret(errorMsg) {
 		return errorMsg
 	}
 
-	// Try to extract ConfigMap name from error message
-	// Common patterns:
-	// - "configmap \"name\" not found"
-	// - "couldn't find key ... in ConfigMap ..."
-	configMapRegex := regexp.MustCompile(`[Cc]onfig[Mm]ap\s+"([^"]+)"`)
-	matches := configMapRegex.FindStringSubmatch(errorMsg)
-
-	var expectedConfigMap string
-	if lt.Spec.TestFiles != nil {
-		if lt.Spec.TestFiles.ConfigMapRef != "" {
-			expectedConfigMap = lt.Spec.TestFiles.ConfigMapRef
-		} else if lt.Spec.TestFiles.LibConfigMapRef != "" {
-			expectedConfigMap = lt.Spec.TestFiles.LibConfigMapRef
-		}
-	}
-
-	if len(matches) > 1 {
-		// ConfigMap name found in error
-		foundName := matches[1]
-		if expectedConfigMap != "" && foundName == expectedConfigMap {
-			return fmt.Sprintf("ConfigMap not found (expected: %s). %s", expectedConfigMap, errorMsg)
-		}
+	expected := cmp.Or(lt.Spec.TestFiles.ConfigMapRef, lt.Spec.TestFiles.LibConfigMapRef)
+	named := configMapRegex.FindStringSubmatch(errorMsg)
+	if expected == "" || (named != nil && named[1] != expected) {
+		// Nothing to add, or the message is about another ConfigMap
 		return errorMsg
 	}
-
-	// Generic config error - add expected ConfigMap if known
-	if expectedConfigMap != "" {
-		return fmt.Sprintf("ConfigMap not found (expected: %s). %s", expectedConfigMap, errorMsg)
-	}
-
-	return errorMsg
+	return fmt.Sprintf("ConfigMap not found (expected: %s). %s", expected, errorMsg)
 }
 
 // buildFailureMessage creates a user-friendly message from pod failures.

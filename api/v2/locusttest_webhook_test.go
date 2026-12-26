@@ -520,7 +520,7 @@ func TestValidateVolumes_UndefinedMount(t *testing.T) {
 	assert.Contains(t, err.Error(), "references undefined volume")
 }
 
-func TestValidateMountReferences_Valid(t *testing.T) {
+func TestValidateVolumes_DefinedMounts(t *testing.T) {
 	lt := &LocustTest{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
 		Spec: LocustTestSpec{
@@ -535,11 +535,11 @@ func TestValidateMountReferences_Valid(t *testing.T) {
 		},
 	}
 
-	err := validateMountReferences(lt)
+	err := validateVolumes(lt)
 	assert.NoError(t, err)
 }
 
-func TestValidateMountReferences_Invalid(t *testing.T) {
+func TestValidateVolumes_SecondMountUndefined(t *testing.T) {
 	lt := &LocustTest{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
 		Spec: LocustTestSpec{
@@ -553,7 +553,7 @@ func TestValidateMountReferences_Invalid(t *testing.T) {
 		},
 	}
 
-	err := validateMountReferences(lt)
+	err := validateVolumes(lt)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "missing")
 }
@@ -944,4 +944,13 @@ func TestValidateCreate_LongCRName(t *testing.T) {
 		_, err := validator.ValidateCreate(context.Background(), lt)
 		require.NoError(t, err)
 	})
+}
+
+func TestEnabledOTel(t *testing.T) {
+	otel := &OpenTelemetryConfig{Endpoint: "otel-collector:4317", Protocol: "grpc"}
+	lt := &LocustTest{Spec: LocustTestSpec{Observability: &ObservabilityConfig{OpenTelemetry: otel}}}
+	assert.Nil(t, lt.EnabledOTel(), "not enabled")
+
+	otel.Enabled = true
+	assert.Same(t, otel, lt.EnabledOTel())
 }

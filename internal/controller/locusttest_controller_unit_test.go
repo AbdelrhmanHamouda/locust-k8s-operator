@@ -28,6 +28,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -71,23 +72,18 @@ func newTestReconciler(objs ...client.Object) (*LocustTestReconciler, *record.Fa
 
 // newTestOperatorConfig creates a test operator configuration.
 func newTestOperatorConfig() *config.OperatorConfig {
+	resources := corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("250m"), corev1.ResourceMemory: resource.MustParse("128Mi")},
+		Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1000m"), corev1.ResourceMemory: resource.MustParse("1024Mi")},
+	}
 	return &config.OperatorConfig{
-		PodCPURequest:              "250m",
-		PodMemRequest:              "128Mi",
-		PodEphemeralStorageRequest: "30M",
-		PodCPULimit:                "1000m",
-		PodMemLimit:                "1024Mi",
-		PodEphemeralStorageLimit:   "50M",
+		MasterResources: resources,
+		WorkerResources: resources,
 
-		MetricsExporterImage:                   "containersol/locust_exporter:v0.5.0",
-		MetricsExporterPort:                    9646,
-		MetricsExporterPullPolicy:              "Always",
-		MetricsExporterCPURequest:              "250m",
-		MetricsExporterMemRequest:              "128Mi",
-		MetricsExporterEphemeralStorageRequest: "30M",
-		MetricsExporterCPULimit:                "1000m",
-		MetricsExporterMemLimit:                "1024Mi",
-		MetricsExporterEphemeralStorageLimit:   "50M",
+		MetricsExporterImage:      "containersol/locust_exporter:v0.5.0",
+		MetricsExporterPort:       9646,
+		MetricsExporterPullPolicy: "Always",
+		MetricsExporterResources:  resources,
 
 		KafkaBootstrapServers: "localhost:9092",
 		KafkaSecurityEnabled:  false,

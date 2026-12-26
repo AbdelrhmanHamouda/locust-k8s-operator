@@ -17,12 +17,14 @@ limitations under the License.
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"strconv"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -34,40 +36,17 @@ type OperatorConfig struct {
 	// nil means use Kubernetes default (don't set the field).
 	TTLSecondsAfterFinished *int32
 
-	// Pod resource configuration for Locust containers
-	PodCPURequest              string
-	PodMemRequest              string
-	PodEphemeralStorageRequest string
-	PodCPULimit                string
-	PodMemLimit                string
-	PodEphemeralStorageLimit   string
-
-	// Role-specific pod resource configuration for master/worker Locust containers.
-	// Empty string means "use unified Pod* resource values above".
-	// Set via Helm masterResources/workerResources values.
-	MasterCPURequest              string
-	MasterMemRequest              string
-	MasterEphemeralStorageRequest string
-	MasterCPULimit                string
-	MasterMemLimit                string
-	MasterEphemeralStorageLimit   string
-	WorkerCPURequest              string
-	WorkerMemRequest              string
-	WorkerEphemeralStorageRequest string
-	WorkerCPULimit                string
-	WorkerMemLimit                string
-	WorkerEphemeralStorageLimit   string
+	// MasterResources and WorkerResources are the defaults for the Locust
+	// containers. A test that has its own resources does not use them. What is not
+	// set for a role comes from the POD_* variables.
+	MasterResources corev1.ResourceRequirements
+	WorkerResources corev1.ResourceRequirements
 
 	// Metrics exporter sidecar configuration
-	MetricsExporterImage                   string
-	MetricsExporterPort                    int32
-	MetricsExporterPullPolicy              string
-	MetricsExporterCPURequest              string
-	MetricsExporterMemRequest              string
-	MetricsExporterEphemeralStorageRequest string
-	MetricsExporterCPULimit                string
-	MetricsExporterMemLimit                string
-	MetricsExporterEphemeralStorageLimit   string
+	MetricsExporterImage      string
+	MetricsExporterPort       int32
+	MetricsExporterPullPolicy string
+	MetricsExporterResources  corev1.ResourceRequirements
 
 	// Kafka configuration for optional Kafka integration
 	KafkaBootstrapServers string
@@ -94,42 +73,29 @@ type OperatorConfig struct {
 // config/olm/manager_olm_patch.yaml. Change all three together.
 // Returns error if any resource values are invalid Kubernetes quantities.
 func LoadConfig() (*OperatorConfig, error) {
+	podResources, podErr := resourcesFromEnv("POD", corev1.ResourceRequirements{
+		Requests: resourceList("250m", "128Mi", "30M"),
+		Limits:   resourceList("1000m", "1024Mi", "50M"),
+	})
+	masterResources, masterErr := resourcesFromEnv("MASTER_POD", podResources)
+	workerResources, workerErr := resourcesFromEnv("WORKER_POD", podResources)
+	exporterResources, exporterErr := resourcesFromEnv("METRICS_EXPORTER", corev1.ResourceRequirements{
+		Requests: resourceList("100m", "64Mi", "30M"),
+		Limits:   resourceList("250m", "128Mi", "50M"),
+	})
+
 	cfg := &OperatorConfig{
 		// Job configuration
 		TTLSecondsAfterFinished: getEnvInt32Ptr("JOB_TTL_SECONDS_AFTER_FINISHED"),
 
-		// Pod resource configuration
-		PodCPURequest:              getEnv("POD_CPU_REQUEST", "250m"),
-		PodMemRequest:              getEnv("POD_MEM_REQUEST", "128Mi"),
-		PodEphemeralStorageRequest: getEnv("POD_EPHEMERAL_REQUEST", "30M"),
-		PodCPULimit:                getEnv("POD_CPU_LIMIT", "1000m"),
-		PodMemLimit:                getEnv("POD_MEM_LIMIT", "1024Mi"),
-		PodEphemeralStorageLimit:   getEnv("POD_EPHEMERAL_LIMIT", "50M"),
-
-		// Role-specific pod resources (empty = use unified Pod* values above)
-		MasterCPURequest:              getEnv("MASTER_POD_CPU_REQUEST", ""),
-		MasterMemRequest:              getEnv("MASTER_POD_MEM_REQUEST", ""),
-		MasterEphemeralStorageRequest: getEnv("MASTER_POD_EPHEMERAL_REQUEST", ""),
-		MasterCPULimit:                getEnv("MASTER_POD_CPU_LIMIT", ""),
-		MasterMemLimit:                getEnv("MASTER_POD_MEM_LIMIT", ""),
-		MasterEphemeralStorageLimit:   getEnv("MASTER_POD_EPHEMERAL_LIMIT", ""),
-		WorkerCPURequest:              getEnv("WORKER_POD_CPU_REQUEST", ""),
-		WorkerMemRequest:              getEnv("WORKER_POD_MEM_REQUEST", ""),
-		WorkerEphemeralStorageRequest: getEnv("WORKER_POD_EPHEMERAL_REQUEST", ""),
-		WorkerCPULimit:                getEnv("WORKER_POD_CPU_LIMIT", ""),
-		WorkerMemLimit:                getEnv("WORKER_POD_MEM_LIMIT", ""),
-		WorkerEphemeralStorageLimit:   getEnv("WORKER_POD_EPHEMERAL_LIMIT", ""),
+		MasterResources: masterResources,
+		WorkerResources: workerResources,
 
 		// Metrics exporter configuration
-		MetricsExporterImage:                   getEnv("METRICS_EXPORTER_IMAGE", "containersol/locust_exporter:v0.5.2"),
-		MetricsExporterPort:                    getEnvInt32("METRICS_EXPORTER_PORT", 9646),
-		MetricsExporterPullPolicy:              getEnv("METRICS_EXPORTER_IMAGE_PULL_POLICY", "IfNotPresent"),
-		MetricsExporterCPURequest:              getEnv("METRICS_EXPORTER_CPU_REQUEST", "100m"),
-		MetricsExporterMemRequest:              getEnv("METRICS_EXPORTER_MEM_REQUEST", "64Mi"),
-		MetricsExporterEphemeralStorageRequest: getEnv("METRICS_EXPORTER_EPHEMERAL_REQUEST", "30M"),
-		MetricsExporterCPULimit:                getEnv("METRICS_EXPORTER_CPU_LIMIT", "250m"),
-		MetricsExporterMemLimit:                getEnv("METRICS_EXPORTER_MEM_LIMIT", "128Mi"),
-		MetricsExporterEphemeralStorageLimit:   getEnv("METRICS_EXPORTER_EPHEMERAL_LIMIT", "50M"),
+		MetricsExporterImage:      getEnv("METRICS_EXPORTER_IMAGE", "containersol/locust_exporter:v0.5.2"),
+		MetricsExporterPort:       getEnvInt32("METRICS_EXPORTER_PORT", 9646),
+		MetricsExporterPullPolicy: getEnv("METRICS_EXPORTER_IMAGE_PULL_POLICY", "IfNotPresent"),
+		MetricsExporterResources:  exporterResources,
 
 		// Kafka configuration
 		KafkaBootstrapServers: getEnv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
@@ -148,9 +114,8 @@ func LoadConfig() (*OperatorConfig, error) {
 		DefaultRuntimeClassName: getEnv("DEFAULT_RUNTIME_CLASS_NAME", ""),
 	}
 
-	// Validate all resource quantities at startup
-	if err := validateResourceQuantities(cfg); err != nil {
-		return nil, fmt.Errorf("invalid operator configuration: %w", err)
+	if err := errors.Join(podErr, masterErr, workerErr, exporterErr); err != nil {
+		return nil, fmt.Errorf("invalid operator configuration: resource validation failed:\n%w", err)
 	}
 
 	// Validate scheduling defaults at startup
@@ -178,61 +143,50 @@ func validateSchedulingDefaults(cfg *OperatorConfig) error {
 	return nil
 }
 
-// validateResourceQuantities validates all resource quantity strings in config.
+// resourcesFromEnv reads the resources of a container. A variable that is not set
+// keeps its value from defaults. All invalid values are reported together.
 //
-//nolint:goconst // env-var names intentionally mirror the getEnv() calls in LoadConfig; extracting 18 constants adds noise.
-func validateResourceQuantities(cfg *OperatorConfig) error {
-	quantities := map[string]string{
-		"POD_CPU_REQUEST":                    cfg.PodCPURequest,
-		"POD_MEM_REQUEST":                    cfg.PodMemRequest,
-		"POD_EPHEMERAL_REQUEST":              cfg.PodEphemeralStorageRequest,
-		"POD_CPU_LIMIT":                      cfg.PodCPULimit,
-		"POD_MEM_LIMIT":                      cfg.PodMemLimit,
-		"POD_EPHEMERAL_LIMIT":                cfg.PodEphemeralStorageLimit,
-		"MASTER_POD_CPU_REQUEST":             cfg.MasterCPURequest,
-		"MASTER_POD_MEM_REQUEST":             cfg.MasterMemRequest,
-		"MASTER_POD_EPHEMERAL_REQUEST":       cfg.MasterEphemeralStorageRequest,
-		"MASTER_POD_CPU_LIMIT":               cfg.MasterCPULimit,
-		"MASTER_POD_MEM_LIMIT":               cfg.MasterMemLimit,
-		"MASTER_POD_EPHEMERAL_LIMIT":         cfg.MasterEphemeralStorageLimit,
-		"WORKER_POD_CPU_REQUEST":             cfg.WorkerCPURequest,
-		"WORKER_POD_MEM_REQUEST":             cfg.WorkerMemRequest,
-		"WORKER_POD_EPHEMERAL_REQUEST":       cfg.WorkerEphemeralStorageRequest,
-		"WORKER_POD_CPU_LIMIT":               cfg.WorkerCPULimit,
-		"WORKER_POD_MEM_LIMIT":               cfg.WorkerMemLimit,
-		"WORKER_POD_EPHEMERAL_LIMIT":         cfg.WorkerEphemeralStorageLimit,
-		"METRICS_EXPORTER_CPU_REQUEST":       cfg.MetricsExporterCPURequest,
-		"METRICS_EXPORTER_MEM_REQUEST":       cfg.MetricsExporterMemRequest,
-		"METRICS_EXPORTER_EPHEMERAL_REQUEST": cfg.MetricsExporterEphemeralStorageRequest,
-		"METRICS_EXPORTER_CPU_LIMIT":         cfg.MetricsExporterCPULimit,
-		"METRICS_EXPORTER_MEM_LIMIT":         cfg.MetricsExporterMemLimit,
-		"METRICS_EXPORTER_EPHEMERAL_LIMIT":   cfg.MetricsExporterEphemeralStorageLimit,
-	}
-
+// The names of the variables are put together from a prefix and a suffix, so a
+// search for a whole name does not lead here:
+//
+//	POD, MASTER_POD, WORKER_POD, METRICS_EXPORTER
+//	_CPU_REQUEST, _MEM_REQUEST, _EPHEMERAL_REQUEST, _CPU_LIMIT, _MEM_LIMIT, _EPHEMERAL_LIMIT
+func resourcesFromEnv(prefix string, defaults corev1.ResourceRequirements) (corev1.ResourceRequirements, error) {
+	resources := *defaults.DeepCopy()
 	var errs []error
-	for name, value := range quantities {
+	for _, v := range []struct {
+		suffix   string
+		list     corev1.ResourceList
+		resource corev1.ResourceName
+	}{
+		{"_CPU_REQUEST", resources.Requests, corev1.ResourceCPU},
+		{"_MEM_REQUEST", resources.Requests, corev1.ResourceMemory},
+		{"_EPHEMERAL_REQUEST", resources.Requests, corev1.ResourceEphemeralStorage},
+		{"_CPU_LIMIT", resources.Limits, corev1.ResourceCPU},
+		{"_MEM_LIMIT", resources.Limits, corev1.ResourceMemory},
+		{"_EPHEMERAL_LIMIT", resources.Limits, corev1.ResourceEphemeralStorage},
+	} {
+		value := os.Getenv(prefix + v.suffix)
 		if value == "" {
-			continue // Empty string means "not set", which is valid
+			continue
 		}
-		if _, err := resource.ParseQuantity(value); err != nil {
-			errs = append(errs, fmt.Errorf("invalid value for %s: %q is not a valid Kubernetes quantity", name, value))
+		quantity, err := resource.ParseQuantity(value)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("invalid value for %s: %q is not a valid Kubernetes quantity", prefix+v.suffix, value))
+			continue
 		}
+		v.list[v.resource] = quantity
 	}
-
-	if len(errs) > 0 {
-		return fmt.Errorf("resource validation failed:\n%s", formatErrors(errs))
-	}
-
-	return nil
+	return resources, errors.Join(errs...)
 }
 
-// formatErrors formats a slice of errors for display.
-func formatErrors(errs []error) string {
-	msgs := make([]string, 0, len(errs))
-	for _, err := range errs {
-		msgs = append(msgs, "  - "+err.Error())
+// resourceList is for the defaults in this file: it panics if a quantity is invalid.
+func resourceList(cpu, memory, ephemeralStorage string) corev1.ResourceList {
+	return corev1.ResourceList{
+		corev1.ResourceCPU:              resource.MustParse(cpu),
+		corev1.ResourceMemory:           resource.MustParse(memory),
+		corev1.ResourceEphemeralStorage: resource.MustParse(ephemeralStorage),
 	}
-	return strings.Join(msgs, "\n")
 }
 
 // getEnv returns the value of an environment variable or a default value if not set.

@@ -20,9 +20,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
-// MasterPorts returns the container ports for the master node.
+// masterPorts returns the container ports for the master node.
 // Ports: 5557 (master), 5558 (bind), 8089 (web UI)
-func MasterPorts() []corev1.ContainerPort {
+func masterPorts() []corev1.ContainerPort {
 	return []corev1.ContainerPort{
 		{ContainerPort: MasterPort},
 		{ContainerPort: MasterBindPort},
@@ -30,15 +30,10 @@ func MasterPorts() []corev1.ContainerPort {
 	}
 }
 
-// WorkerPorts returns the container ports for worker nodes.
+// workerPorts returns the container ports for worker nodes.
 // Ports: 8080 (worker)
-func WorkerPorts() []corev1.ContainerPort {
+func workerPorts() []corev1.ContainerPort {
 	return []corev1.ContainerPort{
 		{ContainerPort: WorkerPort},
 	}
-}
-
-// MasterPortInts returns the master ports as int32 slice (for service creation).
-func MasterPortInts() []int32 {
-	return []int32{MasterPort, MasterBindPort, WebUIPort}
 }

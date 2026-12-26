@@ -33,10 +33,10 @@ func TestBuildUserVolumes_Empty(t *testing.T) {
 		},
 	}
 
-	result := BuildUserVolumes(lt, Master)
+	result := buildUserVolumes(lt, Master)
 	assert.Nil(t, result)
 
-	result = BuildUserVolumes(lt, Worker)
+	result = buildUserVolumes(lt, Worker)
 	assert.Nil(t, result)
 }
 
@@ -56,13 +56,13 @@ func TestBuildUserVolumes_AllTargetBoth(t *testing.T) {
 	}
 
 	// Both volumes should be included for master
-	result := BuildUserVolumes(lt, Master)
+	result := buildUserVolumes(lt, Master)
 	assert.Len(t, result, 2)
 	assert.Equal(t, "vol1", result[0].Name)
 	assert.Equal(t, "vol2", result[1].Name)
 
 	// Both volumes should be included for worker
-	result = BuildUserVolumes(lt, Worker)
+	result = buildUserVolumes(lt, Worker)
 	assert.Len(t, result, 2)
 }
 
@@ -80,12 +80,12 @@ func TestBuildUserVolumes_MasterOnly(t *testing.T) {
 	}
 
 	// Volume should be included for master
-	result := BuildUserVolumes(lt, Master)
+	result := buildUserVolumes(lt, Master)
 	assert.Len(t, result, 1)
 	assert.Equal(t, "results", result[0].Name)
 
 	// Volume should NOT be included for worker
-	result = BuildUserVolumes(lt, Worker)
+	result = buildUserVolumes(lt, Worker)
 	assert.Nil(t, result)
 }
 
@@ -103,11 +103,11 @@ func TestBuildUserVolumes_WorkerOnly(t *testing.T) {
 	}
 
 	// Volume should NOT be included for master
-	result := BuildUserVolumes(lt, Master)
+	result := buildUserVolumes(lt, Master)
 	assert.Nil(t, result)
 
 	// Volume should be included for worker
-	result = BuildUserVolumes(lt, Worker)
+	result = buildUserVolumes(lt, Worker)
 	assert.Len(t, result, 1)
 	assert.Equal(t, "certs", result[0].Name)
 }
@@ -130,14 +130,14 @@ func TestBuildUserVolumes_Mixed(t *testing.T) {
 	}
 
 	// Master should get results and shared
-	result := BuildUserVolumes(lt, Master)
+	result := buildUserVolumes(lt, Master)
 	assert.Len(t, result, 2)
 	names := []string{result[0].Name, result[1].Name}
 	assert.Contains(t, names, "results")
 	assert.Contains(t, names, "shared")
 
 	// Worker should get shared and certs
-	result = BuildUserVolumes(lt, Worker)
+	result = buildUserVolumes(lt, Worker)
 	assert.Len(t, result, 2)
 	names = []string{result[0].Name, result[1].Name}
 	assert.Contains(t, names, "shared")
@@ -159,7 +159,7 @@ func TestBuildUserVolumes_VolumeWithNoMatchingMount(t *testing.T) {
 	}
 
 	// Only "used" should be included, "orphan" has no mount
-	result := BuildUserVolumes(lt, Master)
+	result := buildUserVolumes(lt, Master)
 	assert.Len(t, result, 1)
 	assert.Equal(t, "used", result[0].Name)
 }
@@ -172,10 +172,10 @@ func TestBuildUserVolumeMounts_Empty(t *testing.T) {
 		},
 	}
 
-	result := BuildUserVolumeMounts(lt, Master)
+	result := buildUserVolumeMounts(lt, Master)
 	assert.Nil(t, result)
 
-	result = BuildUserVolumeMounts(lt, Worker)
+	result = buildUserVolumeMounts(lt, Worker)
 	assert.Nil(t, result)
 }
 
@@ -191,7 +191,7 @@ func TestBuildUserVolumeMounts_MasterMode(t *testing.T) {
 		},
 	}
 
-	result := BuildUserVolumeMounts(lt, Master)
+	result := buildUserVolumeMounts(lt, Master)
 	assert.Len(t, result, 2)
 	paths := []string{result[0].MountPath, result[1].MountPath}
 	assert.Contains(t, paths, "/results")
@@ -210,7 +210,7 @@ func TestBuildUserVolumeMounts_WorkerMode(t *testing.T) {
 		},
 	}
 
-	result := BuildUserVolumeMounts(lt, Worker)
+	result := buildUserVolumeMounts(lt, Worker)
 	assert.Len(t, result, 2)
 	paths := []string{result[0].MountPath, result[1].MountPath}
 	assert.Contains(t, paths, "/shared")
@@ -228,11 +228,11 @@ func TestBuildUserVolumeMounts_DefaultTarget(t *testing.T) {
 	}
 
 	// Should be included for both modes
-	result := BuildUserVolumeMounts(lt, Master)
+	result := buildUserVolumeMounts(lt, Master)
 	assert.Len(t, result, 1)
 	assert.Equal(t, "/data", result[0].MountPath)
 
-	result = BuildUserVolumeMounts(lt, Worker)
+	result = buildUserVolumeMounts(lt, Worker)
 	assert.Len(t, result, 1)
 	assert.Equal(t, "/data", result[0].MountPath)
 }
@@ -255,7 +255,7 @@ func TestBuildUserVolumeMounts_ConvertsToVolumeMount(t *testing.T) {
 		},
 	}
 
-	result := BuildUserVolumeMounts(lt, Master)
+	result := buildUserVolumeMounts(lt, Master)
 	assert.Len(t, result, 1)
 	assert.Equal(t, "data", result[0].Name)
 	assert.Equal(t, "/data", result[0].MountPath)

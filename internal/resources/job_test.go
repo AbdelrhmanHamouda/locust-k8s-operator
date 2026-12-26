@@ -56,24 +56,30 @@ func newTestLocustTest() *locustv2.LocustTest {
 	}
 }
 
+func testResources(cpuRequest, memRequest, ephemeralRequest, cpuLimit, memLimit, ephemeralLimit string) corev1.ResourceRequirements {
+	return corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{
+			corev1.ResourceCPU:              mustParseQuantity(cpuRequest),
+			corev1.ResourceMemory:           mustParseQuantity(memRequest),
+			corev1.ResourceEphemeralStorage: mustParseQuantity(ephemeralRequest),
+		},
+		Limits: corev1.ResourceList{
+			corev1.ResourceCPU:              mustParseQuantity(cpuLimit),
+			corev1.ResourceMemory:           mustParseQuantity(memLimit),
+			corev1.ResourceEphemeralStorage: mustParseQuantity(ephemeralLimit),
+		},
+	}
+}
+
 func newTestConfig() *config.OperatorConfig {
 	return &config.OperatorConfig{
-		PodCPURequest:              "250m",
-		PodMemRequest:              "128Mi",
-		PodEphemeralStorageRequest: "30M",
-		PodCPULimit:                "1000m",
-		PodMemLimit:                "1024Mi",
-		PodEphemeralStorageLimit:   "50M",
+		MasterResources: testResources("250m", "128Mi", "30M", "1000m", "1024Mi", "50M"),
+		WorkerResources: testResources("250m", "128Mi", "30M", "1000m", "1024Mi", "50M"),
 
-		MetricsExporterImage:                   "containersol/locust_exporter:v0.5.0",
-		MetricsExporterPort:                    9646,
-		MetricsExporterPullPolicy:              "Always",
-		MetricsExporterCPURequest:              "250m",
-		MetricsExporterMemRequest:              "128Mi",
-		MetricsExporterEphemeralStorageRequest: "30M",
-		MetricsExporterCPULimit:                "1000m",
-		MetricsExporterMemLimit:                "1024Mi",
-		MetricsExporterEphemeralStorageLimit:   "50M",
+		MetricsExporterImage:      "containersol/locust_exporter:v0.5.0",
+		MetricsExporterPort:       9646,
+		MetricsExporterPullPolicy: "Always",
+		MetricsExporterResources:  testResources("100m", "64Mi", "20M", "200m", "96Mi", "40M"),
 
 		KafkaBootstrapServers: "localhost:9092",
 		KafkaSecurityEnabled:  false,
@@ -184,7 +190,7 @@ func TestBuildMasterJob_WithLibConfigMap(t *testing.T) {
 	for _, m := range container.VolumeMounts {
 		if m.Name == LibVolumeName {
 			libMountFound = true
-			assert.Equal(t, LibMountPath, m.MountPath)
+			assert.Equal(t, locustv2.DefaultLibMountPath, m.MountPath)
 		}
 	}
 	assert.True(t, libMountFound, "Lib volume mount should exist")
@@ -259,24 +265,35 @@ func TestBuildWorkerJob_NoPrometheusAnnotations(t *testing.T) {
 	assert.Empty(t, annotations[AnnotationPrometheusPort])
 }
 
-func TestBuildResourceRequirements(t *testing.T) {
-	cfg := newTestConfig()
+func TestBuildMetricsExporterSidecar_Resources(t *testing.T) {
+	resources := buildMetricsExporterSidecar(newTestConfig()).Resources
 
-	resources := buildResourceRequirements(cfg, false)
-
-	assert.Equal(t, "250m", resources.Requests.Cpu().String())
-	assert.Equal(t, "128Mi", resources.Requests.Memory().String())
-	assert.Equal(t, "1", resources.Limits.Cpu().String())
-	assert.Equal(t, "1Gi", resources.Limits.Memory().String())
+	assert.Equal(t, "100m", resources.Requests.Cpu().String())
+	assert.Equal(t, "64Mi", resources.Requests.Memory().String())
+	assert.Equal(t, "20M", resources.Requests.StorageEphemeral().String())
+	assert.Equal(t, "200m", resources.Limits.Cpu().String())
+	assert.Equal(t, "96Mi", resources.Limits.Memory().String())
+	assert.Equal(t, "40M", resources.Limits.StorageEphemeral().String())
 }
 
-func TestBuildResourceRequirements_MetricsExporter(t *testing.T) {
+// All Jobs are built from one config, and the client writes the answer of the API
+// server into the Job that it creates.
+func TestBuildJob_SharesNoResourcesWithConfig(t *testing.T) {
+	lt := newTestLocustTest()
 	cfg := newTestConfig()
 
-	resources := buildResourceRequirements(cfg, true)
+	for _, job := range []*batchv1.Job{BuildMasterJob(lt, cfg, logr.Discard()), BuildWorkerJob(lt, cfg, logr.Discard())} {
+		pod := job.Spec.Template.Spec
+		for _, container := range append(pod.InitContainers, pod.Containers...) {
+			for _, list := range []corev1.ResourceList{container.Resources.Requests, container.Resources.Limits} {
+				require.NotEmpty(t, list, container.Name)
+				list[corev1.ResourceCPU] = mustParseQuantity("99")
+				list["example.com/gpu"] = mustParseQuantity("1")
+			}
+		}
+	}
 
-	assert.Equal(t, "250m", resources.Requests.Cpu().String())
-	assert.Equal(t, "128Mi", resources.Requests.Memory().String())
+	assert.Equal(t, newTestConfig(), cfg)
 }
 
 func TestBuildAffinity_Disabled(t *testing.T) {
@@ -413,7 +430,7 @@ func TestBuildTolerations_ExistsOperator(t *testing.T) {
 
 // nodeSelector is plumbed straight from the CR onto both pod specs with no
 // feature flag guarding it (unlike affinity and tolerations). Nothing else
-// asserts it reaches the pod, so a dropped buildNodeSelector call would
+// asserts it reaches the pod, so a dropped assignment would
 // silently schedule load-test pods on the wrong nodes.
 func TestBuildNodeSelector_AppliedToBothPodSpecs(t *testing.T) {
 	lt := newTestLocustTest()
@@ -1349,14 +1366,7 @@ func TestBuildMasterJob_WithHelmMasterResources(t *testing.T) {
 	lt.Spec.Master.Resources = corev1.ResourceRequirements{}
 
 	cfg := newTestConfig()
-	// Set role-specific fields for master
-	cfg.MasterCPURequest = "500m"
-	cfg.MasterMemRequest = "512Mi"
-	cfg.MasterEphemeralStorageRequest = "" // Empty - should fall through to unified
-	cfg.MasterCPULimit = "2000m"
-	cfg.MasterMemLimit = "2Gi"
-	cfg.MasterEphemeralStorageLimit = "" // Empty - should fall through to unified
-	// Unified fields remain at default values (250m, 128Mi, 30M, 1000m, 1024Mi, 50M)
+	cfg.MasterResources = testResources("500m", "512Mi", "31M", "2000m", "2Gi", "51M")
 
 	job := BuildMasterJob(lt, cfg, logr.Discard())
 
@@ -1369,9 +1379,8 @@ func TestBuildMasterJob_WithHelmMasterResources(t *testing.T) {
 	assert.Equal(t, "2", resources.Limits.Cpu().String())
 	assert.Equal(t, "2Gi", resources.Limits.Memory().String())
 
-	// Assert ephemeral storage falls back to unified values (master-specific ephemeral is empty)
-	assert.Equal(t, "30M", resources.Requests.StorageEphemeral().String())
-	assert.Equal(t, "50M", resources.Limits.StorageEphemeral().String())
+	assert.Equal(t, "31M", resources.Requests.StorageEphemeral().String())
+	assert.Equal(t, "51M", resources.Limits.StorageEphemeral().String())
 }
 
 func TestBuildWorkerJob_WithHelmWorkerResources(t *testing.T) {
@@ -1380,12 +1389,7 @@ func TestBuildWorkerJob_WithHelmWorkerResources(t *testing.T) {
 	lt.Spec.Worker.Resources = corev1.ResourceRequirements{}
 
 	cfg := newTestConfig()
-	// Set role-specific fields for worker
-	cfg.WorkerCPURequest = "300m"
-	cfg.WorkerMemRequest = "256Mi"
-	cfg.WorkerCPULimit = "1500m"
-	cfg.WorkerMemLimit = "1536Mi"
-	// Unified fields remain at default values
+	cfg.WorkerResources = testResources("300m", "256Mi", "30M", "1500m", "1536Mi", "50M")
 
 	workerJob := BuildWorkerJob(lt, cfg, logr.Discard())
 	masterJob := BuildMasterJob(lt, cfg, logr.Discard())
@@ -1399,11 +1403,10 @@ func TestBuildWorkerJob_WithHelmWorkerResources(t *testing.T) {
 	assert.Equal(t, "1500m", workerResources.Limits.Cpu().String())
 	assert.Equal(t, "1536Mi", workerResources.Limits.Memory().String())
 
-	// Build master job with same config, verify master uses unified (NOT worker values)
+	// Build master job with same config, verify master does not use the worker values
 	masterContainer := masterJob.Spec.Template.Spec.Containers[0]
 	masterResources := masterContainer.Resources
 
-	// Master should use unified defaults (not worker-specific)
 	assert.Equal(t, "250m", masterResources.Requests.Cpu().String())
 	assert.Equal(t, "128Mi", masterResources.Requests.Memory().String())
 }
@@ -1423,11 +1426,7 @@ func TestBuildMasterJob_CROverridesHelmRoleSpecific(t *testing.T) {
 	}
 
 	cfg := newTestConfig()
-	// Set master-specific config fields
-	cfg.MasterCPURequest = "500m"
-	cfg.MasterMemRequest = "512Mi"
-	cfg.MasterCPULimit = "2000m"
-	cfg.MasterMemLimit = "2Gi"
+	cfg.MasterResources = testResources("500m", "512Mi", "30M", "2000m", "2Gi", "50M")
 
 	job := BuildMasterJob(lt, cfg, logr.Discard())
 
@@ -1446,11 +1445,10 @@ func TestBuildMasterJob_HelmRoleSpecific_PrecedenceOverUnified(t *testing.T) {
 	// NO CR resources
 	lt.Spec.Master.Resources = corev1.ResourceRequirements{}
 
-	cfg := newTestConfig()
-	// Set master-specific: only CPU request
-	cfg.MasterCPURequest = "500m"
-	cfg.MasterMemRequest = "" // Empty - should fall through to unified
-	// Unified: PodCPURequest="250m", PodMemRequest="128Mi"
+	// Set only the CPU request for the master
+	t.Setenv("MASTER_POD_CPU_REQUEST", "500m")
+	cfg, err := config.LoadConfig()
+	require.NoError(t, err)
 
 	job := BuildMasterJob(lt, cfg, logr.Discard())
 
