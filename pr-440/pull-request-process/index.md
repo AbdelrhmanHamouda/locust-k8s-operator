@@ -1,0 +1,52 @@
+# Pull Request Process
+
+Please discuss significant changes in an [issue](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues) first. All interactions should follow the project's [Code of Conduct](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CODE_OF_CONDUCT.md).
+
+1. **Fork and clone** the repository, and create a branch. See [Local Development](https://abdelrhmanhamouda.github.io/locust-k8s-operator/local-development/index.md) for the setup.
+
+1. **Make your changes.** If you modified API types, regenerate the code and manifests:
+
+   ```bash
+   make generate    # DeepCopy methods
+   make manifests   # CRDs, RBAC, webhooks
+   ```
+
+1. **Run the linter and the tests**:
+
+   ```bash
+   make ci          # Linter, unit and integration tests
+   make test-e2e    # E2E tests (requires Docker and Kind)
+   ```
+
+1. **Push your branch** to your fork and open a pull request. A maintainer reviews it, may ask for changes, and merges it once it's approved and all checks pass.
+
+## Pull Request Requirements
+
+### Commit Messages
+
+Use the [Conventional Commits](https://www.conventionalcommits.org/) standard. The commit messages decide the content of `CHANGELOG.md` and the next version number. Each commit should be one logical change.
+
+```text
+feat: add support for OpenTelemetry metrics export
+fix: correct volume mount path validation
+docs: update API reference for v2 fields
+refactor: simplify resource builder functions
+test: add integration tests for env injection
+```
+
+### Tests
+
+- Unit tests for new or modified functions, and integration tests for changed controller behaviour. See the [Testing Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/integration-testing/index.md)
+- At least 80% test coverage for new packages
+- Existing tests updated if behaviour changes
+
+### Documentation
+
+- API changes are in `docs/api_reference.md`
+- New features are in `docs/features.md` or in the relevant section of `docs/how-to-guides/`
+- Changes to the Helm chart are in `docs/helm_deploy.md`
+- Breaking changes are noted in the description of the pull request
+
+## CI Pipeline Checks
+
+All checks must pass before a pull request can be merged. The [CI test matrix](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md#ci-test-matrix) lists what each one runs. Besides the linter and the tests, CI installs the Helm chart on Kind, builds the documentation with `mkdocs build --strict`, and scans the operator image with Trivy.
