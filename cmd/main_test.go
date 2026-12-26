@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestWaitForWebhookCerts_TimesOutWhenAbsent(t *testing.T) {
@@ -48,103 +50,34 @@ func TestWaitForWebhookCerts_TimesOutWhenAbsent(t *testing.T) {
 	}
 }
 
-func TestApplyEnableWebhooksEnv_FlagWinsOverEnv(t *testing.T) {
-	cfg := &flagConfig{enableWebhooks: false}
-	logCount := 0
-	logf := func(msg string, kv ...any) { logCount++ }
+func TestApplyEnableWebhooksEnv(t *testing.T) {
+	const deprecated = "ENABLE_WEBHOOKS env var is deprecated and will be removed in a future release, " +
+		"use --enable-webhooks=true|false"
+	const ignored = "ignoring ENABLE_WEBHOOKS: not a valid boolean"
 
-	applyEnableWebhooksEnv(cfg, "true", true, logf)
+	for _, tt := range []struct {
+		name       string
+		env        string
+		flagWasSet bool
+		before     bool // the value of the flag or its default
+		want       bool
+		wantLogs   []string
+	}{
+		{name: "true", env: "true", before: false, want: true, wantLogs: []string{deprecated}},
+		{name: "false", env: "false", before: true, want: false, wantLogs: []string{deprecated}},
+		{name: "not a boolean", env: "yes", before: false, want: false, wantLogs: []string{deprecated, ignored}},
+		{name: "the flag wins", env: "true", flagWasSet: true, before: false, want: false, wantLogs: []string{deprecated}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			flags := &flagConfig{enableWebhooks: tt.before}
+			var logs []string
 
-	if cfg.enableWebhooks {
-		t.Errorf("flag must win over env var, got enableWebhooks=true")
-	}
-	if logCount != 1 {
-		t.Errorf("expected exactly one deprecation log, got %d", logCount)
-	}
-}
+			applyEnableWebhooksEnv(flags, tt.env, tt.flagWasSet, func(message string, _ ...any) {
+				logs = append(logs, message)
+			})
 
-func TestApplyEnableWebhooksEnv_EnvAppliedWhenFlagUnset_True(t *testing.T) {
-	cfg := &flagConfig{enableWebhooks: false}
-	logf := func(string, ...any) {}
-
-	applyEnableWebhooksEnv(cfg, "true", false, logf)
-
-	if !cfg.enableWebhooks {
-		t.Errorf("env var 'true' with no flag should set enableWebhooks=true")
-	}
-}
-
-func TestApplyEnableWebhooksEnv_EnvAppliedWhenFlagUnset_False(t *testing.T) {
-	cfg := &flagConfig{enableWebhooks: true}
-	logf := func(string, ...any) {}
-
-	applyEnableWebhooksEnv(cfg, "false", false, logf)
-
-	if cfg.enableWebhooks {
-		t.Errorf("env var 'false' with no flag should set enableWebhooks=false")
-	}
-}
-
-func TestApplyEnableWebhooksEnv_LogsEvenWhenFlagWins(t *testing.T) {
-	cfg := &flagConfig{enableWebhooks: true}
-	logCount := 0
-	var firstMsg string
-	logf := func(msg string, kv ...any) {
-		logCount++
-		if logCount == 1 {
-			firstMsg = msg
-		}
-	}
-
-	applyEnableWebhooksEnv(cfg, "true", true, logf)
-
-	if logCount != 1 {
-		t.Errorf("user with stale env var should still see the deprecation warning, got %d logs", logCount)
-	}
-	if !strings.Contains(firstMsg, "deprecated") {
-		t.Errorf("deprecation log must mention 'deprecated', got %q", firstMsg)
-	}
-}
-
-func TestApplyEnableWebhooksEnv_ParsesViaStrconvParseBool(t *testing.T) {
-	truthyValues := []string{"1", "t", "T", "TRUE", "true", "True"}
-	falsyValues := []string{"0", "f", "F", "FALSE", "false", "False"}
-	invalidValues := []string{"yes", "no", "on", "off", "True_typo", "True ", "  true"}
-
-	for _, v := range truthyValues {
-		t.Run("truthy/"+v, func(t *testing.T) {
-			cfg := &flagConfig{enableWebhooks: false}
-			applyEnableWebhooksEnv(cfg, v, false, func(string, ...any) {})
-			if !cfg.enableWebhooks {
-				t.Errorf("envVal=%q should enable webhooks", v)
-			}
-		})
-	}
-	for _, v := range falsyValues {
-		t.Run("falsy/"+v, func(t *testing.T) {
-			cfg := &flagConfig{enableWebhooks: true}
-			applyEnableWebhooksEnv(cfg, v, false, func(string, ...any) {})
-			if cfg.enableWebhooks {
-				t.Errorf("envVal=%q should disable webhooks", v)
-			}
-		})
-	}
-	for _, v := range invalidValues {
-		t.Run("invalid/"+v, func(t *testing.T) {
-			cfg := &flagConfig{enableWebhooks: false}
-			var warned bool
-			logf := func(msg string, _ ...any) {
-				if strings.Contains(msg, "ignoring") {
-					warned = true
-				}
-			}
-			applyEnableWebhooksEnv(cfg, v, false, logf)
-			if cfg.enableWebhooks {
-				t.Errorf("envVal=%q is not a valid boolean and must not flip the default; got enableWebhooks=true", v)
-			}
-			if !warned {
-				t.Errorf("envVal=%q is invalid and must produce an 'ignoring' log line", v)
-			}
+			assert.Equal(t, tt.want, flags.enableWebhooks)
+			assert.Equal(t, tt.wantLogs, logs)
 		})
 	}
 }

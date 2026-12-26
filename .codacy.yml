@@ -24,6 +24,8 @@ engines:
     exclude_paths:
       - "charts/**/templates/**"
       - "config/**/*_patch.yaml"
+      # What the operator builds for a test, compared by a unit test. Not applied anywhere.
+      - "internal/resources/testdata/**"
   # Table-style tests are long and repetitive on purpose.
   duplication:
     exclude_paths:

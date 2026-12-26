@@ -27,7 +27,6 @@ import (
 )
 
 var _ = Describe("Validation Webhook", Ordered, func() {
-	const testNamespace = "locust-k8s-operator-system"
 	var testdataDir string
 
 	BeforeAll(func() {
@@ -36,22 +35,22 @@ var _ = Describe("Validation Webhook", Ordered, func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		By("ensuring test ConfigMap exists")
-		_, err = utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "configmaps", "test-config.yaml"))
+		_, err = utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "configmaps", "test-config.yaml"))
 		Expect(err).NotTo(HaveOccurred())
 	})
 
 	AfterAll(func() {
 		By("cleaning up any leftover CRs")
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid.yaml"))
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-runtimeclass.yaml"))
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-thresholds.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-runtimeclass.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-thresholds.yaml"))
 	})
 
 	It("should reject CR with invalid workerReplicas (0)", func() {
 		By("applying invalid LocustTest CR with workerReplicas=0")
-		_, err := utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid.yaml"))
+		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid.yaml"))
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(Or(
 			ContainSubstring("minimum"),
@@ -62,7 +61,7 @@ var _ = Describe("Validation Webhook", Ordered, func() {
 
 	It("should reject CR with a malformed runtimeClassName", func() {
 		By("applying LocustTest CR with a non-DNS-1123 runtimeClassName")
-		_, err := utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-runtimeclass.yaml"))
+		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-runtimeclass.yaml"))
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(Or(
 			ContainSubstring("pattern"),
@@ -73,36 +72,36 @@ var _ = Describe("Validation Webhook", Ordered, func() {
 
 	It("should reject CR with thresholds but without a test script in the master command", func() {
 		By("applying LocustTest CR with thresholds and no -f in master.command")
-		_, err := utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-thresholds.yaml"))
+		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-thresholds.yaml"))
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("thresholds need the test script on the command line"))
 	})
 
 	It("should accept an empty runtimeClassName as an explicit opt-out", func() {
 		By("applying LocustTest CR with runtimeClassName: \"\"")
-		_, err := utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
+		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
 		Expect(err).NotTo(HaveOccurred())
 
 		By("verifying CR was created")
 		Eventually(func() bool {
-			return utils.ResourceExists("locusttest", testNamespace, "e2e-test-runtimeclass-optout")
+			return utils.ResourceExists("locusttest", namespace, "e2e-test-runtimeclass-optout")
 		}, 30*time.Second, time.Second).Should(BeTrue())
 
 		By("cleaning up")
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
 	})
 
 	It("should accept valid CR", func() {
 		By("applying valid LocustTest CR")
-		_, err := utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
+		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
 		Expect(err).NotTo(HaveOccurred())
 
 		By("verifying CR was created")
 		Eventually(func() bool {
-			return utils.ResourceExists("locusttest", testNamespace, "e2e-test-basic")
+			return utils.ResourceExists("locusttest", namespace, "e2e-test-basic")
 		}, 30*time.Second, time.Second).Should(BeTrue())
 
 		By("cleaning up")
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
 	})
 })

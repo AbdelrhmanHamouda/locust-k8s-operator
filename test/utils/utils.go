@@ -234,6 +234,11 @@ func GetJobContainerNames(namespace, jobName string) (string, error) {
 	return GetResourceField("job", namespace, jobName, ".spec.template.spec.containers[*].name")
 }
 
+// GetJobInitContainerNames gets the init container names from a job
+func GetJobInitContainerNames(namespace, jobName string) (string, error) {
+	return GetResourceField("job", namespace, jobName, ".spec.template.spec.initContainers[*].name")
+}
+
 // GetServicePorts retrieves port names from a Service
 func GetServicePorts(namespace, serviceName string) (string, error) {
 	return GetResourceField("service", namespace, serviceName, ".spec.ports[*].name")

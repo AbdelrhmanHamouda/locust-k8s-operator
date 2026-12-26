@@ -17,7 +17,6 @@ limitations under the License.
 package e2e
 
 import (
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -29,7 +28,6 @@ import (
 )
 
 var _ = Describe("v1 API Compatibility", Ordered, func() {
-	const testNamespace = "locust-k8s-operator-system"
 	const crName = "e2e-test-v1"
 	var testdataDir string
 
@@ -39,66 +37,54 @@ var _ = Describe("v1 API Compatibility", Ordered, func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		By("ensuring test ConfigMap exists")
-		_, err = utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "configmaps", "test-config.yaml"))
+		_, err = utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "configmaps", "test-config.yaml"))
 		Expect(err).NotTo(HaveOccurred())
 	})
 
 	AfterAll(func() {
 		By("cleaning up v1 LocustTest CR")
-		_, _ = utils.DeleteFromFile(testNamespace, filepath.Join(testdataDir, "v1", "locusttest-basic.yaml"))
+		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v1", "locusttest-basic.yaml"))
 		Eventually(func() bool {
-			return !utils.ResourceExists("locusttest", testNamespace, crName)
+			return !utils.ResourceExists("locusttest", namespace, crName)
 		}, 30*time.Second, time.Second).Should(BeTrue())
 	})
 
-	AfterEach(func() {
-		if CurrentSpecReport().Failed() {
-			By("Fetching LocustTest CRs on failure")
-			cmd := exec.Command("kubectl", "get", "locusttest", "-n", testNamespace, "-o", "yaml")
-			output, _ := utils.Run(cmd)
-			_, _ = fmt.Fprintf(GinkgoWriter, "LocustTest CRs:\n%s", output)
-
-			By("Fetching Jobs on failure")
-			cmd = exec.Command("kubectl", "get", "jobs", "-n", testNamespace, "-o", "wide")
-			output, _ = utils.Run(cmd)
-			_, _ = fmt.Fprintf(GinkgoWriter, "Jobs:\n%s", output)
-		}
-	})
+	AfterEach(func() { printOnFailure() })
 
 	It("should accept v1 LocustTest CR", func() {
 		By("applying v1 LocustTest CR")
-		_, err := utils.ApplyFromFile(testNamespace, filepath.Join(testdataDir, "v1", "locusttest-basic.yaml"))
+		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v1", "locusttest-basic.yaml"))
 		Expect(err).NotTo(HaveOccurred())
 	})
 
 	It("should create resources from v1 CR", func() {
 		By("waiting for master Service")
 		Eventually(func() bool {
-			return utils.ResourceExists("service", testNamespace, crName+"-master")
+			return utils.ResourceExists("service", namespace, crName+"-master")
 		}, 60*time.Second, time.Second).Should(BeTrue())
 
 		By("waiting for master Job")
 		Eventually(func() bool {
-			return utils.ResourceExists("job", testNamespace, crName+"-master")
+			return utils.ResourceExists("job", namespace, crName+"-master")
 		}, 60*time.Second, time.Second).Should(BeTrue())
 
 		By("waiting for worker Job")
 		Eventually(func() bool {
-			return utils.ResourceExists("job", testNamespace, crName+"-worker")
+			return utils.ResourceExists("job", namespace, crName+"-worker")
 		}, 60*time.Second, time.Second).Should(BeTrue())
 	})
 
 	It("should allow reading v1 CR as v2", func() {
 		By("fetching v1 CR using v2 API version")
 		cmd := exec.Command("kubectl", "get", "locusttest.v2.locust.io",
-			crName, "-n", testNamespace, "-o", "yaml")
+			crName, "-n", namespace, "-o", "yaml")
 		output, err := utils.Run(cmd)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(output).To(ContainSubstring("apiVersion: locust.io/v2"))
 	})
 
 	It("should have correct owner references", func() {
-		owner, err := utils.GetOwnerReferenceName("job", testNamespace, crName+"-master")
+		owner, err := utils.GetOwnerReferenceName("job", namespace, crName+"-master")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(owner).To(Equal(crName))
 	})
