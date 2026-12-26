@@ -48,7 +48,18 @@ podDisruptionBudget:
 metrics:
   enabled: false  # Disabled by default, enable if scraping
   port: 8080
-  secure: false
+  secure: false  # HTTPS with caller checks, see "Secure metrics" in the docs
+  # -- ServiceMonitor for the operator's own metrics (needs metrics.enabled=true).
+  # All monitors in this chart need the Prometheus Operator CRDs. Without them the
+  # install fails with: no matches for kind "ServiceMonitor" in version "monitoring.coreos.com/v1"
+  serviceMonitor:
+    enabled: false
+    namespace: ""  # Defaults to the release namespace
+    labels: {}  # Extra labels, e.g. "release: kube-prometheus-stack" so Prometheus selects it
+    interval: 30s
+    scrapeTimeout: ""  # Empty = Prometheus default. Must not be longer than interval
+    relabelings: []
+    metricRelabelings: []
 
 # -- Webhook configuration (for v2 validation and v1→v2 conversion).
 # When enabled, the operator serves admission webhooks on port 9443 and
@@ -133,6 +144,28 @@ locustPods:
         cpu: 250m
         memory: 128Mi
         ephemeralStorage: 50M
+    # -- Monitors for the Locust tests. Enable serviceMonitor or podMonitor, not both:
+    # both would scrape every test twice. They cover all namespaces, or only the release
+    # namespace when k8s.clusterRole.enabled=false. Tests in OpenTelemetry mode have no
+    # exporter, so there is nothing to scrape.
+    # -- ServiceMonitor: finds tests through the master Service
+    serviceMonitor:
+      enabled: false
+      namespace: ""  # Defaults to the release namespace
+      labels: {}  # Extra labels, e.g. "release: kube-prometheus-stack" so Prometheus selects it
+      interval: 15s
+      scrapeTimeout: ""  # Empty = Prometheus default. Must not be longer than interval
+      relabelings: []
+      metricRelabelings: []
+    # -- PodMonitor: finds tests through the exporter port of the master pod
+    podMonitor:
+      enabled: false
+      namespace: ""  # Defaults to the release namespace
+      labels: {}  # Extra labels, e.g. "release: kube-prometheus-stack" so Prometheus selects it
+      interval: 15s
+      scrapeTimeout: ""  # Empty = Prometheus default. Must not be longer than interval
+      relabelings: []
+      metricRelabelings: []
 
 # =============================================================================
 # Optional: OTel Collector (for v2 API OTel mode)

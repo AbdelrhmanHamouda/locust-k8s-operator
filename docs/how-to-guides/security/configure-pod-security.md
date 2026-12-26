@@ -217,6 +217,15 @@ spec:
         - port: 5558                    # Worker -> Master (data)
           protocol: TCP
 
+    # Allow Prometheus to scrape the metrics exporter
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring    # Namespace of your Prometheus
+      ports:
+        - port: 9646                    # Metrics exporter
+          protocol: TCP
+
   egress:
     # Allow worker -> master communication
     - to:
@@ -262,14 +271,14 @@ spec:
 
 **What this policy allows:**
 
-- **Ingress:** Only communication between pods in the same test (master ↔ workers)
+- **Ingress:** Only communication between pods in the same test (master ↔ workers), and Prometheus on the metrics port
 - **Egress:** DNS, target system (HTTP/HTTPS), OTel Collector
 
 **What this policy blocks:**
 
 - Cross-test communication
 - External egress except explicitly allowed
-- Ingress from outside the test
+- Ingress from outside the test, except from Prometheus
 
 ### Verification
 

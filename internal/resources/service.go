@@ -28,6 +28,7 @@ import (
 // BuildMasterService creates a Kubernetes Service for the Locust master node.
 // The service exposes ports 5557 (master), 5558 (bind), and the metrics port.
 // Port 8089 (web UI) is NOT exposed via the service.
+// The labels let a Prometheus Operator ServiceMonitor select the service.
 func BuildMasterService(lt *locustv2.LocustTest, cfg *config.OperatorConfig) *corev1.Service {
 	nodeName := NodeName(lt.Name, Master)
 
@@ -61,6 +62,11 @@ func BuildMasterService(lt *locustv2.LocustTest, cfg *config.OperatorConfig) *co
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      nodeName,
 			Namespace: lt.Namespace,
+			Labels: map[string]string{
+				LabelAppManagedBy: ManagedByValue,
+				LabelTestName:     lt.Name,
+				LabelRole:         Master.String(),
+			},
 		},
 		Spec: corev1.ServiceSpec{
 			Selector: map[string]string{

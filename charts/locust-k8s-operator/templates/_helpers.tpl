@@ -8,6 +8,7 @@ Sections:
   1. Standard Naming Helpers - Chart name, fullname, labels
   2. Backward Compatibility Helpers - Map old value paths to new paths
   3. Environment Variables Helper - Generate env vars for the operator
+  4. Prometheus Operator Monitor Helpers - Shared parts of the monitors
 
 For users upgrading from v1.x charts:
   The backward compatibility helpers allow you to continue using old value
@@ -666,4 +667,59 @@ Categories:
 {{- end }}
 {{- end }}
 {{- end }}
+{{- end }}
+
+{{/*
+=============================================================================
+SECTION 4: Prometheus Operator Monitor Helpers
+=============================================================================
+*/}}
+
+{{/*
+Labels of a monitor: the common labels with the user's labels on top. If both
+have a key, the user's value wins. Takes a list of the root context and one
+monitor block. Uses set because merge would ignore an empty value of the user.
+*/}}
+{{- define "locust-k8s-operator.monitorLabels" -}}
+{{- $labels := include "locust-k8s-operator.labels" (first .) | fromYaml }}
+{{- range $key, $value := (last .).labels }}
+{{- $_ := set $labels $key $value }}
+{{- end }}
+{{- toYaml $labels }}
+{{- end }}
+
+{{/*
+Scrape settings shared by all monitor endpoints. Takes one monitor block, for
+example .Values.metrics.serviceMonitor. Empty settings are left out, so
+Prometheus uses its own defaults.
+*/}}
+{{- define "locust-k8s-operator.monitorScrapeSettings" -}}
+{{- with .interval }}
+interval: {{ . | quote }}
+{{- end }}
+{{- with .scrapeTimeout }}
+scrapeTimeout: {{ . | quote }}
+{{- end }}
+{{- with .relabelings }}
+relabelings:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .metricRelabelings }}
+metricRelabelings:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+
+{{/*
+Namespaces in which a monitor looks for Locust tests. Follows the operator's
+RBAC: all namespaces with a ClusterRole, the release namespace with a Role.
+*/}}
+{{- define "locust-k8s-operator.testsNamespaceSelector" -}}
+namespaceSelector:
+  {{- if .Values.k8s.clusterRole.enabled }}
+  any: true
+  {{- else }}
+  matchNames:
+    - {{ .Release.Namespace }}
+  {{- end }}
 {{- end }}

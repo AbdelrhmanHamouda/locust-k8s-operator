@@ -28,6 +28,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 const secretTLSCertsVolumeName = "secret-tls-certs"
@@ -1686,6 +1687,19 @@ func TestBuildMasterJob_MetricsExporterIsNativeSidecar(t *testing.T) {
 		"exporter must be a native sidecar (restartPolicy: Always); without this, the initContainer blocks Job completion")
 	assert.True(t, IsNativeSidecar(exporter),
 		"IsNativeSidecar must accept the container the builder produces; pod health relies on it to exempt the exporter")
+}
+
+// The chart's PodMonitor selects the exporter by container port name, and the
+// API server rejects names longer than 15 characters.
+func TestBuildMetricsExporterSidecar_NamedPort(t *testing.T) {
+	cfg := newTestConfig()
+
+	container := buildMetricsExporterSidecar(cfg)
+
+	require.Len(t, container.Ports, 1)
+	assert.Equal(t, "locust-metrics", container.Ports[0].Name)
+	assert.Equal(t, cfg.MetricsExporterPort, container.Ports[0].ContainerPort)
+	assert.Empty(t, validation.IsValidPortName(container.Ports[0].Name))
 }
 
 func boolPtr(b bool) *bool {
