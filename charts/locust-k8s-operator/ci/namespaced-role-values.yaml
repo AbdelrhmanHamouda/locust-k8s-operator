@@ -1,0 +1,5 @@
+# ct install scenario: a Role instead of the ClusterRole, so the operator only
+# watches the namespace it is installed in.
+k8s:
+  clusterRole:
+    enabled: false
