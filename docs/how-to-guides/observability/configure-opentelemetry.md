@@ -15,7 +15,15 @@ Native OpenTelemetry support in v2 eliminates the need for a metrics exporter si
 
 ## Prerequisites
 
-You need an OpenTelemetry Collector deployed in your cluster. The collector receives telemetry data from Locust and forwards it to your observability backend (Prometheus, Jaeger, Tempo, etc.).
+- An OpenTelemetry Collector deployed in your cluster. The collector receives telemetry data from Locust and forwards it to your observability backend (Prometheus, Jaeger, Tempo, etc.).
+- A Locust image with the OpenTelemetry packages, version 2.42.4 or later. The `locustio/locust` images don't contain them, so build your own:
+
+    ```dockerfile
+    FROM locustio/locust:2.43.3
+    RUN pip install "locust[otel]==2.43.3"
+    ```
+
+    Without the packages, Locust logs `OpenTelemetry SDK is not installed` and runs the test without telemetry. You then have no metrics at all, because the operator doesn't add the metrics exporter when OpenTelemetry is on. Versions before 2.42.4 don't know the `--otel` option and exit with an error.
 
 ## Step 1: Verify OTel Collector endpoint connectivity
 
@@ -45,7 +53,7 @@ kind: LocustTest
 metadata:
   name: otel-enabled-test
 spec:
-  image: locustio/locust:2.43.3
+  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
   master:
     command: "--locustfile /lotest/src/test.py --host https://api.example.com"
   worker:
@@ -56,7 +64,6 @@ spec:
       enabled: true                                    # Enable OTel integration
       endpoint: "http://otel-collector.monitoring:4317"  # OTel Collector endpoint
       protocol: "grpc"                                 # Use gRPC (or "http/protobuf")
-      insecure: false                                  # Use TLS (set true for dev/testing)
       extraEnvVars:
         OTEL_SERVICE_NAME: "my-load-test"              # Service name in traces
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"  # Resource attributes
@@ -65,16 +72,11 @@ spec:
 **Configuration fields explained:**
 
 - `enabled`: Set to `true` to activate OpenTelemetry integration
-- `endpoint`: OTel Collector URL (scheme://hostname:port). Include the scheme (`http://` or `https://`) for compatibility across OTel SDK versions.
+- `endpoint`: OTel Collector URL (scheme://hostname:port). Include the scheme, it decides whether the connection uses TLS. For `http/protobuf`, use the HTTP port of the collector, usually 4318.
 - `protocol`: Transport protocol
     - `grpc` (recommended, default): Use gRPC transport
     - `http/protobuf`: Use HTTP/protobuf transport
-- `insecure`: TLS configuration
-    - `false` (default): Use TLS for secure communication
-    - `true`: Skip TLS verification (development/testing only)
-
-    !!! note
-        TLS behavior primarily depends on the endpoint scheme (`http://` vs `https://`). The `OTEL_EXPORTER_OTLP_INSECURE` environment variable is set by the operator but may not be recognized by all OTel SDK implementations (e.g., Python). Use `http://` endpoints for non-TLS connections.
+- `insecure`: Set to `true` to connect without TLS if the endpoint has no scheme. This only applies to `grpc`. With a scheme you don't need it: `http://` means no TLS, `https://` means TLS.
 - `extraEnvVars`: Additional OpenTelemetry environment variables
     - `OTEL_SERVICE_NAME`: Identifier for this test in traces
     - `OTEL_RESOURCE_ATTRIBUTES`: Metadata tags (key=value pairs, comma-separated)
@@ -101,7 +103,7 @@ kubectl get pod -l performance-test-name=otel-enabled-test -o yaml | grep OTEL_
 | `OTEL_METRICS_EXPORTER` | `otlp` | Enable OTLP metrics export |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Your endpoint | Collector address |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` or `http/protobuf` | Transport protocol |
-| `OTEL_EXPORTER_OTLP_INSECURE` | `true` (if set) | Skip TLS verification |
+| `OTEL_EXPORTER_OTLP_INSECURE` | `true` (if set) | Connect without TLS |
 | `OTEL_SERVICE_NAME` | Your service name | Service identifier |
 | `OTEL_RESOURCE_ATTRIBUTES` | Your attributes | Resource metadata |
 
@@ -109,26 +111,19 @@ kubectl get pod -l performance-test-name=otel-enabled-test -o yaml | grep OTEL_
 
 Once your test is running, telemetry flows to your OTel Collector and downstream backends.
 
-**Prometheus metrics** (if OTel Collector exports to Prometheus):
+**Metrics:**
 
-!!! note
-    The exact metric names depend on your OTel Collector pipeline configuration and Locust's OTel instrumentation. The examples below assume the Collector exports to Prometheus with default naming.
-
-```promql
-# Request rate by service
-rate(locust_requests_total{service_name="my-load-test"}[1m])
-
-# Average response time
-avg(locust_response_time_seconds{service_name="my-load-test"})
-```
+They come from the instrumentation of the `requests` library, which `HttpUser` uses, and describe the HTTP requests, for example their duration. Locust doesn't export its own statistics, such as the number of users or the failure ratio. The names in your backend depend on the version of the instrumentation and on your collector.
 
 **Jaeger/Tempo traces** (if OTel Collector exports to tracing backend):
 
 Filter by:
+
 - Service name: `my-load-test`
 - Resource attributes: `environment=staging`, `team=platform`
 
 Look for:
+
 - Request spans showing HTTP calls
 - Duration metrics for performance analysis
 - Error traces for debugging failures
@@ -147,8 +142,9 @@ kubectl logs job/otel-enabled-test-master | grep -i otel
 
 | Problem | Symptom | Solution |
 |---------|---------|----------|
+| Packages missing in the image | `OpenTelemetry SDK is not installed` | [Build an image with them](#prerequisites) |
 | Wrong endpoint | Connection refused | Verify endpoint with `nc -zv` test |
-| TLS mismatch | TLS handshake errors | Set `insecure: true` for testing, or fix TLS certificates |
+| TLS mismatch | TLS handshake errors | Use `http://` if the collector has no TLS, otherwise fix its certificate |
 | Collector not receiving OTLP | No error in logs but no data | Check collector logs and verify protocol matches |
 | Network policy blocking | Connection timeouts | Ensure NetworkPolicy allows egress to collector |
 

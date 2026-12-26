@@ -153,17 +153,12 @@ spec:
 
 ## Resource sizing guidelines
 
-**Master pod:**
+Values to start with. Measure your own test and adjust them:
 
-- CPU: 100-500m (master coordinates, doesn't generate load)
-- Memory: 256-512Mi (depends on test complexity and UI usage)
-- Usually 1 replica
-
-**Worker pod:**
-
-- CPU: 500-1000m per worker (depends on test script complexity)
-- Memory: 512Mi-1Gi per worker (depends on data handling)
-- Scale workers based on the request rate (see [Scale worker replicas](../scaling/scale-workers.md))
+| Pod | CPU request | Memory | Replicas |
+|-----|-------------|--------|----------|
+| Master | 100-500m. It coordinates and doesn't generate load | 256-512Mi, depending on test complexity and UI usage | Always 1 |
+| Worker | 500-1000m, depending on the test script. A Locust process uses at most one core | 512Mi-1Gi, depending on data handling | Depends on the request rate, see [Scale worker replicas](../scaling/scale-workers.md) |
 
 **Example sizing for 1000 users:**
 

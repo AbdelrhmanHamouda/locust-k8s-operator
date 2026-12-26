@@ -456,20 +456,6 @@ helm install locust-operator ./charts/locust-k8s-operator \
   --set image.pullPolicy=IfNotPresent
 ```
 
-### Testing Production Configuration
-
-Test resource limits, node affinity, and other production features:
-
-```bash
-kubectl apply -f config/samples/locusttest_v2_production.yaml
-```
-
-This sample includes:
-
-- Resource requests and limits
-- Pod anti-affinity to spread workers across nodes (with nodeSelector, tolerations, and runtimeClassName shown as commented options)
-- Autostart/autoquit for automated testing
-
 ## Next Steps
 
 After validating the operator with Kind:

@@ -59,7 +59,7 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
     ---
 
-    Run multiple tests in parallel with guaranteed isolation. Each test runs in its own set of resources, preventing any cross-test interference.
+    Run several tests at the same time. Each test has its own Jobs, pods and Service. Tests can still compete for the CPU and network of the nodes they share.
 
     [:octicons-arrow-right-24: How it works](how_does_it_work.md)
 
@@ -97,7 +97,7 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
     ---
 
-    Export traces and metrics directly from Locust using native OpenTelemetry integration. No sidecar required—configure endpoints, protocols, and custom attributes directly in your CR.
+    Export traces and metrics from Locust to an OpenTelemetry Collector. Set the endpoint, protocol and attributes in the CR. This needs a [Locust image with the OpenTelemetry packages](how-to-guides/observability/configure-opentelemetry.md#prerequisites).
 
     [:octicons-arrow-right-24: Configure OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md)
 

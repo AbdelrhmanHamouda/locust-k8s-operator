@@ -181,7 +181,7 @@ Users with this role can monitor test status and view logs but cannot create or 
 
 ### Injecting Secrets into Tests
 
-The operator provides three approaches for injecting secrets into Locust test pods:
+You can inject secrets into Locust test pods in these ways:
 
 | Method | Best For | Configuration |
 |--------|----------|---------------|
@@ -206,7 +206,7 @@ spec:
       - name: api-credentials  # All keys become env vars
 ```
 
-See [Inject secrets and configuration into test pods](how-to-guides/security/inject-secrets.md) for detailed examples of all three approaches.
+See [Inject secrets and configuration into test pods](how-to-guides/security/inject-secrets.md) for detailed examples.
 
 ### Secret Rotation
 
@@ -397,27 +397,7 @@ The operator is compatible with service mesh solutions (Istio, Linkerd). However
 
 ### Using Private Registries
 
-If Locust images are in a private registry, configure image pull secrets:
-
-**Helm Configuration:**
-
-```yaml
-# values.yaml
-image:
-  pullSecrets:
-    - name: my-registry-secret
-```
-
-**Create the pull secret:**
-
-```bash
-kubectl create secret docker-registry my-registry-secret \
-  --docker-server=registry.example.com \
-  --docker-username=user \
-  --docker-password=pass \
-  --docker-email=user@example.com \
-  -n performance-testing
-```
+If your Locust image is in a private registry, name a pull secret in `spec.imagePullSecrets` of the LocustTest. See [Use a private image registry](how-to-guides/configuration/use-private-registry.md).
 
 ### Image Scanning
 

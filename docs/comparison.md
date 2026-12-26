@@ -1,16 +1,15 @@
 ---
 title: Locust operator comparison
-description: Compare the Locust Kubernetes Operator with alternatives for running Locust load tests on Kubernetes. Includes locustio/k8s-operator, k6 operator, and manual deployment. Feature comparison, performance benchmarks, decision guide, and migration paths.
+description: Compare the Locust Kubernetes Operator with alternatives for running Locust load tests on Kubernetes. Includes the k6 operator and manual deployment. Feature comparison, performance benchmarks, decision guide, and migration paths.
 ---
 
 # Comparison: Locust on Kubernetes
 
-When running Locust load tests on Kubernetes, you have four main approaches to choose from:
+When running Locust load tests on Kubernetes, you have three main approaches to choose from:
 
 1. **Locust Kubernetes Operator** (this project) - Full lifecycle management via Custom Resource Definition (CRD)
-2. **locustio/k8s-operator** - Locust team operator
-3. **k6 Operator** (Grafana) - Distributed k6 testing on Kubernetes
-4. **Manual Deployment** - Raw Kubernetes manifests (Deployments, Services, ConfigMaps)
+2. **k6 Operator** (Grafana) - Distributed k6 testing on Kubernetes
+3. **Manual Deployment** - Raw Kubernetes manifests (Deployments, Services, ConfigMaps)
 
 This page helps you evaluate which approach fits your use case, with an objective feature comparison, performance benchmarks, decision guide, and migration paths. For a walkthrough of how distributed Locust runs on Kubernetes in the first place, see [Locust on Kubernetes](locust-on-kubernetes.md).
 

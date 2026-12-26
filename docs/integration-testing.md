@@ -132,13 +132,9 @@ make test-e2e
 
 ### Debug Mode
 
-Run tests with verbose logging:
+Run tests with verbose output, which includes the debug logs of the controller:
 ```bash
-# Verbose test output
 go test ./internal/controller/... -v -ginkgo.v
-
-# With debug logs from controller
-go test ./internal/controller/... -v -args -zap-log-level=debug
 ```
 
 ## Writing New Tests

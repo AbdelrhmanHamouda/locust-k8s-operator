@@ -19,14 +19,14 @@ Configure your load tests for production-grade reliability, observability, and p
 - How to size resources for master and worker pods
 - How to isolate load test workloads on dedicated nodes
 - How to export metrics to OpenTelemetry
-- How to scale workers for high user counts
+- How to scale workers for high request rates
 - How to monitor test health via status conditions
 
 ## Prerequisites
 
 - Completed the [CI/CD Integration](ci-cd-integration.md) tutorial
 - Understanding of Kubernetes resource management
-- OpenTelemetry Collector deployed (optional, for Step 4)
+- OpenTelemetry Collector deployed, and a [Locust image with the OpenTelemetry packages](../how-to-guides/observability/configure-opentelemetry.md#prerequisites) (optional, for Step 4)
 
 ## The scenario
 
@@ -122,14 +122,7 @@ Load tests need consistent performance to generate reliable results. Without res
 
 ### Sizing guidelines
 
-**Master pod** (coordinator):
-- **Memory**: 512Mi request, 1Gi limit — handles test coordination and statistics
-- **CPU**: 500m request, 1000m limit — moderate processing needs
-
-**Worker pods** (load generators):
-- **Memory**: 256Mi request, 512Mi limit — a starting point, adjust it to what you measure
-- **CPU**: 250m request, **no limit** — maximizes request generation throughput
-- **Replica count**: Depends on the request rate, not the user count. See [Scale worker replicas](../how-to-guides/scaling/scale-workers.md)
+See the [table with values to start with](../how-to-guides/configuration/configure-resources.md#resource-sizing-guidelines). The number of workers depends on the request rate, not the user count. See [Scale worker replicas](../how-to-guides/scaling/scale-workers.md).
 
 ### Resource configuration example
 
@@ -161,10 +154,10 @@ spec:
     replicas: 20  # Example, size this from your own measurement
     resources:
       requests:
-        memory: "256Mi"
-        cpu: "250m"
-      limits:
         memory: "512Mi"
+        cpu: "500m"
+      limits:
+        memory: "1Gi"
         # CPU limit intentionally omitted for maximum performance
 ```
 
@@ -270,7 +263,7 @@ kind: LocustTest
 metadata:
   name: otel-enabled-test
 spec:
-  image: locustio/locust:2.43.3
+  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
   testFiles:
     configMapRef: production-test
   master:
@@ -286,9 +279,8 @@ spec:
   observability:
     openTelemetry:
       enabled: true
-      endpoint: "otel-collector.monitoring:4317"  # Your OTel Collector endpoint
+      endpoint: "http://otel-collector.monitoring:4317"  # Your OTel Collector endpoint
       protocol: "grpc"  # or "http/protobuf"
-      # TLS is the default; set insecure: true only for development without TLS
       extraEnvVars:
         OTEL_SERVICE_NAME: "production-load-test"
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform,test.type=load"
@@ -296,9 +288,8 @@ spec:
 
 **Configuration details:**
 
-- **`endpoint`** — OpenTelemetry Collector gRPC endpoint (format: `host:port`)
+- **`endpoint`** — URL of the OpenTelemetry Collector. `http://` means no TLS, `https://` means TLS
 - **`protocol`** — `grpc` (default) or `http/protobuf`
-- **`insecure`** — TLS is the default; set `true` only for development without TLS
 - **`extraEnvVars`** — Custom attributes for trace/metric filtering
 
 ### Verify OpenTelemetry injection
@@ -311,7 +302,7 @@ kubectl get pod -l performance-test-pod-name=otel-enabled-test-master \
 # Expected output:
 # OTEL_TRACES_EXPORTER: otlp
 # OTEL_METRICS_EXPORTER: otlp
-# OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector.monitoring:4317
+# OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.monitoring:4317
 # OTEL_EXPORTER_OTLP_PROTOCOL: grpc
 # OTEL_SERVICE_NAME: production-load-test
 ```
@@ -327,7 +318,7 @@ metadata:
   name: production-load-test
   namespace: load-testing
 spec:
-  image: locustio/locust:2.43.3
+  image: registry.example.com/locust-otel:2.43.3  # From Step 4. Without OpenTelemetry, use locustio/locust:2.43.3
   testFiles:
     configMapRef: production-test
   master:
@@ -349,10 +340,10 @@ spec:
     replicas: 20  # Example, size this from your own measurement
     resources:
       requests:
-        memory: "256Mi"
-        cpu: "250m"
-      limits:
         memory: "512Mi"
+        cpu: "500m"
+      limits:
+        memory: "1Gi"
         # CPU limit omitted for maximum worker performance
   scheduling:
     affinity:
@@ -372,7 +363,7 @@ spec:
   observability:
     openTelemetry:
       enabled: true
-      endpoint: "otel-collector.monitoring:4317"
+      endpoint: "http://otel-collector.monitoring:4317"
       protocol: "grpc"
       extraEnvVars:
         OTEL_SERVICE_NAME: "production-load-test"
@@ -436,18 +427,6 @@ kubectl get pods -l performance-test-pod-name=production-load-test-worker \
 
 If OpenTelemetry is configured, check your observability backend:
 
-**Prometheus (metrics):**
-```promql
-# Query Locust request metrics (illustrative)
-locust_requests_total{service_name="production-load-test"}
-
-# Query response time metrics (illustrative)
-locust_request_duration_seconds{service_name="production-load-test"}
-```
-
-!!! note "Metric names are illustrative"
-    Actual metric names depend on your OpenTelemetry/Prometheus setup and exporter configuration. Check your OTel Collector and Prometheus documentation for the exact names available in your environment.
-
 **Jaeger/Tempo (traces):**
 
 Filter by `service.name=production-load-test` to see:
@@ -475,12 +454,12 @@ The UI shows:
 
 ## What you learned
 
-✓ How to size master and worker resources for production workloads
-✓ How to isolate load tests on dedicated nodes using affinity and tolerations
-✓ How to export traces and metrics to OpenTelemetry collectors
-✓ How to scale worker replicas based on simulated user count
-✓ How to monitor test health through status conditions
-✓ How to deploy complete production-grade load tests
+- How to size master and worker resources for production workloads
+- How to isolate load tests on dedicated nodes using affinity and tolerations
+- How to export traces and metrics to OpenTelemetry collectors
+- How to scale worker replicas based on the request rate
+- How to monitor test health through status conditions
+- How to deploy complete production-grade load tests
 
 ## Next steps
 

@@ -126,7 +126,7 @@ After installation, you can verify that the operator is running correctly by che
 kubectl get pods -n locust-system
 ```
 
-You should see a pod with a name similar to `locust-operator-b5c9f4f7-xxxxx` in the `Running` state.
+You should see two pods with names similar to `locust-operator-b5c9f4f7-xxxxx` in the `Running` state.
 
 To view the operator's logs, run:
 
@@ -145,19 +145,25 @@ The following tables list the configurable parameters of the Locust Operator Hel
 
 | Parameter | Description | Default |
 |---|---|---|
+| `nameOverride` | Overrides the chart name in labels and in the name of the container. | `""` |
+| `fullnameOverride` | Name of the Deployment and prefix of the other resources. If you set it to `""`, the names come from the release name. | `locust-operator` |
 | `replicaCount` | Number of replicas for the operator deployment. | `2` |
 | `image.repository` | The repository of the Docker image. | `lotest/locust-k8s-operator` |
 | `image.pullPolicy` | The image pull policy. | `IfNotPresent` |
 | `image.tag` | Overrides the default image tag (defaults to the chart's `appVersion`). | `""` |
-| `image.pullSecrets` | List of image pull secrets. | `[]` |
+| `image.pullSecrets` | Names of the pull secrets for the operator image. | `[]` |
+| `extraEnv` | Additional environment variables for the operator container. | `[]` |
+| `terminationGracePeriodSeconds` | Termination grace period of the operator pods. | `10` |
+| `podSecurityContext` | Security context of the operator pods. | See values.yaml |
+| `containerSecurityContext` | Security context of the operator container. | See values.yaml |
 
 ### Kubernetes Resources
 
 | Parameter | Description | Default |
 |---|---|---|
 | `k8s.clusterRole.enabled` | Deploy with a cluster-wide role (`true`) or a namespaced role (`false`). With `false` the operator only handles LocustTests in its own namespace and ignores all others. [Read this before you switch to `false`](security.md#namespace-scoped-vs-cluster-scoped). | `true` |
-| `serviceAccount.create` | Specifies whether a service account should be created. | `true` |
-| `serviceAccount.name` | The name of the service account to use. If empty and `serviceAccount.create` is `true`, a name is generated using the release name. If `serviceAccount.create` is `false`, defaults to `default`. | `""` |
+| `serviceAccount.create` | Create the service account and its RBAC objects. With `false` the chart creates neither, so you have to grant the [permissions](security.md#operator-rbac-permissions) yourself. | `true` |
+| `serviceAccount.name` | The name of the service account to use. If empty and `serviceAccount.create` is `true`, it is the value of `fullnameOverride`. If `serviceAccount.create` is `false`, defaults to `default`. | `""` |
 | `serviceAccount.annotations` | Annotations to add to the service account. | `{}` |
 
 ### Operator Resources
@@ -176,6 +182,8 @@ The Go operator requires significantly fewer resources than the Java version:
 | Parameter | Description | Default |
 |---|---|---|
 | `leaderElection.enabled` | Enable leader election for HA deployments. | `true` |
+| `podDisruptionBudget.enabled` | Create a PodDisruptionBudget for the operator. | `true` |
+| `podDisruptionBudget.maxUnavailable` | Number of operator pods that may be unavailable during a voluntary disruption. | `1` |
 | `metrics.enabled` | Enable Prometheus metrics endpoint. | `false` |
 | `metrics.port` | Metrics server port. | `8080` |
 | `metrics.secure` | Use HTTPS for the metrics endpoint and check every caller. See [Secure metrics](metrics_and_dashboards.md#secure-metrics). | `false` |
@@ -194,14 +202,14 @@ When you turn it on, you must provide TLS certs in one of two ways:
    ensure cert-manager is installed in the cluster ahead of time. The chart
    creates a `Certificate` resource and cert-manager mounts the issued
    `Secret` into the operator pod.
-2. **Manual**: pre-create a `Secret` named `<release>-webhook-certs` (e.g.
-   `locust-operator-webhook-certs`) with `tls.crt` and `tls.key` keys, then
+2. **Manual**: pre-create a `Secret` named `<fullnameOverride>-webhook-certs`
+   (by default `locust-operator-webhook-certs`) with `tls.crt` and `tls.key` keys, then
    set `webhook.enabled=true` with `webhook.certManager.enabled=false`.
 
 | Parameter | Description | Default |
 |---|---|---|
 | `webhook.enabled` | Enable conversion + validation webhooks. Requires TLS certs. | `false` |
-| `webhook.port` | Webhook server port. | `9443` |
+| `webhook.port` | Webhook server port. Leave it at `9443`, the operator always listens there. | `9443` |
 | `webhook.certManager.enabled` | Use cert-manager for TLS certificate management. | `true` |
 
 Example install with the webhook enabled (cert-manager already present):
@@ -333,6 +341,8 @@ Deploy an OTel Collector alongside the operator:
 | `otelCollector.resources.limits.cpu` | CPU limit for collector. | `200m` |
 | `otelCollector.resources.limits.memory` | Memory limit for collector. | `256Mi` |
 | `otelCollector.config` | OTel Collector configuration (YAML string). | See values.yaml |
+| `otelCollector.podSecurityContext` | Security context of the collector pod. | See values.yaml |
+| `otelCollector.containerSecurityContext` | Security context of the collector container. | See values.yaml |
 
 ### Pod Scheduling
 

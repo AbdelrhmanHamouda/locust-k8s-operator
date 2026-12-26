@@ -144,7 +144,7 @@ kubectl describe job <test-name>-master <test-name>-worker
 
 ## Validation Webhooks
 
-Before a LocustTest CR reaches the controller, it passes through a **ValidatingWebhookConfiguration** that intercepts create and update requests. The webhook validates:
+The operator has a **validating webhook** that checks create and update requests before a LocustTest CR reaches the controller. It is [off by default](helm_deploy.md#webhook-configuration-optional). When it is on, it validates:
 
 !!! tip "What Gets Validated"
     - **CR name length**: Ensures generated resource names (like `{name}-worker`) stay under the 63-character Kubernetes limit
@@ -195,7 +195,7 @@ The operator uses Kubernetes **Lease objects** for leader election. When `--lead
 
 - One instance acquires the lease and becomes the **active leader**
 - Other replicas become **standby followers**, ready to take over
-- If the leader pod crashes or is evicted, a standby acquires the lease within seconds
+- If the leader pod crashes or is evicted, a standby takes over once the lease has expired, after about 15 seconds
 - The new leader picks up reconciliation seamlessly using the LocustTest status
 
 ### Why This Matters
@@ -204,7 +204,7 @@ Leader election prevents:
 
 - **Split-brain scenarios**: Multiple controllers trying to create the same resources
 - **Resource conflicts**: Two controllers racing to update status
-- **Operator downtime**: If one replica fails, another takes over instantly
+- **Operator downtime**: If one replica fails, another takes over after the lease has expired
 
 The default Helm deployment runs **2 replicas with leader election enabled**, providing high availability without resource waste.
 
