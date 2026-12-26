@@ -314,6 +314,15 @@
               "type": "string"
             }
           }
+        },
+        "credentials": {
+          "type": "object",
+          "properties": {
+            "useTestNamespaceSecret": {
+              "type": "boolean",
+              "description": "Let the test pods refer to the Secret in their own namespace"
+            }
+          }
         }
       }
     },

@@ -17,6 +17,7 @@ limitations under the License.
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -650,6 +651,27 @@ func TestBuildMasterJob_KafkaEnvVars(t *testing.T) {
 	assert.Equal(t, "SASL_SSL", envMap["KAFKA_SECURITY_PROTOCOL_CONFIG"])
 	assert.Equal(t, "user", envMap["KAFKA_USERNAME"])
 	assert.Equal(t, "secret", envMap["KAFKA_PASSWORD"])
+}
+
+func TestBuildJobs_KafkaCredentialsSecret(t *testing.T) {
+	lt := newTestLocustTest()
+	cfg := newTestConfig()
+	cfg.KafkaUsername = "plain-user"
+	cfg.KafkaPassword = "plain-pass"
+	cfg.KafkaCredentialsSecret = "kafka-credentials"
+	cfg.KafkaUsernameKey = "username"
+	cfg.KafkaPasswordKey = "password"
+
+	for _, job := range []*batchv1.Job{
+		BuildMasterJob(lt, cfg, logr.Discard()),
+		BuildWorkerJob(lt, cfg, logr.Discard()),
+	} {
+		manifest, err := json.Marshal(job)
+		require.NoError(t, err)
+		assert.Contains(t, string(manifest), `"secretKeyRef":{"name":"kafka-credentials","key":"password"}`)
+		assert.NotContains(t, string(manifest), "plain-user")
+		assert.NotContains(t, string(manifest), "plain-pass")
+	}
 }
 
 func TestBuildAffinity_NilScheduling(t *testing.T) {

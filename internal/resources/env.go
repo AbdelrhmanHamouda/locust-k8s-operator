@@ -19,6 +19,7 @@ package resources
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -74,24 +75,54 @@ func buildEnvFrom(lt *locustv2.LocustTest) []corev1.EnvFromSource {
 
 // buildKafkaEnvVars creates the Kafka environment variables for the Locust container.
 func buildKafkaEnvVars(cfg *config.OperatorConfig) []corev1.EnvVar {
-	return []corev1.EnvVar{
+	envVars := []corev1.EnvVar{
 		{Name: EnvKafkaBootstrapServers, Value: cfg.KafkaBootstrapServers},
 		{Name: EnvKafkaSecurityEnabled, Value: strconv.FormatBool(cfg.KafkaSecurityEnabled)},
 		{Name: EnvKafkaSecurityProtocol, Value: cfg.KafkaSecurityProtocol},
 		{Name: EnvKafkaSaslMechanism, Value: cfg.KafkaSaslMechanism},
 		{Name: EnvKafkaSaslJaasConfig, Value: cfg.KafkaSaslJaasConfig},
-		{Name: EnvKafkaUsername, Value: cfg.KafkaUsername},
-		{Name: EnvKafkaPassword, Value: cfg.KafkaPassword},
+	}
+	if cfg.KafkaCredentialsSecret == "" {
+		return append(envVars,
+			corev1.EnvVar{Name: EnvKafkaUsername, Value: cfg.KafkaUsername},
+			corev1.EnvVar{Name: EnvKafkaPassword, Value: cfg.KafkaPassword},
+		)
+	}
+	return append(envVars,
+		secretKeyEnvVar(EnvKafkaUsername, cfg.KafkaCredentialsSecret, cfg.KafkaUsernameKey),
+		secretKeyEnvVar(EnvKafkaPassword, cfg.KafkaCredentialsSecret, cfg.KafkaPasswordKey),
+	)
+}
+
+// secretKeyEnvVar creates an environment variable that refers to a key of a Secret
+// in the namespace of the pod.
+func secretKeyEnvVar(name, secretName, key string) corev1.EnvVar {
+	return corev1.EnvVar{
+		Name: name,
+		ValueFrom: &corev1.EnvVarSource{
+			SecretKeyRef: &corev1.SecretKeySelector{
+				LocalObjectReference: corev1.LocalObjectReference{Name: secretName},
+				Key:                  key,
+			},
+		},
 	}
 }
 
 // buildEnvVars combines Kafka env vars, OTel env vars, and user-defined env vars.
 func buildEnvVars(lt *locustv2.LocustTest, cfg *config.OperatorConfig) []corev1.EnvVar {
-	envVars := append(buildKafkaEnvVars(cfg), buildOTelEnvVars(lt)...)
+	testVars := buildOTelEnvVars(lt)
 	if lt.Spec.Env != nil {
-		envVars = append(envVars, lt.Spec.Env.Variables...)
+		testVars = append(testVars, lt.Spec.Env.Variables...)
 	}
-	return envVars
+
+	// The kubelet resolves every reference, also one that a later variable overrides.
+	// Without its Secret the container would not start.
+	kafkaVars := slices.DeleteFunc(buildKafkaEnvVars(cfg), func(kafkaVar corev1.EnvVar) bool {
+		return kafkaVar.ValueFrom != nil && slices.ContainsFunc(testVars, func(testVar corev1.EnvVar) bool {
+			return testVar.Name == kafkaVar.Name
+		})
+	})
+	return append(kafkaVars, testVars...)
 }
 
 // buildSecretVolumes creates one Volume per distinct Secret in the secret mounts.

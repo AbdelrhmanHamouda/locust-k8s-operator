@@ -43,6 +43,14 @@ ServiceMonitor for the operator: {{ include "locust-k8s-operator.fullname" . }}-
 
 Monitor for Locust tests: {{ include "locust-k8s-operator.fullname" . }}-tests ({{ if (($exporter).serviceMonitor).enabled }}ServiceMonitor{{ else }}PodMonitor{{ end }})
 {{- end }}
+{{- $kafkaSecurity := and (include "locust.kafkaEnabled" .) (eq (include "locust.value" (list . "config.loadGenerationPods.kafka.acl.enabled")) "true") }}
+{{- $kafkaSecret := include "locust.value" (list . "config.loadGenerationPods.kafka.locustK8sKafkaUser.userName") }}
+{{- if and $kafkaSecurity $kafkaSecret (not (.Values.kafka.credentials).useTestNamespaceSecret) }}
+
+WARNING: the Kafka username and password are written in plain text into the pod
+spec of every test. To let the pods refer to a Secret in the namespace of the
+test instead, set kafka.credentials.useTestNamespaceSecret=true.
+{{- end }}
 {{- $legacyKeys := list }}
 {{- range $old, $row := include "locust.legacyKeys" . | fromYaml }}
 {{- $value := include "locust.valueAt" (list $ $old) }}

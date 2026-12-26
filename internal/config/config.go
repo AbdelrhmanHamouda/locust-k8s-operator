@@ -56,6 +56,11 @@ type OperatorConfig struct {
 	KafkaPassword         string
 	KafkaSaslMechanism    string
 	KafkaSaslJaasConfig   string
+	// KafkaCredentialsSecret names a Secret in the namespace of the test. If it is
+	// set, the pods refer to it and KafkaUsername and KafkaPassword are not used.
+	KafkaCredentialsSecret string
+	KafkaUsernameKey       string
+	KafkaPasswordKey       string
 
 	// Feature flags
 	// EnableAffinityCRInjection enables injecting affinity rules from CR spec
@@ -98,13 +103,16 @@ func LoadConfig() (*OperatorConfig, error) {
 		MetricsExporterResources:  exporterResources,
 
 		// Kafka configuration
-		KafkaBootstrapServers: getEnv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
-		KafkaSecurityEnabled:  getEnvBool("KAFKA_SECURITY_ENABLED", false),
-		KafkaSecurityProtocol: getEnv("KAFKA_SECURITY_PROTOCOL_CONFIG", "SASL_PLAINTEXT"),
-		KafkaUsername:         getEnv("KAFKA_USERNAME", ""),
-		KafkaPassword:         getEnv("KAFKA_PASSWORD", ""),
-		KafkaSaslMechanism:    getEnv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512"),
-		KafkaSaslJaasConfig:   getEnv("KAFKA_SASL_JAAS_CONFIG", ""),
+		KafkaBootstrapServers:  getEnv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+		KafkaSecurityEnabled:   getEnvBool("KAFKA_SECURITY_ENABLED", false),
+		KafkaSecurityProtocol:  getEnv("KAFKA_SECURITY_PROTOCOL_CONFIG", "SASL_PLAINTEXT"),
+		KafkaUsername:          getEnv("KAFKA_USERNAME", ""),
+		KafkaPassword:          getEnv("KAFKA_PASSWORD", ""),
+		KafkaSaslMechanism:     getEnv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512"),
+		KafkaSaslJaasConfig:    getEnv("KAFKA_SASL_JAAS_CONFIG", ""),
+		KafkaCredentialsSecret: getEnv("KAFKA_CREDENTIALS_SECRET", ""),
+		KafkaUsernameKey:       getEnv("KAFKA_USERNAME_KEY", "username"),
+		KafkaPasswordKey:       getEnv("KAFKA_PASSWORD_KEY", "password"),
 
 		// Feature flags
 		EnableAffinityCRInjection:    getEnvBool("ENABLE_AFFINITY_CR_INJECTION", true),

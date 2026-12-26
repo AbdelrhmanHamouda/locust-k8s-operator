@@ -72,6 +72,21 @@ expect_exactly() {
   fi
 }
 
+# expect_refused NAME MESSAGE [helm args]: the chart does not render, and says why.
+expect_refused() {
+  name=$1
+  local message=$2
+  shift 2
+  echo "--- $name"
+  if helm template test "$chart" "$@" > /dev/null 2> "$tmp/error"; then
+    echo "FAIL: $name: want an error, but the chart rendered"
+    failures=$((failures + 1))
+  elif ! grep -qF -- "$message" "$tmp/error"; then
+    echo "FAIL: $name: want an error with \"$message\", got $(cat "$tmp/error")"
+    failures=$((failures + 1))
+  fi
+}
+
 # Every legacy key, with values that differ from the defaults.
 cat > "$tmp/legacy.yaml" <<'EOF'
 config:
@@ -268,6 +283,22 @@ EOF
 expect POD_CPU_LIMIT=2 POD_MEM_LIMIT=2Gi \
   KAFKA_BOOTSTRAP_SERVERS=broker:9093 KAFKA_SECURITY_ENABLED=true \
   KAFKA_USERNAME=my-secret/username KAFKA_PASSWORD=my-secret/password
+
+test_case "Kafka Secret in the namespace of the test, v1 keys" -f "$tmp/legacy.yaml" \
+  --set kafka.credentials.useTestNamespaceSecret=true
+expect KAFKA_CREDENTIALS_SECRET=old-secret KAFKA_USERNAME_KEY=old-user KAFKA_PASSWORD_KEY=old-pass \
+  KAFKA_SASL_JAAS_CONFIG=old-jaas
+expect_unset KAFKA_USERNAME KAFKA_PASSWORD
+
+test_case "Kafka Secret in the namespace of the test, new keys" -f "$tmp/new.yaml" \
+  --set kafka.credentials.useTestNamespaceSecret=true
+expect KAFKA_CREDENTIALS_SECRET=new-secret KAFKA_USERNAME_KEY=new-user KAFKA_PASSWORD_KEY=new-pass \
+  KAFKA_SASL_JAAS_CONFIG=new-jaas
+expect_unset KAFKA_USERNAME KAFKA_PASSWORD
+
+expect_refused "Kafka Secret in the namespace of the test without a name" \
+  "useTestNamespaceSecret=true needs kafka.credentials.secretName" \
+  --set kafka.credentials.useTestNamespaceSecret=true
 
 test_case "false in v1 keys counts as set" \
   --set config.loadGenerationPods.affinity.enableCrInjection=false \

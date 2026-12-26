@@ -169,6 +169,8 @@ rules:
 
 See [Inject secrets and configuration into test pods](how-to-guides/security/inject-secrets.md) for the ways to pass a Secret to a test, as environment variables or as files.
 
+Kafka credentials from the Helm values are in plain text in the pod spec, unless you [use a Secret in the namespace of the test](how-to-guides/configuration/configure-kafka.md#use-a-secret-in-the-namespace-of-the-test).
+
 ### Secret Rotation
 
 Because tests are immutable, running tests continue to use the secret values they started with. Secret rotation requires recreating the test:
