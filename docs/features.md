@@ -1,6 +1,6 @@
 ---
 title: Features
-description: List of available features
+description: What the Locust Kubernetes Operator does - test lifecycle, CI/CD runs, worker scaling, secrets and volumes, pod scheduling, OpenTelemetry and Prometheus metrics.
 tags:
   - features
   - capabilities
@@ -51,7 +51,7 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
     ---
 
-    Optimize cloud costs by deploying resources only when needed and for as long as needed. The operator's automatic cleanup feature ensures that resources are terminated after a test run.
+    Optimize cloud costs by deploying resources only when needed and for as long as needed. Set a TTL to have the Jobs and pods of finished tests removed for you. By default they stay until you delete the test.
 
     [:octicons-arrow-right-24: Configure TTL](how-to-guides/configuration/configure-ttl.md)
 

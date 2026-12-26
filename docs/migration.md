@@ -230,7 +230,7 @@ After the upgrade, create your tests from your own manifests if you have them. T
     Such an export contains the finalizer of the 1.x operator, `locusttests.locust.io/finalizer`, in `metadata.finalizers`. The v2 operator never removes it, so a test restored with it hangs when you delete it. The `jq` filter above leaves it out. If you already have a plain export, remove `status` and everything under `metadata` except `name`, `namespace`, `labels` and `annotations`: `finalizers`, `ownerReferences`, `resourceVersion`, `uid`, `generation`, `creationTimestamp` and `managedFields`.
 
 !!! danger "Critical: Webhook Required for v1 API Compatibility"
-    If you have existing v1 `LocustTest` CRs, the conversion webhook is **required** for them to continue working after upgrading to v2. Without it, v1 CRs will fail CRD schema validation.
+    If you have existing v1 `LocustTest` CRs, the conversion webhook is **required** for them to continue working after upgrading to v2. Without it, the API server still accepts them, but the operator doesn't see their commands and worker count. Such a test starts without your locustfile and without workers.
 
     You **must**:
 
