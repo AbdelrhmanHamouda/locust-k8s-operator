@@ -113,8 +113,7 @@ func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.
 	}
 
 	// Check if we're still in the grace period
-	oldestPodCreation := findOldestPodCreationTime(podList.Items)
-	gracePeriodRemaining := podStartupGracePeriod - time.Since(oldestPodCreation)
+	gracePeriodRemaining := podStartupGracePeriod - time.Since(findGracePeriodStart(podList.Items))
 
 	if gracePeriodRemaining > 0 && !workerFailed {
 		log.V(1).Info("Pods in startup grace period", "remaining", gracePeriodRemaining)
@@ -379,18 +378,26 @@ func mentionsSecret(message string) bool {
 	return secretRegex.MatchString(message)
 }
 
-// findOldestPodCreationTime returns the creation time of the oldest pod in the list.
-func findOldestPodCreationTime(pods []corev1.Pod) time.Time {
-	if len(pods) == 0 {
-		return time.Now()
-	}
-
-	oldest := pods[0].CreationTimestamp.Time
-	for _, pod := range pods[1:] {
-		if pod.CreationTimestamp.Time.Before(oldest) {
-			oldest = pod.CreationTimestamp.Time
+// findGracePeriodStart returns when the grace period of a test began. The pods of
+// each Job get the whole period: workers that wait for the master are created long
+// after its pod.
+func findGracePeriodStart(pods []corev1.Pod) time.Time {
+	oldest := map[types.UID]time.Time{}
+	for i := range pods {
+		var job types.UID
+		if owner := metav1.GetControllerOfNoCopy(&pods[i]); owner != nil {
+			job = owner.UID
+		}
+		created := pods[i].CreationTimestamp.Time
+		if first, seen := oldest[job]; !seen || created.Before(first) {
+			oldest[job] = created
 		}
 	}
-
-	return oldest
+	var start time.Time
+	for _, created := range oldest {
+		if created.After(start) {
+			start = created
+		}
+	}
+	return start
 }

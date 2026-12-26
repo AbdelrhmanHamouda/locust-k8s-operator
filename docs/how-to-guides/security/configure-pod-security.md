@@ -109,7 +109,7 @@ The operator's service account needs permissions to manage LocustTest resources 
 | `services` | get, list, watch, create, delete | Master service for worker communication |
 | `pods` | get, list, watch | Monitor pod health for status reporting |
 | `events` | create, patch | Report status changes and errors |
-| `jobs` | get, list, watch, create, delete | Master and worker pods (immutable pattern) |
+| `jobs` | get, list, watch, create, patch, delete | Master and worker pods (immutable pattern). `patch` is only used to resume a worker Job that [waits for the master](../scaling/scale-workers.md#start-workers-after-the-master) |
 
 !!! note "No direct access to ConfigMaps or Secrets"
     The operator can't read ConfigMaps or Secrets through the Kubernetes API. It writes their names into the pod spec, and the kubelet loads them when the pod starts. Users manage Secret creation and rotation.

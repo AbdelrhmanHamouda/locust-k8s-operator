@@ -1,0 +1,18 @@
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-master-ready
+spec:
+  image: locustio/locust:latest
+  master:
+    command: "-f /lotest/src/locustfile.py --users 2 --spawn-rate 2 --run-time 5s"
+    autoquit:
+      enabled: true
+      timeout: 0
+  worker:
+    replicas: 2
+    command: "-f /lotest/src/locustfile.py"
+    startup:
+      policy: MasterReady
+  testFiles:
+    configMapRef: e2e-master-ready-configmap

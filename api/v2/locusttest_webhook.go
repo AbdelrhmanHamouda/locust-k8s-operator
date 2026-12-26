@@ -180,6 +180,11 @@ func validateLocustTest(lt *LocustTest) (admission.Warnings, error) {
 		return nil, err
 	}
 
+	// Validate when the workers start
+	if err := ValidateWorkerStartup(lt); err != nil {
+		return nil, err
+	}
+
 	return nil, nil
 }
 

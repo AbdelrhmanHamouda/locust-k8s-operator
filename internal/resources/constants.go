@@ -16,10 +16,12 @@ limitations under the License.
 
 package resources
 
+import locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+
 // Port constants matching Java Constants.java
 const (
 	// MasterPort is the port for master-worker communication.
-	MasterPort = 5557
+	MasterPort = locustv2.MasterPort
 	// MasterBindPort is the secondary port for master binding.
 	MasterBindPort = 5558
 	// WebUIPort is the Locust web UI port.

@@ -56,7 +56,7 @@ The controller implements a phase-based state machine to track test lifecycle:
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: CR created
-    Pending --> Running: Both Jobs created
+    Pending --> Running: Both Jobs created, workers started
     Running --> Succeeded: Master Job completes (exit 0)
     Running --> Failed: A Job fails or is deleted, or pods unhealthy
     Pending --> Failed: Resource invalid, name taken or spec changed
@@ -86,6 +86,8 @@ stateDiagram-v2
 - A worker Job (N pods running Locust workers)
 
 All resources have owner references pointing to the LocustTest CR. Once both Jobs exist, the phase transitions to Running and never returns to Pending.
+
+With the startup policy `MasterReady`, the worker Job is created suspended. The phase stays Pending until the master pod is ready or the timeout has passed. The operator then resumes the Job. See [Start workers after the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master).
 
 If the API server refuses a resource, the `Ready` condition gives the reason. See [When a resource cannot be created](#when-a-resource-cannot-be-created).
 
@@ -149,6 +151,7 @@ Before a LocustTest CR reaches the controller, it passes through a **ValidatingW
     - **Secret mount path conflicts**: Prevents users from mounting secrets into reserved paths like `/lotest/src` (where test files live)
     - **Volume name conflicts**: Blocks use of reserved volume names like `secret-*` or `locust-lib`
     - **OpenTelemetry configuration**: When OTel is enabled, the webhook enforces that `endpoint` is provided
+    - **Worker startup**: The policy has to be known. A timeout has to be above 0 and needs the policy `MasterReady`, which also needs the default master port
     - **Thresholds**: The master needs a `-f` argument that the operator can extend, and must not use the [names that thresholds need](how-to-guides/configuration/set-thresholds.md#good-to-know)
 
 The webhook catches misconfigurations **before** they hit the controller, giving users immediate feedback with clear error messages. This design prevents invalid CRs from cluttering the cluster or causing cryptic pod errors.
@@ -171,7 +174,7 @@ This function walks the owner chain: when a Pod event occurs, it finds the ownin
 
 ### Grace Period for Startup
 
-Pods take time to start — scheduling, image pulls, volume mounts — so the controller applies a **2-minute grace period** after the oldest pod is created. During this window, pod failures are ignored to avoid false positives during normal startup. If the worker Job fails, the window ends early and the test fails at once.
+Pods take time to start — scheduling, image pulls, volume mounts — so the controller applies a **2-minute grace period** after the oldest pod is created. If the pods of the workers are created after that of the master, it counts from the oldest worker pod. During this window, pod failures are ignored to avoid false positives during normal startup. If the worker Job fails, the window ends early and the test fails at once.
 
 After the grace period expires, the controller analyzes all pods for:
 

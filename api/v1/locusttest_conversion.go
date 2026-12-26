@@ -157,7 +157,7 @@ func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 
 	// The following v2-only fields are NOT preserved in v1:
 	// - master.resources, master.extraArgs
-	// - worker.resources, worker.extraArgs
+	// - worker.resources, worker.extraArgs, worker.startup
 	// - testFiles.srcMountPath, testFiles.libMountPath
 	// - scheduling.nodeSelector
 	// - scheduling.runtimeClassName

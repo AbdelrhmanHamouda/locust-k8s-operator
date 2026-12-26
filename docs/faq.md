@@ -118,10 +118,11 @@ Check in this order:
     - `ResourceForbidden`: a quota on Jobs or Services, missing permissions or an admission policy refused a Job or the Service. The message says which. The operator keeps trying, so the test starts once the cause is gone.
     - `ResourceCreateFailed`: creating a Job or the Service failed for another reason, for example because an admission webhook is unreachable. The operator keeps trying here too.
     - `WaitingForDeletion`: resources of an earlier test with the same name are still being deleted. The test starts when they are gone.
+    - `WaitingForMaster`: the test has the startup policy `MasterReady`, and the master does not accept connections yet. Check the master pod. See [Start workers after the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master).
 2. **Check operator events**: `kubectl describe locusttest <test-name>` — look for errors in the Events section
 3. **Check the operator**: if the test has no status at all, the operator is not running or does not watch this namespace
 
-A test whose pods cannot start is `Running`, not `Pending`. The operator has a 2-minute grace period before reporting pod failures, allowing time for image pulls and startup.
+Apart from that last case, a test whose pods cannot start is `Running`, not `Pending`. The operator has a 2-minute grace period before reporting pod failures, allowing time for image pulls and startup.
 
 ### My test is Running, but there are no pods
 

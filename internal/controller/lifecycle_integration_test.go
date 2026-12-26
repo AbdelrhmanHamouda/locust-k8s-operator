@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -370,17 +371,21 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			"Locust exited with code 1: too slow")
 	})
 
+	// newTestWith returns a test as a user would write it, with values in one field
+	// of the spec.
+	newTestWith := func(name string, values map[string]any, field ...string) *unstructured.Unstructured {
+		content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(newTest(name))
+		Expect(err).NotTo(HaveOccurred())
+		obj := &unstructured.Unstructured{Object: content}
+		obj.SetGroupVersionKind(locustv2.GroupVersion.WithKind(kindLocustTest))
+		unstructured.RemoveNestedField(obj.Object, "status")
+		Expect(unstructured.SetNestedMap(obj.Object, values, append([]string{"spec"}, field...)...)).To(Succeed())
+		return obj
+	}
+
 	Context("with thresholds", func() {
-		// newThresholds returns a test as a user would write it
 		newThresholds := func(name string, values map[string]any) *unstructured.Unstructured {
-			lt := newTest(name)
-			content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(lt)
-			Expect(err).NotTo(HaveOccurred())
-			obj := &unstructured.Unstructured{Object: content}
-			obj.SetGroupVersionKind(locustv2.GroupVersion.WithKind(kindLocustTest))
-			unstructured.RemoveNestedField(obj.Object, "status")
-			Expect(unstructured.SetNestedMap(obj.Object, values, "spec", "thresholds")).To(Succeed())
-			return obj
+			return newTestWith(name, values, "thresholds")
 		}
 
 		It("records the results of a test that passed", func() {
@@ -465,6 +470,143 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			Entry("below 0%", map[string]any{"failureRatio": "-1%"}, "spec.thresholds.failureRatio"),
 			Entry("too many decimals", map[string]any{"failureRatio": "0.00001%"}, "spec.thresholds.failureRatio"),
 			Entry("empty ratio", map[string]any{"failureRatio": ""}, "spec.thresholds.failureRatio"),
+		)
+	})
+
+	Context("with workers that wait for the master", func() {
+		newWaiting := func(name string, wait time.Duration) *locustv2.LocustTest {
+			lt := newTest(name)
+			lt.Spec.Worker.Startup = &locustv2.WorkerStartupConfig{
+				Policy: locustv2.StartupPolicyMasterReady, Timeout: &metav1.Duration{Duration: wait}}
+			return lt
+		}
+		held := func(name string) func(Gomega) {
+			return func(g Gomega) {
+				g.Expect(getJob(g, name+"-worker").Spec.Suspend).To(HaveValue(BeTrue()))
+			}
+		}
+		// expectWaiting waits for both Jobs and checks what the status says
+		expectWaiting := func(name string) {
+			GinkgoHelper()
+			lt := waitForReason(name, locustv2.ReasonWaitingForMaster)
+			Expect(lt.Status.Phase).To(Equal(locustv2.PhasePending))
+			Expect(lt.Status.StartTime).To(BeNil())
+			Expect(findCondition(lt.Status.Conditions, locustv2.ConditionTypeWorkersConnected).Reason).To(Equal(locustv2.ReasonWaitingForMaster))
+			held(name)(Default)
+		}
+		expectStarted := func(name string, reason string) *locustv2.LocustTest {
+			GinkgoHelper()
+			lt := expectPhase(name, locustv2.PhaseRunning)
+			expectReady(lt, metav1.ConditionTrue, reason)
+			Expect(lt.Status.StartTime).NotTo(BeNil())
+			Expect(getJob(Default, name+"-worker").Spec.Suspend).To(HaveValue(BeFalse()))
+			return lt
+		}
+		// setMaster writes the status that the kubelet gives a running master pod
+		setMaster := func(name string, ready bool) {
+			GinkgoHelper()
+			pod := livePodOf(getJob(Default, name+"-master"), runningSince(0), ready)
+			Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, pod.DeepCopy()))).To(Succeed())
+			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+		}
+
+		It("starts the workers when the master pod becomes ready", func() {
+			Expect(k8sClient.Create(ctx, newWaiting("ready", time.Hour))).To(Succeed())
+			expectWaiting("ready")
+			service := &corev1.Service{}
+			Expect(k8sClient.Get(ctx, key("ready-master"), service)).To(Succeed())
+			Expect(service.Spec.PublishNotReadyAddresses).To(BeTrue())
+
+			setMaster("ready", false)
+			Consistently(held("ready"), settle, interval).Should(Succeed())
+			before := getJob(Default, "ready-worker")
+
+			setMaster("ready", true)
+			expectStarted("ready", locustv2.ReasonResourcesCreated)
+			after := getJob(Default, "ready-worker")
+			Expect(after.UID).To(Equal(before.UID))
+			Expect(after.Spec.Template).To(Equal(before.Spec.Template))
+
+			// Losing readiness under load has no consequences
+			setMaster("ready", false)
+			Consistently(func(g Gomega) {
+				g.Expect(getTest(g, "ready").Status.Phase).To(Equal(locustv2.PhaseRunning))
+				g.Expect(getJob(g, "ready-worker").Spec.Suspend).To(HaveValue(BeFalse()))
+			}, settle, interval).Should(Succeed())
+			Expect(eventCount("ready", "TestStarted")()).To(BeEquivalentTo(1))
+			Expect(eventCount("ready", locustv2.ReasonWorkerStartupTimeout)()).To(BeZero())
+		})
+
+		It("starts the workers with a warning when the timeout has passed", func() {
+			Expect(k8sClient.Create(ctx, newWaiting("late", 3*time.Second))).To(Succeed())
+			expectWaiting("late")
+			setMaster("late", false)
+			Consistently(held("late"), settle, interval).Should(Succeed())
+			lt := expectStarted("late", locustv2.ReasonWorkerStartupTimeout)
+			expectReady(lt, metav1.ConditionTrue, locustv2.ReasonWorkerStartupTimeout, "not ready within 3s", "started anyway")
+			Eventually(eventCount("late", locustv2.ReasonWorkerStartupTimeout), timeout, interval).Should(BeEquivalentTo(1))
+		})
+
+		It("fails a test whose master completes before the workers are started", func() {
+			Expect(k8sClient.Create(ctx, newWaiting("early", time.Hour))).To(Succeed())
+			expectWaiting("early")
+			complete("early-master")
+			lt := expectPhase("early", locustv2.PhaseFailed)
+			expectCompleted(lt, locustv2.ReasonTestFailed, "Locust ended before the workers were started")
+			Expect(lt.Status.StartTime).To(BeNil())
+			held("early")(Default)
+		})
+
+		It("carries on after a restart of the operator", func() {
+			Expect(k8sClient.Create(ctx, newWaiting("restart", time.Hour))).To(Succeed())
+			expectWaiting("restart")
+			setMaster("restart", false)
+
+			stopOperator()
+			func() {
+				defer startOperator() // the other specs need it, even if this one fails
+				setMaster("restart", true)
+			}()
+			expectStarted("restart", locustv2.ReasonResourcesCreated)
+		})
+
+		It("starts everything together by default", func() {
+			lt := newTest("parallel")
+			lt.Spec.Worker.Startup = &locustv2.WorkerStartupConfig{} // the CRD fills in the default
+			for _, test := range []*locustv2.LocustTest{newTest("default"), lt} {
+				Expect(k8sClient.Create(ctx, test)).To(Succeed())
+				expectReady(expectPhase(test.Name, locustv2.PhaseRunning), metav1.ConditionTrue, locustv2.ReasonResourcesCreated)
+				service := &corev1.Service{}
+				Expect(k8sClient.Get(ctx, key(test.Name+"-master"), service)).To(Succeed())
+				Expect(service.Spec.PublishNotReadyAddresses).To(BeFalse())
+				Expect(getJob(Default, test.Name+"-master").Spec.Template.Spec.Containers[0].ReadinessProbe).To(BeNil())
+				worker := getJob(Default, test.Name+"-worker")
+				Expect(worker.Spec.Suspend).To(HaveValue(BeFalse()))
+				Expect(worker.Annotations).To(BeEmpty())
+			}
+			Expect(getTest(Default, "parallel").Spec.Worker.Startup).To(Equal(
+				&locustv2.WorkerStartupConfig{Policy: locustv2.StartupPolicyParallel}))
+		})
+
+		// The CRD has to do this, since the webhook is optional
+		DescribeTable("only accepts a valid startup",
+			func(startup map[string]any, message string) {
+				err := k8sClient.Create(ctx, newTestWith("startup", startup, "worker", "startup"), client.DryRunAll)
+				if message == "" {
+					Expect(err).NotTo(HaveOccurred())
+				} else {
+					Expect(err).To(MatchError(apierrors.IsInvalid, "IsInvalid"))
+					Expect(err.Error()).To(ContainSubstring(message))
+				}
+			},
+			Entry("empty", map[string]any{}, ""),
+			Entry("only the policy", map[string]any{"policy": "MasterReady"}, ""),
+			Entry("both", map[string]any{"policy": "MasterReady", "timeout": "1m30s"}, ""),
+			Entry("only a timeout", map[string]any{"timeout": "1m"}, "timeout needs the policy MasterReady"),
+			Entry("unknown policy", map[string]any{"policy": "masterReady"}, "spec.worker.startup.policy"),
+			Entry("zero", map[string]any{"timeout": "0s"}, "must be greater than 0"),
+			Entry("negative", map[string]any{"timeout": "-1m"}, "spec.worker.startup.timeout"),
+			Entry("too long for a duration", map[string]any{"timeout": "9999999999999h"}, "spec.worker.startup.timeout"),
 		)
 	})
 

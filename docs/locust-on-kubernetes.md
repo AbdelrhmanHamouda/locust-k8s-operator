@@ -46,7 +46,7 @@ flowchart LR
 A few things catch people out the first time:
 
 - **One CPU core per worker.** A Locust process uses a single core. Adding users to a worker that's already at 100% CPU doesn't add load, it just skews response times. Locust logs a warning when a worker goes above 90% CPU; when you see it, add workers rather than users.
-- **Start-up order.** Workers keep retrying for a while until the master is reachable, so order doesn't matter much, but the master should wait until all workers have connected before it starts. Locust's `--expect-workers` flag does that.
+- **Start-up order.** Workers keep retrying for a while until the master is reachable, so order doesn't matter much, but the master should wait until all workers have connected before it starts. Locust's `--expect-workers` flag does that. With this operator, you can also [start the workers after the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master).
 - **Knowing when a run has finished.** With `--headless` and `--run-time`, Locust exits on its own when the time is up. `--autostart` keeps the web UI running, so it only exits if you add `--autoquit`. Either way, Locust's exit code tells you whether the run had failures. Without these flags, pods sit there after the test and nobody knows whether it passed.
 - **Cleaning up.** Every run leaves pods, a Service and usually a ConfigMap behind unless something removes them.
 

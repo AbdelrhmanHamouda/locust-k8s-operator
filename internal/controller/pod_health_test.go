@@ -649,36 +649,25 @@ func TestBuildFailureMessage_ManyPods(t *testing.T) {
 	assert.Equal(t, "CrashLoopBackOff: 500 pod(s) affected [pod-001, pod-002, pod-003, pod-004, pod-005 and 495 more]: error 1", message)
 }
 
-// --- findOldestPodCreationTime tests ---
+// --- findGracePeriodStart tests ---
 
-func TestFindOldestPodCreationTime(t *testing.T) {
+func TestFindGracePeriodStart(t *testing.T) {
 	now := time.Now()
+	pod := func(job types.UID, age time.Duration) corev1.Pod {
+		return corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+			CreationTimestamp: metav1.NewTime(now.Add(-age)),
+			OwnerReferences:   []metav1.OwnerReference{{UID: job, Controller: ptr.To(true)}},
+		}}
+	}
 
-	t.Run("empty list returns approximately now", func(t *testing.T) {
-		result := findOldestPodCreationTime([]corev1.Pod{})
-		assert.WithinDuration(t, now, result, 2*time.Second)
+	t.Run("the oldest pod of a Job counts", func(t *testing.T) {
+		pods := []corev1.Pod{pod("master", 15*time.Minute), pod("master", 30*time.Minute), pod("master", 5*time.Minute)}
+		assert.Equal(t, now.Add(-30*time.Minute), findGracePeriodStart(pods))
 	})
 
-	t.Run("single pod returns its creation time", func(t *testing.T) {
-		creationTime := now.Add(-10 * time.Minute)
-		pods := []corev1.Pod{
-			{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.NewTime(creationTime)}},
-		}
-		result := findOldestPodCreationTime(pods)
-		assert.Equal(t, creationTime, result)
-	})
-
-	t.Run("multiple pods returns oldest", func(t *testing.T) {
-		oldest := now.Add(-30 * time.Minute)
-		middle := now.Add(-15 * time.Minute)
-		newest := now.Add(-5 * time.Minute)
-		pods := []corev1.Pod{
-			{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.NewTime(middle)}},
-			{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.NewTime(oldest)}},
-			{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.NewTime(newest)}},
-		}
-		result := findOldestPodCreationTime(pods)
-		assert.Equal(t, oldest, result)
+	t.Run("the Job that started last counts", func(t *testing.T) {
+		pods := []corev1.Pod{pod("worker", 5*time.Minute), pod("master", 30*time.Minute), pod("worker", 10*time.Minute)}
+		assert.Equal(t, now.Add(-10*time.Minute), findGracePeriodStart(pods))
 	})
 }
 

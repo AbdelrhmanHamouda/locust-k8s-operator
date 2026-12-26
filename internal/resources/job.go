@@ -39,6 +39,9 @@ func BuildMasterJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, logger 
 
 	job := buildJob(lt, cfg, Master, nodeName, command)
 	job.Annotations = map[string]string{AnnotationGeneration: strconv.FormatInt(lt.Generation, 10)}
+	if lt.Spec.Worker.WaitsForMaster() {
+		job.Spec.Template.Spec.Containers[0].ReadinessProbe = masterReadinessProbe()
+	}
 	return job
 }
 
@@ -49,7 +52,11 @@ func BuildWorkerJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, logger 
 	otelEnabled := IsOTelEnabled(lt)
 	command := BuildWorkerCommand(lt.Spec.Worker.Command, masterHost, otelEnabled, lt.Spec.Worker.ExtraArgs, logger)
 
-	return buildJob(lt, cfg, Worker, nodeName, command)
+	job := buildJob(lt, cfg, Worker, nodeName, command)
+	if lt.Spec.Worker.WaitsForMaster() {
+		holdWorkersBack(job, lt.Spec.Worker.Startup)
+	}
+	return job
 }
 
 // buildJob is the internal function that constructs a Job for either master or worker.
