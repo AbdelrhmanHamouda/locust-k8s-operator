@@ -240,12 +240,13 @@ volumeMounts:
 
 ## Reserved mount paths
 
-The following paths are reserved and cannot be used for volume mounts:
+Don't use the following paths, or paths above or below them, for volume mounts. The [validation webhook](../../helm_deploy.md#webhook-configuration-optional) rejects them, but it is off by default. Without it, the operator only checks `/locust-operator`.
 
 | Path | Purpose | Customizable |
 |------|---------|--------------|
 | `/lotest/src` | Test script mount point | Yes, via `testFiles.srcMountPath` |
 | `/opt/locust/lib` | Library mount point | Yes, via `testFiles.libMountPath` |
+| `/locust-operator` | Script of the operator, only in tests with [thresholds](set-thresholds.md#good-to-know) | No |
 
 If you customize these paths, the custom paths become reserved instead.
 
@@ -259,6 +260,7 @@ The following volume name patterns are reserved:
 | `<crName>-worker` | Worker ConfigMap volume |
 | `locust-lib` | Library ConfigMap volume |
 | `secret-*` | Secret volumes from `env.secretMounts` |
+| `locust-operator` | Script of the operator, only in tests with thresholds |
 
 Choose different names for your volumes to avoid conflicts.
 

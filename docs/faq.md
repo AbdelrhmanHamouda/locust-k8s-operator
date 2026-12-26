@@ -95,15 +95,7 @@ For larger scales:
 
 ### How do I size worker resources?
 
-Resource requirements depend on test complexity:
-
-| Test Type | CPU per Worker | Memory per Worker | Notes |
-|-----------|---------------|-------------------|-------|
-| Light HTTP tests | 250m | 128Mi | Simple GET/POST requests |
-| Medium complexity | 500m | 256Mi | JSON parsing, simple logic |
-| Heavy tests | 1000m | 512Mi-1Gi | Complex business logic, large payloads |
-
-Start conservative and observe resource usage via `kubectl top pods`. See [Configure resource limits and requests](how-to-guides/configuration/configure-resources.md) for detailed sizing guidance.
+See the [table with values to start with](how-to-guides/configuration/configure-resources.md#resource-sizing-guidelines). Then check the actual usage with `kubectl top pods`.
 
 !!! tip "Resource Precedence"
     The operator applies resources in order of specificity: (1) CR spec resources (highest), (2) Helm role-specific resources (`masterResources`/`workerResources`), (3) Helm unified resources (`locustPods.resources`).
@@ -260,7 +252,7 @@ spec:
 ```
 
 !!! warning "Reserved Flags"
-    The operator manages these flags automatically: `--master`, `--worker`, `--master-host`, `--master-port`, `--expect-workers`, `--autostart`, `--autoquit`. Do not set them manually.
+    The operator manages these flags automatically: `--master`, `--worker`, `--master-host`, `--master-port`, `--expect-workers`, `--autostart`, `--autoquit`, `--otel`, `--enable-rebalancing`, `--only-summary`. Do not set them manually.
 
     `--expect-workers-max-wait` is not one of them. [Set it yourself](how-to-guides/scaling/scale-workers.md#if-some-workers-never-join) if the master should give up when workers are missing.
 
@@ -323,8 +315,9 @@ INFO setup Webhook certificate files not ready, polling
 — and they never become ready, the most likely causes are:
 
 1. **cert-manager is not installed.** `webhook.enabled=true` requires
-   cert-manager (or a manually pre-created `<release>-webhook-certs` Secret
-   with `tls.crt` and `tls.key` keys).
+   cert-manager (or a manually pre-created Secret with `tls.crt` and `tls.key`
+   keys, named `locust-operator-webhook-certs` unless you changed
+   `fullnameOverride`).
 2. **The Certificate resource is not Ready.** Check
    `kubectl describe certificate -A` and
    `kubectl -n cert-manager logs deploy/cert-manager`.

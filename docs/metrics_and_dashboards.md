@@ -19,7 +19,7 @@ tags:
 
 ### Native OpenTelemetry Support
 
-Locust 2.x includes native OpenTelemetry support, which the operator can configure automatically. This provides both metrics and distributed tracing without requiring the metrics exporter sidecar.
+Locust 2.42.4 and later can export traces and metrics with OpenTelemetry, and the operator can configure this. The metrics exporter sidecar is then not deployed. The official Locust images don't contain the OpenTelemetry packages, so you need [an image of your own](how-to-guides/observability/configure-opentelemetry.md#prerequisites). Without them there are no metrics at all.
 
 ### Configuring OTel
 
@@ -31,7 +31,7 @@ kind: LocustTest
 metadata:
   name: otel-test
 spec:
-  image: locustio/locust:2.43.3
+  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
   master:
     command: "--locustfile /lotest/src/test.py --host https://example.com"
   worker:

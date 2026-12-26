@@ -34,7 +34,7 @@ You describe a load test as a `LocustTest` custom resource. The operator creates
 
 ## What You Get
 
-**Observability.** Export traces and metrics straight out of Locust with native OpenTelemetry, no sidecar involved. Prometheus scraping works out of the box for setups that aren't on OTLP yet.
+**Observability.** By default, a sidecar exports the metrics of a test for Prometheus. Locust can export traces and metrics with OpenTelemetry instead, which needs [an image with the OpenTelemetry packages](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/#prerequisites).
 
 **Control over placement.** Node affinity, taint tolerations, node selectors, and `runtimeClassName` for sandboxed runtimes such as gVisor or Kata Containers. Master and worker pods take independent resource specs, and CPU limits can be lifted entirely for latency-sensitive runs.
 
@@ -42,7 +42,7 @@ You describe a load test as a `LocustTest` custom resource. The operator creates
 
 **Kafka and AWS MSK** integration for testing event-driven systems, with authentication handled for you.
 
-Tests run in isolation, so you can run many at once without cross-interference, and an optional TTL removes the Jobs and pods of finished runs. The [features page](https://abdelrhmanhamouda.github.io/locust-k8s-operator/features/) covers the full list.
+Each test has its own Jobs, pods and Service, so you can run several at once, and an optional TTL removes the Jobs and pods of finished runs. The [features page](https://abdelrhmanhamouda.github.io/locust-k8s-operator/features/) covers the full list.
 
 ## Documentation
 

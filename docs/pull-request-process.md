@@ -91,12 +91,15 @@ This document outlines the process for submitting pull requests to the Locust K8
 
 The following checks run automatically on each PR:
 
-| Check         | Description                   | Command          |
-|---------------|-------------------------------|------------------|
-| **Lint**      | golangci-lint static analysis | `make lint`      |
-| **Test**      | Unit + integration tests      | `make test`      |
-| **Build**     | Binary compilation            | `make build`     |
-| **Manifests** | CRD/RBAC generation           | `make manifests` |
+| Check | Description | Local command |
+|-------|-------------|---------------|
+| **Build Go Operator** | Linter, build, unit and integration tests | `make lint build test` |
+| **Lint & Test chart** | Chart lint, and installs on Kind with several values files | - |
+| **Test documentation** | Strict build of this site | `mkdocs build --strict` |
+| **Security scan** | Trivy scan of the operator image | - |
+| **Run E2E Tests** | End-to-end tests on Kind, and `go mod tidy` | `make test-e2e` |
+
+Further checks run if you change files they depend on. See [CONTRIBUTING.md](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md#ci-test-matrix).
 
 All checks must pass before a PR can be merged.
 
@@ -114,6 +117,9 @@ All checks must pass before a PR can be merged.
 
 1. **Update Your Fork**: Keep your fork up to date with the main repository:
    ```bash
+   # Once per clone
+   git remote add upstream https://github.com/AbdelrhmanHamouda/locust-k8s-operator.git
+
    git checkout master
    git pull upstream master
    git push origin master

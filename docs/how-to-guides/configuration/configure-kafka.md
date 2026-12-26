@@ -17,6 +17,12 @@ Configure Locust pods to connect to authenticated Kafka clusters, including AWS 
 - Kafka cluster or AWS MSK cluster accessible from Kubernetes
 - Kafka credentials (username/password for SASL authentication)
 - Basic understanding of Kafka security protocols
+- A Locust image with a Kafka client. The `locustio/locust` images don't contain one. For the script on this page:
+
+    ```dockerfile
+    FROM locustio/locust:2.43.3
+    RUN pip install kafka-python
+    ```
 
 !!! warning "Deprecated Feature"
     The operator-level Kafka configuration via Helm values is deprecated and will be removed in a future release. For new deployments, configure Kafka directly in your locustfile using [locust-plugins](https://github.com/SvenskaSpel/locust-plugins) or a similar library. This approach gives you full control over Kafka client settings and is independent of the operator.
@@ -27,7 +33,7 @@ The operator supports two approaches to Kafka configuration:
 
 **1. Operator-level (centralized):** Configure Kafka credentials once during operator installation. The operator automatically injects these as environment variables into all Locust pods. Test creators don't need to manage credentials.
 
-**2. Per-test (override):** Specify Kafka configuration in individual LocustTest CRs using `spec.env.variables`. This overrides operator-level configuration for specific tests.
+**2. Per-test (override):** Specify Kafka configuration in individual LocustTest CRs using `spec.env.variables`. This overrides operator-level configuration for specific tests. Variables from `spec.env.secretRefs` and `spec.env.configMapRefs` don't override it.
 
 **Priority:** Per-test configuration overrides operator-level defaults.
 
@@ -43,7 +49,7 @@ kafka:
   security:
     enabled: true
     protocol: "SASL_SSL"        # Default: SASL_PLAINTEXT. Options: PLAINTEXT, SASL_PLAINTEXT, SASL_SSL, or SSL
-    saslMechanism: "SCRAM-SHA-512"  # PLAINTEXT, SCRAM-SHA-256, or SCRAM-SHA-512
+    saslMechanism: "SCRAM-SHA-512"  # PLAIN, SCRAM-SHA-256, or SCRAM-SHA-512
     jaasConfig: ""                  # Optional: raw JAAS config string for advanced auth
   credentials:
     secretName: "kafka-credentials"    # Name of K8s Secret containing credentials
@@ -64,14 +70,14 @@ All Locust pods will automatically receive Kafka environment variables.
 **For AWS MSK:**
 
 ```yaml
-# values.yaml for AWS MSK with IAM authentication
+# values.yaml for AWS MSK with SASL/SCRAM authentication
 kafka:
   enabled: true
   bootstrapServers: "b-1.mycluster.kafka.us-east-1.amazonaws.com:9096"
   security:
     enabled: true
     protocol: "SASL_SSL"             # Default: SASL_PLAINTEXT
-    saslMechanism: "SCRAM-SHA-512"  # Or AWS_MSK_IAM for IAM auth
+    saslMechanism: "SCRAM-SHA-512"
   credentials:
     secretName: "msk-credentials"      # Name of K8s Secret containing MSK credentials
     usernameKey: "username"            # Key in Secret for username (default: "username")
@@ -88,7 +94,7 @@ kind: LocustTest
 metadata:
   name: kafka-test
 spec:
-  image: locustio/locust:2.43.3
+  image: registry.example.com/locust-kafka:2.43.3  # Your image with a Kafka client
   testFiles:
     configMapRef: kafka-test-script
   master:
@@ -130,14 +136,14 @@ kubectl apply -f locusttest-kafka.yaml
 
 ## Available environment variables
 
-When Kafka configuration is enabled, these environment variables are available in Locust pods:
+The operator sets these environment variables in every Locust pod. If you don't configure Kafka, they have their default values, such as `localhost:9092` and `KAFKA_SECURITY_ENABLED=false`.
 
 | Variable | Description | Example values |
 |----------|-------------|----------------|
 | `KAFKA_BOOTSTRAP_SERVERS` | Kafka broker addresses | `broker1:9092,broker2:9092` |
 | `KAFKA_SECURITY_ENABLED` | Whether security is enabled | `true`, `false` |
 | `KAFKA_SECURITY_PROTOCOL_CONFIG` | Security protocol | `PLAINTEXT`, `SASL_PLAINTEXT`, `SASL_SSL`, `SSL` |
-| `KAFKA_SASL_MECHANISM` | Authentication mechanism | `PLAINTEXT`, `SCRAM-SHA-256`, `SCRAM-SHA-512` |
+| `KAFKA_SASL_MECHANISM` | Authentication mechanism | `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` |
 | `KAFKA_USERNAME` | Kafka username | `kafka-user` |
 | `KAFKA_PASSWORD` | Kafka password | `kafka-password` |
 | `KAFKA_SASL_JAAS_CONFIG` | Raw JAAS configuration string for advanced authentication scenarios | `org.apache.kafka.common.security.scram.ScramLoginModule required username="user" password="pass";` |
@@ -149,6 +155,7 @@ Access Kafka environment variables in your test:
 ```python
 # kafka_test.py
 import os
+import time
 from locust import User, task, between
 from kafka import KafkaProducer, KafkaConsumer
 import json
@@ -191,6 +198,7 @@ class KafkaUser(User):
             'timestamp': '2026-02-12T10:30:00Z'
         }
 
+        start = time.perf_counter()
         future = self.producer.send('user-events', value=message)
         try:
             record_metadata = future.get(timeout=10)
@@ -198,7 +206,7 @@ class KafkaUser(User):
             self.environment.events.request.fire(
                 request_type="KAFKA",
                 name="produce_message",
-                response_time=future._elapsed_ms,
+                response_time=(time.perf_counter() - start) * 1000,
                 response_length=len(str(message)),
                 exception=None,
                 context={}
@@ -230,12 +238,13 @@ kubectl exec $WORKER_POD -- env | grep KAFKA_
 Expected output:
 
 ```
-KAFKA_BOOTSTRAP_SERVERS=kafka-broker1:9092,kafka-broker2:9092
+KAFKA_BOOTSTRAP_SERVERS=different-kafka:9092
 KAFKA_SECURITY_ENABLED=true
 KAFKA_SECURITY_PROTOCOL_CONFIG=SASL_SSL
-KAFKA_SASL_MECHANISM=SCRAM-SHA-512
-KAFKA_USERNAME=kafka-user
-KAFKA_PASSWORD=kafka-password
+KAFKA_SASL_MECHANISM=SCRAM-SHA-256
+KAFKA_SASL_JAAS_CONFIG=
+KAFKA_USERNAME=test-specific-user
+KAFKA_PASSWORD=my-kafka-password
 ```
 
 ## Troubleshoot connection issues
@@ -265,7 +274,8 @@ Check network connectivity:
 
 ```bash
 # Test connection from pod
-kubectl exec $WORKER_POD -- nc -zv kafka-broker1 9092
+kubectl exec $WORKER_POD -- python -c \
+  "import socket; socket.create_connection(('kafka-broker1', 9092), 5); print('ok')"
 ```
 
 Verify:

@@ -20,6 +20,7 @@ Follow these tutorials in order to build your expertise:
 Learn distributed testing fundamentals by building a realistic e-commerce test from scratch.
 
 **What you'll learn:**
+
 - How Locust master and worker pods communicate
 - Writing multi-task test scripts with realistic user behavior
 - Configuring test parameters (users, spawn rate, duration)
@@ -30,6 +31,7 @@ Learn distributed testing fundamentals by building a realistic e-commerce test f
 Automate load tests in your deployment pipeline.
 
 **What you'll learn:**
+
 - Running tests as part of CI/CD workflows
 - Validating performance before production deployments
 - Extracting test results for automated decisions
@@ -40,6 +42,7 @@ Automate load tests in your deployment pipeline.
 Configure production-grade load tests with resource limits, monitoring, and security.
 
 **What you'll learn:**
+
 - Setting resource requests and limits for stable tests
 - Integrating with Prometheus for metrics
 - Securing test workloads

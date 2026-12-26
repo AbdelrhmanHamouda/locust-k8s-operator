@@ -150,33 +150,25 @@ Expected: every master/worker pod lists the configured class.
 
 ## Troubleshoot runtime failures
 
-A pod that names a RuntimeClass the cluster cannot honour is still admitted and still scheduled — it
-then enters the `Failed` phase rather than sitting in `Pending`. The Job retries until it hits its
-backoff limit, and the LocustTest ends up `Failed`.
+1. **RuntimeClass object missing:** the API server refuses the pods, so there are none to look at. The events are on the Jobs:
 
-```bash
-kubectl get pods -l performance-test-name=<test-name>
-kubectl describe pod <pod-name> | grep -A 10 "Events:"
-kubectl get events -n <namespace> --sort-by=.lastTimestamp | tail -20
-```
+    ```bash
+    kubectl describe job <test-name>-master <test-name>-worker
+    ```
 
-**Common issue:**
+    ```
+    Warning  FailedCreate  ... pod rejected: RuntimeClass "gvisor" not found
+    ```
 
-```
-Warning  FailedCreatePodSandBox  ... RuntimeClass "gvisor" not found
-```
+    The test [doesn't fail by itself](../../how_does_it_work.md#when-the-pods-cannot-be-created). Kubernetes keeps trying, so the pods start once the RuntimeClass exists:
 
-**Causes:**
+    ```bash
+    kubectl get runtimeclass gvisor
+    ```
 
-1. **RuntimeClass object missing:**
+    Fix: install the runtime and create the RuntimeClass. If the name is wrong, delete the LocustTest and create it again with the right one.
 
-   ```bash
-   kubectl get runtimeclass gvisor
-   ```
-
-   Fix: install the runtime and create the RuntimeClass, or correct the name.
-
-2. **Runtime handler not present on any node:** the RuntimeClass exists but no node runs the handler (e.g. `runsc` not installed). Use the RuntimeClass `scheduling` stanza or combine with [node selector](use-node-selector.md) to target nodes that have the runtime.
+2. **Runtime handler not present on any node:** the RuntimeClass exists but no node runs the handler (e.g. `runsc` not installed). The pod is created, and `kubectl describe pod` shows the event `FailedCreatePodSandBox`. Use the RuntimeClass `scheduling` stanza or combine with [node selector](use-node-selector.md) to target nodes that have the runtime.
 
 !!! warning "Performance overhead"
 

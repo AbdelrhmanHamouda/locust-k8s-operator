@@ -31,7 +31,7 @@ securityContext:
 - **seccompProfile: RuntimeDefault** — Uses the container runtime's default seccomp profile to restrict system calls.
 
 !!! note "Non-root execution"
-    The official Locust image (`locustio/locust`) runs as a non-root user by default (UID 1000), but the operator does not explicitly set `runAsNonRoot: true` on the pod security context. If you require enforced non-root execution, see the [restricted profile section](#pod-security-standards-compliance) below.
+    The official Locust image (`locustio/locust`) runs as a non-root user by default (UID 1000), but the operator does not explicitly set `runAsNonRoot: true` on the pod security context. To enforce it, set `runAsUser: 1000` as well. The image names its user instead of giving the UID, so Kubernetes can't tell that it isn't root and refuses to start the container. See the [restricted profile section](#pod-security-standards-compliance).
 
 ### Why NOT readOnlyRootFilesystem
 
@@ -61,6 +61,7 @@ spec:
   security:
     podSecurityContext:
       runAsNonRoot: true
+      runAsUser: 1000  # The locust user of the official image
       seccompProfile:
         type: RuntimeDefault
 ```
@@ -138,7 +139,7 @@ The chart installs the cluster-scoped CRD in both modes. See [Namespace-Scoped v
 
 ### Test pod RBAC
 
-Test pods run as non-root and do **not** get elevated privileges. Test pods use the namespace's default service account. Kubernetes mounts its token automatically. If your cluster does not restrict default service account permissions, consider setting `automountServiceAccountToken: false` on the default service account.
+The user that test pods run as depends on the image and on `spec.security`. Test pods use the namespace's default service account, and Kubernetes mounts its token into them. Normally that account has no permissions beyond those of every authenticated user. If the test doesn't need the token, set `automountServiceAccountToken: false` on the default service account.
 
 !!! warning "Least privilege"
     Only grant the minimum permissions your test needs. Avoid `cluster-admin` or broad wildcard permissions.
@@ -251,8 +252,8 @@ spec:
 
     # Allow traffic to target system under test
     - to:
-        - podSelector: {}               # All pods (adjust as needed)
-      ports:
+        - podSelector: {}               # All pods in this namespace. Use an ipBlock for an external target
+      ports:                            # Ports of the target pods, not of their Service
         - port: 80
           protocol: TCP
         - port: 443
@@ -263,7 +264,7 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
-        - podSelector:
+          podSelector:
             matchLabels:
               app: otel-collector
       ports:
@@ -274,7 +275,7 @@ spec:
 **What this policy allows:**
 
 - **Ingress:** Only communication between pods in the same test (master ↔ workers), and Prometheus on the metrics port
-- **Egress:** DNS, target system (HTTP/HTTPS), OTel Collector
+- **Egress:** Master and workers of the same test, DNS, pods in the same namespace on ports 80 and 443, OTel Collector
 
 **What this policy blocks:**
 
@@ -294,16 +295,22 @@ kubectl get networkpolicy -n performance-testing
 
 ```bash
 # Get a worker pod
-POD=$(kubectl get pods -l performance-test-pod-name=my-test-worker -o jsonpath='{.items[0].metadata.name}')
+POD=$(kubectl get pods -n performance-testing -l performance-test-pod-name=my-test-worker -o jsonpath='{.items[0].metadata.name}')
 
-# Test target system connectivity
-kubectl exec $POD -- curl -I https://api.example.com
+# The Locust image has neither curl nor nc, but it has Python
+check() {
+  kubectl exec -n performance-testing "$POD" -- python -c \
+    "import socket; socket.create_connection(('$1', $2), 5); print('ok')"
+}
 
-# Test master connectivity
-kubectl exec $POD -- nc -zv my-test-master 5557
+# Target system in the same namespace
+check my-target 80
 
-# Test blocked traffic (should timeout or fail)
-kubectl exec $POD -- curl -I https://blocked-host.com --max-time 5
+# Master
+check my-test-master 5557
+
+# Blocked traffic (should fail)
+check example.com 443
 ```
 
 ### NetworkPolicy best practices
@@ -360,11 +367,9 @@ If you see `uid=0(root)`, the pod is running as root (violation of security poli
 # Replace <namespace> and <sa-name> with your installation's values
 kubectl auth can-i --list --as=system:serviceaccount:<namespace>:<sa-name>
 
-# Check if test pod has Kubernetes API access (should be "no" by default)
-kubectl exec $POD -- curl -k https://kubernetes.default.svc
+# Check what the test pods may do with the token of the default service account
+kubectl auth can-i --list -n <test-namespace> --as=system:serviceaccount:<test-namespace>:default
 ```
-
-Expected: Connection refused or authentication error (test pods should NOT have API access by default).
 
 ## Pod Security Standards compliance
 
@@ -390,6 +395,7 @@ spec:
   security:
     podSecurityContext:
       runAsNonRoot: true
+      runAsUser: 1000  # The locust user of the official image
       seccompProfile:
         type: RuntimeDefault
     containerSecurityContext:

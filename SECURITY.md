@@ -146,7 +146,7 @@ If a reported vulnerability is a false positive or does not affect our usage:
 Example `.trivyignore` entry:
 ```
 # CVE-2024-1234: False positive, function not used in operator code
-# Review date: 2025-06-01
+# Review date: YYYY-MM-DD
 CVE-2024-1234
 ```
 

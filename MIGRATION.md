@@ -59,7 +59,7 @@ This branch contains the complete Java codebase as it existed before the Go rewr
 
 ### Build System
 - **Before**: Gradle with multi-stage Dockerfile
-- **After**: Make with standard Go build commands, multi-arch builds via BuildKit
+- **After**: Make with standard Go build commands, multi-arch release images built with [ko](https://ko.build/)
 
 ### Dependencies
 - **Before**: Maven Central packages
@@ -68,7 +68,7 @@ This branch contains the complete Java codebase as it existed before the Go rewr
 ### CI/CD
 The CI/CD pipelines have been updated to use Go tooling:
 - `go build`, `go test`, `go vet`, `golangci-lint` instead of Gradle tasks
-- Multi-platform Docker builds (amd64 + arm64)
+- Multi-platform images (amd64 + arm64)
 - Helm chart testing remains unchanged
 
 ## Migration for Users

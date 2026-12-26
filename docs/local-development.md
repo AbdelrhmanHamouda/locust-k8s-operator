@@ -139,30 +139,31 @@ For local development and testing, Kind (Kubernetes in Docker) is the recommende
 4. **Verify the Deployment**
 
    !!! note "Development vs Production Namespaces"
-       The `make deploy` command generates a namespace based on your project name. For production deployments, use the `locust-system` namespace as documented in the [Helm Deployment Guide](helm_deploy.md).
+       `make deploy` always uses the namespace `locust-k8s-operator-system`. The Helm command above installs into your current namespace. For production, use `locust-system` as documented in the [Helm Deployment Guide](helm_deploy.md).
 
    ```bash
-   # Check pods in the generated namespace
-   kubectl get pods -A | grep locust
+   # Check the operator pods
+   kubectl get pods -A -l app.kubernetes.io/name=locust-k8s-operator
 
    # Follow operator logs
-   kubectl logs -f -n <namespace> deployment/<deployment-name>
+   kubectl logs -f -n <namespace> -l app.kubernetes.io/name=locust-k8s-operator
    ```
 
 5. **Test with a Sample CR**
 
    ```bash
    # Create a test ConfigMap with a simple Locust script
-   kubectl create configmap locust-test --from-literal=locustfile.py='
+   kubectl create configmap locust-scripts --from-literal=locustfile.py='
    from locust import HttpUser, task
    class TestUser(HttpUser):
+       host = "https://example.com"
        @task
        def hello(self):
            self.client.get("/")
    '
    
    # Apply a sample LocustTest CR
-   kubectl apply -f config/samples/locust_v2_locusttest.yaml
+   kubectl apply -f config/samples/locust_v2_locusttest_quickstart.yaml
    
    # Watch the resources
    kubectl get locusttests,jobs,pods -w
@@ -171,10 +172,7 @@ For local development and testing, Kind (Kubernetes in Docker) is the recommende
 6. **Cleanup**
 
    ```bash
-   # Remove the operator
-   make undeploy
-   
-   # Delete the Kind cluster
+   # Delete the Kind cluster and everything in it
    kind delete cluster --name locust-dev
    ```
 

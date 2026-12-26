@@ -209,6 +209,7 @@ After completion (or failure), download artifacts:
 3. Download `load-test-results-ecommerce-ci-YYYYMMDD-HHMMSS.zip`
 
 The artifact contains:
+
 - `results.log` — Full Locust master output with statistics
 - `test-status.yaml` — Complete LocustTest CR status, with the figures of the test under `status.results`
 
@@ -273,11 +274,11 @@ Good to know:
 
 ## What you learned
 
-✓ How to run Kubernetes-based load tests in CI/CD pipelines
-✓ How to create unique test names for traceability
-✓ How to collect and store test results as artifacts
-✓ How to fail a pipeline when a test misses its targets, and show why
-✓ How to configure scheduled and manual test execution
+- How to run Kubernetes-based load tests in CI/CD pipelines
+- How to create unique test names for traceability
+- How to collect and store test results as artifacts
+- How to fail a pipeline when a test misses its targets, and show why
+- How to configure scheduled and manual test execution
 
 ## Next steps
 

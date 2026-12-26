@@ -133,31 +133,17 @@ For local development and testing, [Kind](https://kind.sigs.k8s.io/) (Kubernetes
 
 ### CI test matrix
 
-Across the two PR workflows (`ci.yaml` and `go-test-e2e.yml`), the matrix
-below runs on every PR. If you change `cmd/`, `api/`, `internal/`, or the
-chart, expect both jobs to fire. `lint-test-helm` is the one that catches
-regressions like #317 (operator crashing under the Quick Start install
-path) via its `ci/default-values.yaml` scenario — keep it green.
+These jobs run on every pull request:
 
-| Job              | Workflow            | Deploy method        | webhook.enabled | cert-manager | What it proves                                              |
-| ---------------- | ------------------- | -------------------- | :-------------: | :----------: | ----------------------------------------------------------- |
-| `lint-test-helm` | `ci.yaml`           | `ct install`         |  both scenarios |     yes      | Chart installs cleanly with default values AND with webhook |
-| `test-e2e`       | `go-test-e2e.yml`   | `make deploy` (kust) |     `true`      |     yes      | Full CR lifecycle (master+worker Jobs) reconciles           |
+| Job | Workflow | What it runs |
+| --- | --- | --- |
+| `build-go` | `ci.yaml` | Tests of the release scripts, linter, `make build`, `make test` |
+| `lint-test-helm` | `ci.yaml` | `ct lint`, a test of the deprecated v1 values, and `ct install` on Kind with each values file in `charts/locust-k8s-operator/ci/`: defaults, namespaced role, webhook with cert-manager. Then it runs a `LocustTest` with the namespaced role |
+| `docs-test` | `ci.yaml` | `mkdocs build --strict` |
+| `security-scan` | `ci.yaml` | Trivy scan of the operator image, fails on CRITICAL and HIGH |
+| `test-e2e` | `go-test-e2e.yml` | `go mod tidy` check, then `make test-e2e` on Kind. The suite deploys with `make deploy-with-webhook`, not with Helm |
 
-Notes on coverage gaps:
-
-- The Ginkgo e2e suite (`test/e2e/`) currently runs against the kustomize
-  deploy path only. The Helm install surface is covered by `lint-test-helm`.
-  Extending the Ginkgo suite to cover Helm is tracked as a follow-up — it
-  requires aligning chart resource names with kustomize conventions used by
-  hardcoded test constants.
-- Dedicated `helm-default-smoke` and `helm-upgrade-smoke` jobs are tracked
-  as a separate follow-up; they were split out of this PR to land with
-  structural fixes (e.g. replacing the post-`rollout-restart` restart-count
-  peek with `kubectl wait --for=condition=Available`).
-- Runners are `ubuntu-latest` (amd64). The published image is multi-arch;
-  arm64-specific regressions are caught only at release time via the
-  release workflow.
+Other workflows only run if you change files they depend on: `olm-bundle.yaml`, `olm-e2e.yaml`, `locust-versions.yaml` and `docs-preview.yml`.
 
 ### Writing documentation
 

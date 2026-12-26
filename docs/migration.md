@@ -79,10 +79,10 @@ passes `--enable-webhooks={{ .Values.webhook.enabled }}` directly.
 flag automatically.
 
 **For users running the binary directly or with custom Kustomize / ArgoCD
-overlays that set `ENABLE_WEBHOOKS`**: the env var is still honoured for one
-release as a deprecated alias and the binary logs a deprecation warning each
-time the binary starts. Migrate to `--enable-webhooks=true|false` before
-v2.3.0, when the env var will be removed. Empty values (`ENABLE_WEBHOOKS=""`)
+overlays that set `ENABLE_WEBHOOKS`**: the env var still works as a
+deprecated alias, and the binary logs a deprecation warning each time it
+starts. Migrate to `--enable-webhooks=true|false`, because a future release
+will remove the env var. Empty values (`ENABLE_WEBHOOKS=""`)
 are now ignored — the prior `envVal != "false"` check would have silently
 enabled webhooks on a typo. Valid values are those accepted by Go's
 `strconv.ParseBool`: `1`/`t`/`T`/`TRUE`/`true`/`True` and the matching false
@@ -496,9 +496,11 @@ spec:
   observability:
     openTelemetry:
       enabled: true
-      endpoint: "otel-collector.monitoring:4317"
+      endpoint: "http://otel-collector.monitoring:4317"
       protocol: "grpc"
 ```
+
+The Locust image needs the [OpenTelemetry packages](how-to-guides/observability/configure-opentelemetry.md#prerequisites).
 
 [:octicons-arrow-right-24: Learn more about OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md)
 
@@ -571,6 +573,8 @@ kubectl get pods -n cert-manager
 
 # Enable webhook in Helm
 helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system \
+  -f values-backup.yaml \
   --set webhook.enabled=true
 ```
 

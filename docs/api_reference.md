@@ -192,10 +192,10 @@ See [Configure pod security settings](how-to-guides/security/configure-pod-secur
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `enabled` | bool | No | `false` | Enable OpenTelemetry integration |
-| `endpoint` | string | Required if enabled | - | OTel collector endpoint (e.g., `otel-collector:4317`) |
+| `enabled` | bool | No | `false` | Enable OpenTelemetry integration. Needs an [image with the OpenTelemetry packages](how-to-guides/observability/configure-opentelemetry.md#prerequisites) |
+| `endpoint` | string | Required if enabled | - | URL of the OTel collector (e.g., `http://otel-collector:4317`) |
 | `protocol` | string | No | `grpc` | Protocol: `grpc` or `http/protobuf` |
-| `insecure` | bool | No | `false` | Use insecure connection |
+| `insecure` | bool | No | `false` | Connect without TLS. Only for `grpc` and an endpoint without a scheme |
 | `extraEnvVars` | map[string]string | No | - | Additional OTel environment variables |
 
 #### ThresholdsConfig
@@ -341,7 +341,7 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 
 | Status | Reason | Meaning |
 |--------|--------|---------|
-| `True` | `PodsHealthy` | All pods running normally |
+| `True` | `PodsHealthy` | All pods are healthy |
 | `True` | `PodsStarting` | Within 2-minute grace period (not yet checking) |
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
 | `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |
@@ -484,7 +484,7 @@ kind: LocustTest
 metadata:
   name: comprehensive-test
 spec:
-  image: locustio/locust:2.43.3
+  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
   imagePullPolicy: IfNotPresent
   
   master:
@@ -553,7 +553,7 @@ spec:
   observability:
     openTelemetry:
       enabled: true
-      endpoint: "otel-collector.monitoring:4317"
+      endpoint: "http://otel-collector.monitoring:4317"
       protocol: "grpc"
       extraEnvVars:
         OTEL_SERVICE_NAME: "load-test"
@@ -640,7 +640,7 @@ When listing LocustTests, the following columns are displayed:
 | WORKERS | Requested worker count |
 | CONNECTED | Connected worker count |
 | P95(ms) | 95th percentile of the response time, for tests with thresholds (priority column) |
-| ERRORS | Share of failed requests, for tests with thresholds (priority column) |
+| FAILURES | Share of failed requests, for tests with thresholds (priority column) |
 | IMAGE | Container image (priority column) |
 | AGE | Time since creation |
 
@@ -649,8 +649,9 @@ When listing LocustTests, the following columns are displayed:
 ## Operator Binary Flags
 
 These flags configure the operator pod itself (not LocustTest CRs). The
-Helm chart passes them through `deployment.yaml`; users running the binary
-directly or via custom kustomize overlays can pass them on the command line.
+Helm chart sets some of them in `deployment.yaml` and has no value for extra
+flags. If you run the binary directly or through your own kustomize overlay,
+pass them on the command line.
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -662,16 +663,20 @@ directly or via custom kustomize overlays can pass them on the command line.
 | `--metrics-bind-address` | `0` | Metrics endpoint bind address (`0` disables, `:8080` HTTP, `:8443` HTTPS). |
 | `--metrics-secure` | `true` | Serve metrics over HTTPS with TLS. |
 | `--metrics-cert-path` | `""` | Directory holding metrics TLS files. |
+| `--metrics-cert-name` | `tls.crt` | Filename of the metrics TLS certificate. |
+| `--metrics-cert-key` | `tls.key` | Filename of the metrics TLS key. |
 | `--health-probe-bind-address` | `:8081` | Health probe endpoint bind address. |
 | `--watch-namespace` | `""` | The only namespace in which the operator handles LocustTests. Empty means all namespaces. Chart binding: the release namespace if `k8s.clusterRole.enabled` is `false`, otherwise not set. |
 | `--leader-elect` | `false` | Enable leader election for HA deployments. |
 | `--enable-http2` | `false` | Enable HTTP/2 for metrics + webhook servers. Off by default to avoid the Rapid Reset CVE class. |
+| `--zap-log-level` | `info` | Log level: `debug`, `info`, `error`, `panic`, or a number above 0 for more detail than `debug`. |
+| `--zap-stacktrace-level` | `error` | Level from which log entries have a stack trace: `info`, `error` or `panic`. |
 
 ### Deprecated environment variables
 
 | Variable | Replacement | Removal |
 |----------|-------------|---------|
-| `ENABLE_WEBHOOKS` | `--enable-webhooks` | v2.3.0 |
+| `ENABLE_WEBHOOKS` | `--enable-webhooks` | A future release |
 
 When both are set, the explicit flag wins. Empty `ENABLE_WEBHOOKS=""` is
 ignored (the prior `envVal != "false"` check would have silently enabled

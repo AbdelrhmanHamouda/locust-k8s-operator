@@ -10,7 +10,7 @@ Production-ready Kubernetes operator for distributed Locust load testing with na
 - **📊 Native OpenTelemetry**: Built-in metrics, traces, and optional collector deployment
 - **🔒 High Availability**: Leader election support for multi-replica deployments
 - **🔄 v1 Manifests Still Work**: An optional conversion webhook accepts `locust.io/v1`
-- **💚 Pod Health Monitoring**: Automatic pod recovery and health checks
+- **💚 Pod Health Monitoring**: A test with a failed pod fails, and its status says why
 - **🛡️ Production-Ready**: Comprehensive RBAC, security contexts, and resource management
 
 ## 📦 Installation

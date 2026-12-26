@@ -113,7 +113,7 @@ kubectl get locusttest my-test -o jsonpath='{.status.conditions}' | jq .
     "type": "PodsHealthy",
     "status": "True",
     "reason": "PodsHealthy",
-    "message": "All pods running normally"
+    "message": "All pods are healthy"
   }
 ]
 ```
@@ -167,7 +167,7 @@ Detects pod-level failures (crashes, scheduling issues, image pull errors).
 
 | Status | Reason | Meaning |
 |--------|--------|---------|
-| `True` | `PodsHealthy` | All pods running normally |
+| `True` | `PodsHealthy` | All pods are healthy |
 | `True` | `PodsStarting` | Within 2-minute grace period (not yet checking health) |
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
 | `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |

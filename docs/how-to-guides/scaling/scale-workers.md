@@ -126,17 +126,12 @@ spec:
 
 ## Resource implications
 
-Each worker consumes cluster resources:
+See [Resource sizing guidelines](../configuration/configure-resources.md#resource-sizing-guidelines) for what one worker needs.
 
-**Per-worker resource baseline:**
-
-- CPU: 500m request, no limit (for performance)
-- Memory: 512Mi-1Gi (depends on test data)
-
-**Total resources for 20 workers:**
+**Total for the 20 workers above:**
 
 - CPU: 10 cores requested (20 workers × 500m)
-- Memory: 10-20Gi (20 workers × 512Mi-1Gi)
+- Memory: 10Gi requested (20 workers × 512Mi), up to 20Gi used (20 workers × 1Gi)
 
 **Planning checklist:**
 

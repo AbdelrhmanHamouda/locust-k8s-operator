@@ -46,6 +46,7 @@ spec:
 ```
 
 **Result:** ConfigMap keys become environment variables with the prefix:
+
 - `TARGET_HOST` → `APP_TARGET_HOST`
 - `LOG_LEVEL` → `APP_LOG_LEVEL`
 - `TIMEOUT` → `APP_TIMEOUT`
@@ -94,6 +95,7 @@ spec:
 ```
 
 **Result:** Secret keys become environment variables:
+
 - `API_TOKEN` → `API_TOKEN`
 - `API_KEY` → `API_KEY`
 - `DB_PASSWORD` → `DB_PASSWORD`
@@ -108,8 +110,8 @@ api_key = os.getenv('API_KEY')
 db_password = os.getenv('DB_PASSWORD')
 ```
 
-!!! warning "Secret values in pod specs"
-    Kubernetes injects Secret values as environment variables. They're visible in pod specs. Use RBAC to restrict access to pod definitions.
+!!! warning "Who can read the values"
+    The pod spec holds only the reference to the Secret, not its values. The values are in the environment of the container, so anyone who can run `kubectl exec` in the pod can read them. Use RBAC to restrict that.
 
 ## Method 3: Individual variables
 
@@ -158,11 +160,13 @@ spec:
 ```
 
 **Result:** Three environment variables are injected:
+
 - `ENVIRONMENT=staging` (literal value)
 - `API_TOKEN=secret-token-here` (from Secret)
 - `API_URL=https://api.example.com` (from ConfigMap)
 
 **Use cases:**
+
 - Mix literal values with secrets/configs
 - Select specific keys from ConfigMaps/Secrets
 - Set defaults with fallback to secrets for sensitive values
@@ -170,6 +174,7 @@ spec:
 ## Method 4: Secret file mounts
 
 Mount secrets as files in the container filesystem. This is useful for:
+
 - TLS certificates
 - Credential files (JSON key files, kubeconfig, etc.)
 - Configuration files that must be read from disk
@@ -205,6 +210,7 @@ spec:
 ```
 
 **Result:** Secret keys become files at mount path:
+
 - `/etc/locust/certs/ca.crt`
 - `/etc/locust/certs/client.crt`
 - `/etc/locust/certs/client.key`
@@ -288,6 +294,7 @@ spec:
 ```
 
 **Result:**
+
 - All keys from `app-config` ConfigMap with `APP_` prefix
 - All keys from `api-credentials` Secret (no prefix)
 - Literal values: `ENVIRONMENT`, `REGION`
