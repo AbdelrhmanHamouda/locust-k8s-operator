@@ -1,24 +1,7 @@
 {{/*
-=============================================================================
-POD DISRUPTION BUDGET FOR LOCUST K8S OPERATOR
-=============================================================================
-Optional PDB for High Availability deployments.
-
-When enabled (with replicaCount >= 2 and leader election), the PDB ensures
-at least one operator pod remains available during voluntary disruptions
-(node drains, upgrades, etc.).
-
-This prevents webhook unavailability during operator upgrades when
-failurePolicy: Fail is set on webhooks. The PDB is meaningful for
-controller availability regardless of whether webhooks are on.
-
-Enable via:
-  podDisruptionBudget:
-    enabled: true
-  replicaCount: 2  # Must be >= 2 for PDB to be useful
-  leaderElection:
-    enabled: true   # Required for multi-replica operation
-=============================================================================
+Keeps an operator pod running while nodes are drained. With webhooks on, the API
+server rejects every change to a LocustTest when no pod is left
+(failurePolicy: Fail). Only has an effect with replicaCount >= 2.
 */}}
 
 {{- if .Values.podDisruptionBudget.enabled }}

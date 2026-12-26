@@ -47,7 +47,7 @@ Monitor for Locust tests: {{ include "locust-k8s-operator.fullname" . }}-tests (
 {{- range $old, $row := include "locust.legacyKeys" . | fromYaml }}
 {{- $value := include "locust.valueAt" (list $ $old) }}
 {{- if $value }}
-{{- $used := eq $value (include (printf "locust.%s" (last $row)) $) }}
+{{- $used := eq $value (include "locust.value" (list $ $old)) }}
 {{- $legacyKeys = append $legacyKeys (printf "  %s -> %s%s" $old (first $row) (ternary "" " (ignored, the new key is set)" $used)) }}
 {{- end }}
 {{- end }}

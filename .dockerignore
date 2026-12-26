@@ -1,34 +1,9 @@
-# More info: https://docs.docker.com/engine/reference/builder/#dockerignore-file
-
-# Test files
-test/
-*_test.go
-
-# Documentation
-docs/
-*.md
-LICENSE
-
-# Git
-.git/
-.gitignore
-
-# IDE
-.idea/
-.vscode/
-
-# CI
-.github/
-.golangci.yml
-
-# Build artifacts
-bin/
-cover.out
-coverage.out
-
-# Planning
-.planning/
-
-# Python
-venv/
-__pycache__/
+# Only what a Dockerfile copies: bundle/ is for the generated bundle.Dockerfile,
+# the rest for Dockerfile.
+*
+!go.mod
+!go.sum
+!cmd/
+!api/
+!internal/
+!bundle/

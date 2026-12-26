@@ -1,7 +1,3 @@
-# =============================================================================
-# Locust K8s Operator - Go v2.0.0
-# =============================================================================
-
 # -- Operator image configuration
 image:
   repository: lotest/locust-k8s-operator

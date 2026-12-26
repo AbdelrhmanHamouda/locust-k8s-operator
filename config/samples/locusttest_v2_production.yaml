@@ -1,13 +1,5 @@
-# ==============================================================================
-# PRODUCTION-READY LOCUSTTEST EXAMPLE
-# ==============================================================================
-# This example demonstrates best practices for running Locust load tests in
-# production environments, including resource management, high availability,
-# and automatic cleanup.
-#
-# Copy and adapt this as a starting point for your production workloads.
-# ==============================================================================
-
+# A LocustTest for production: fixed image tag, resource limits, thresholds, and
+# workers spread over the nodes. Adapt the values to your cluster and target.
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
@@ -21,43 +13,27 @@ metadata:
     description: "Production-ready load test with resource limits and anti-affinity"
 
 spec:
-  # ==============================================================================
-  # IMAGE CONFIGURATION
-  # ==============================================================================
-  # Use a specific version tag (not :latest) for reproducibility
   image: locustio/locust:2.43.1
   imagePullPolicy: IfNotPresent
 
-  # ==============================================================================
-  # MASTER CONFIGURATION
-  # ==============================================================================
-  # The master node orchestrates the test and aggregates results from workers
   master:
     # The run time ends the test, which is when the thresholds are checked
     command: "--locustfile /lotest/src/locustfile.py --users 100 --spawn-rate 10 --run-time 10m"
 
-    # Autostart: Begin test immediately when all workers connect
-    # Production tests often use autostart=true for CI/CD pipelines
     autostart: true
 
-    # Autoquit: Automatically terminate after test completion
-    # Prevents resource waste and enables clean CI/CD integration
-    # The 60s timeout allows time to collect final metrics before shutdown
+    # The timeout leaves time to collect the last metrics before shutdown
     autoquit:
       enabled: true
       timeout: 60
 
-    # Resource limits: Critical for production stability
-    # Master handles aggregation and UI, needs moderate resources
-    # Requests: Guaranteed allocation (scheduler requirement)
-    # Limits: Maximum allowed (prevents runaway resource consumption)
     resources:
       requests:
-        cpu: "500m"      # 0.5 CPU cores guaranteed
-        memory: "512Mi"  # 512 MiB guaranteed
+        cpu: "500m"
+        memory: "512Mi"
       limits:
-        cpu: "1000m"     # Max 1 CPU core
-        memory: "1Gi"    # Max 1 GiB
+        cpu: "1000m"
+        memory: "1Gi"
 
     labels:
       role: master
@@ -67,28 +43,20 @@ spec:
       prometheus.io/scrape: "true"
       prometheus.io/port: "8089"
 
-  # ==============================================================================
-  # WORKER CONFIGURATION
-  # ==============================================================================
-  # Workers generate the actual load against your target system
   worker:
     command: "--locustfile /lotest/src/locustfile.py"
 
-    # Replicas: Scale based on target load
     # 10 workers can typically generate 5,000-10,000 RPS depending on test complexity
-    # Increase for higher load requirements
     replicas: 10
 
-    # Resource limits: Size based on test complexity
-    # Workers need CPU for request generation and memory for client connections
-    # These values are suitable for typical HTTP load tests
+    # Enough for typical HTTP load tests
     resources:
       requests:
-        cpu: "250m"      # 0.25 CPU cores per worker
-        memory: "256Mi"  # 256 MiB per worker
+        cpu: "250m"
+        memory: "256Mi"
       limits:
-        cpu: "500m"      # Max 0.5 CPU per worker
-        memory: "512Mi"  # Max 512 MiB per worker
+        cpu: "500m"
+        memory: "512Mi"
 
     labels:
       role: worker
@@ -98,51 +66,33 @@ spec:
       # Workers don't expose metrics individually (master aggregates)
       prometheus.io/scrape: "false"
 
-  # ==============================================================================
-  # TEST FILES
-  # ==============================================================================
-  # Mount your locustfile and any dependencies from a ConfigMap
-  # Create the ConfigMap separately: kubectl create configmap my-locust-tests --from-file=locustfile.py
+  # kubectl create configmap my-locust-tests --from-file=locustfile.py
   testFiles:
     configMapRef: my-locust-tests
 
-  # ==============================================================================
-  # THRESHOLDS
-  # ==============================================================================
   # The test fails if one of these limits is exceeded. The figures cover the whole
   # test and end up in status.results. Needs Locust 2.11.0 or later.
   thresholds:
     p95: 500ms
     failureRatio: "1%"
 
-  # ==============================================================================
-  # SCHEDULING CONFIGURATION
-  # ==============================================================================
-  # High availability: Spread workers across nodes to survive node failures
   scheduling:
-    # Anti-affinity: Prefer to schedule workers on different nodes
-    # This improves load distribution and resilience
-    # Uses preferredDuringSchedulingIgnoredDuringExecution (soft constraint)
-    # to avoid blocking deployment if insufficient nodes exist
+    # A preference, not a rule: with too few nodes the workers still start
     affinity:
       podAntiAffinity:
         preferredDuringSchedulingIgnoredDuringExecution:
           - weight: 100
             podAffinityTerm:
-              # Match workers from this same LocustTest
               labelSelector:
                 matchLabels:
                   performance-test-name: production-load-test
                   role: worker
-              # Spread across nodes (not zones, as single-zone testing is common)
               topologyKey: kubernetes.io/hostname
 
-    # Optional: Target specific node pools for load generation
-    # Uncomment and adjust based on your cluster setup
+    # Optional: run on a dedicated node pool
     # nodeSelector:
     #   workload-type: load-testing
 
-    # Optional: Tolerate taints on dedicated load-testing nodes
     # tolerations:
     #   - key: "workload-type"
     #     operator: "Equal"
@@ -152,13 +102,3 @@ spec:
     # Optional: Run master/worker pods under a sandboxed runtime (requires a
     # matching RuntimeClass in the cluster; expect throughput overhead)
     # runtimeClassName: gvisor
-
-  # ==============================================================================
-  # NOTES ON WHAT'S NOT INCLUDED
-  # ==============================================================================
-  # This example intentionally omits:
-  # - secretMounts: Keep secrets out of example files (security sensitive)
-  # - observability.openTelemetry: Optional advanced feature, adds complexity
-  #
-  # Add these sections to your actual CRs based on your needs.
-  # See the API reference docs for full configuration options.

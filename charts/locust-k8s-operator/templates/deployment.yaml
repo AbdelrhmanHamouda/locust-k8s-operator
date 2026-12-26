@@ -1,22 +1,3 @@
-{{/*
-=============================================================================
-LOCUST K8S OPERATOR DEPLOYMENT
-=============================================================================
-This deployment runs the Go-based Locust K8s Operator controller.
-
-The operator watches for LocustTest custom resources and creates/manages:
-  - Master Job (single pod running Locust in master mode)
-  - Worker Jobs (multiple pods running Locust in worker mode)
-  - Services for master communication
-  - ConfigMaps for test files
-
-Key features:
-  - Leader election for HA deployments (multiple replicas)
-  - Health probes on port 8081 (/healthz, /readyz)
-  - Optional metrics endpoint for Prometheus scraping
-  - Optional webhook for CR validation and conversion
-=============================================================================
-*/}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -45,31 +26,23 @@ spec:
         - name: {{ . }}
       {{- end }}
       {{- end }}
-      # Termination grace period for graceful shutdown
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
-      # Pod security context - enforces non-root execution
-      # The base image in .ko.yaml runs as UID 65532
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: {{ include "locust-k8s-operator.name" . }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          # Command-line arguments configure operator behavior
-          # Note: ko-built images have ENTRYPOINT set automatically to /ko-app/<binary-name>
           args:
-            # Health probe endpoint (required, fixed port)
             - --health-probe-bind-address=:8081
             {{- if not .Values.k8s.clusterRole.enabled }}
             # The Role only covers this namespace
             - --watch-namespace={{ .Release.Namespace }}
             {{- end }}
             {{- if .Values.leaderElection.enabled }}
-            # Leader election ensures only one active controller in HA setups
             - --leader-elect=true
             {{- end }}
             {{- if .Values.metrics.enabled }}
-            # Prometheus metrics endpoint
             - --metrics-bind-address=:{{ .Values.metrics.port }}
             {{- if .Values.metrics.secure }}
             - --metrics-secure=true
@@ -81,56 +54,45 @@ spec:
             # starts a webhook server, so no TLS certificates are required.
             - --enable-webhooks={{ .Values.webhook.enabled }}
             {{- if .Values.webhook.enabled }}
-            # Webhook TLS certificate path (managed by cert-manager or manually)
             - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
             {{- end }}
           ports:
-            # Health probe port - used by Kubernetes for liveness/readiness
             - name: health
               containerPort: 8081
               protocol: TCP
             {{- if .Values.metrics.enabled }}
-            # Prometheus metrics port
             - name: metrics
               containerPort: {{ .Values.metrics.port }}
               protocol: TCP
             {{- end }}
             {{- if .Values.webhook.enabled }}
-            # Webhook server port for admission control
             - name: webhook
               containerPort: {{ .Values.webhook.port }}
               protocol: TCP
             {{- end }}
-          # Container security context - principle of least privilege
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          # Liveness probe - restart container if unhealthy
           livenessProbe:
             httpGet:
               path: /healthz
               port: 8081
             initialDelaySeconds: 5
             periodSeconds: 10
-          # Readiness probe - only receive traffic when ready
           readinessProbe:
             httpGet:
               path: /readyz
               port: 8081
             initialDelaySeconds: 5
             periodSeconds: 10
-          # Resource limits for the operator pod itself (not Locust test pods)
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          # Environment variables configure Locust test pod defaults
-          # See _helpers.tpl for the full list and backward compatibility mappings
           env:
             {{- include "locust-k8s-operator.envVars" . | nindent 12 }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           {{- if .Values.webhook.enabled }}
-          # /tmp emptyDir allows controller-runtime webhook server to create temp files
-          # with readOnlyRootFilesystem: true. Webhook certs overlay at subdirectory.
+          # The webhook server writes temp files, and the root filesystem is read-only
           volumeMounts:
             - name: tmp
               mountPath: /tmp
@@ -139,7 +101,6 @@ spec:
               readOnly: true
           {{- end }}
       {{- if .Values.webhook.enabled }}
-      # Webhook certificate Secret (created by cert-manager or manually)
       volumes:
         - name: tmp
           emptyDir: {}
@@ -148,7 +109,6 @@ spec:
             secretName: {{ include "locust-k8s-operator.fullname" . }}-webhook-certs
             optional: true
       {{- end }}
-      # Node scheduling constraints
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

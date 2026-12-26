@@ -23,18 +23,10 @@ jobs:
       - name: 📂 Checkout
         uses: actions/checkout@v7
 
-      # Deliberately NOT setting `limit-severities-for-sarif` here, unlike the
-      # PR gate in ci.yaml. With `format: sarif` trivy-action unsets
-      # TRIVY_SEVERITY and scans every severity, so `severity: CRITICAL,HIGH`
-      # below is inert — that is the behaviour this job wants. It never fails
-      # (`exit-code: 0`), it reports, and the wide SARIF keeps LOW/MEDIUM
-      # findings visible in the Security tab that the narrowed PR scan no
-      # longer uploads — though only for the released `:latest` image, so
-      # LOW/MEDIUM in merged but unreleased changes surface only at the next
-      # release. Consequence to keep in mind: the issue step below reads the
-      # severity of each finding from the SARIF and reports CRITICAL, HIGH and
-      # MEDIUM, so this job files issues for MEDIUMs too, not only
-      # CRITICAL/HIGH. LOW findings only show up in the Security tab.
+      # Reports every severity to the Security tab: for `format: sarif`,
+      # trivy-action ignores `severity` unless `limit-severities-for-sarif` is
+      # set, as in ci.yaml. The PR scan there only uploads CRITICAL and HIGH. The
+      # issue step below leaves out LOW and UNKNOWN.
       - name: 🔍 Run Trivy scan on latest image
         uses: aquasecurity/trivy-action@v0.36.0
         id: trivy-scan
@@ -42,7 +34,6 @@ jobs:
           image-ref: ${{ env.IMAGE }}
           format: sarif
           output: trivy-results.sarif
-          severity: CRITICAL,HIGH
           exit-code: 0 # Don't fail, the next steps report instead
 
       - name: 📊 Upload Trivy results to GitHub Security tab
@@ -60,9 +51,7 @@ jobs:
       #     and which carried over, then close the old one pointing at it
       #   - nothing found: close any open scan issue as resolved
       # The finding set is identified by a fingerprint (a hash of the sorted
-      # vulnerability ids) kept in a hidden comment in the issue body. Issues
-      # from the old version of this workflow have no fingerprint, so they're
-      # matched by title and always treated as a changed finding set.
+      # vulnerability ids) kept in a hidden comment in the issue body.
       # This step runs whether or not anything was found, and even if the
       # SARIF upload failed, but not when the Trivy step failed: a missing
       # scan must never close issues.
@@ -83,14 +72,10 @@ jobs:
             // Every scan issue carries both labels, and they're how we find
             // the open ones again.
             const LABELS = ['security', 'automated'];
-            // Titles this workflow uses now, and the one it used before.
             const TITLE_PREFIX = '🚨 Trivy:';
-            const LEGACY_TITLE = 'Security vulnerabilities found';
             // Hidden markers in the issue body.
             const FINGERPRINT_RE = /<!-- trivy-fingerprint: ([0-9a-f]+) -->/;
             const IDS_RE = /<!-- trivy-ids: ([^>]*) -->/;
-            // Old-format bodies list findings as "- **CVE-...** (SEVERITY): ...".
-            const LEGACY_ID_RE = /^- \*\*([^*\s]+)\*\* \(/gm;
             const LAST_SEEN_RE = /^\*\*Last seen:\*\* .*$/m;
             // Keep the table readable; the full list is in the Security tab.
             const MAX_ROWS = 50;
@@ -169,17 +154,12 @@ jobs:
             const scanIssues = openIssues
               .filter((issue) => !issue.pull_request)
               .filter((issue) => FINGERPRINT_RE.test(issue.body || '')
-                || issue.title.startsWith(TITLE_PREFIX)
-                || issue.title.includes(LEGACY_TITLE))
+                || issue.title.startsWith(TITLE_PREFIX))
               .sort((a, b) => b.number - a.number);
 
             const fingerprintOf = (issue) => FINGERPRINT_RE.exec(issue.body || '')?.[1];
-            const idsOf = (issue) => {
-              const body = issue.body || '';
-              const marker = IDS_RE.exec(body);
-              if (marker) return marker[1].split(',').map((id) => id.trim()).filter(Boolean);
-              return [...body.matchAll(LEGACY_ID_RE)].map((m) => m[1]);
-            };
+            const idsOf = (issue) => (IDS_RE.exec(issue.body || '')?.[1] || '')
+              .split(',').map((id) => id.trim()).filter(Boolean);
             const closeIssue = async (issue, comment, stateReason) => {
               await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: comment });
               await github.rest.issues.update({

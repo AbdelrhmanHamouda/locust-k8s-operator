@@ -29,7 +29,6 @@ resources:
 - ../rbac
 - ../manager
 - ../webhook
-- metrics_service.yaml
 - pdb.yaml
 
 patches:

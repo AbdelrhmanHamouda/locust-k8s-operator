@@ -42,9 +42,6 @@ jobs:
           hack/release-tag_test.sh
           hack/release-unpublished_test.sh
 
-      - name: 📥 Download dependencies
-        run: go mod download
-
       - name: 🔍 Run linter
         uses: golangci/golangci-lint-action@v9
         with:
@@ -56,20 +53,11 @@ jobs:
       - name: ✅ Run tests
         run: make test
 
-      # Codacy upload is gated on same-repo PRs (and push events). On fork
-      # pull_requests this step would receive ${{ secrets.CODACY_PROJECT_TOKEN }}
-      # in the same job that just executed attacker-controlled `make test`
-      # output — a textbook pwn-request pattern. Fork PRs will get coverage
-      # uploaded by a follow-up workflow_run-style job in a future change.
-      #
-      # Dependabot PRs are also skipped: they run from same-repo branches, so
-      # they pass the fork gate above, but GitHub withholds repository secrets
-      # from the dependabot actor. The action then aborts on an empty token
-      # ("Either a project or account API token must be provided") and fails
-      # the job, which is why every open Dependabot PR sits BLOCKED on a red
-      # required check that has nothing to do with its dependency change.
-      # A failed upload must not fail this required check: the action downloads
-      # its script on every run, and that download can fail on its own.
+      # Fork PRs must not get the token in a job that has just run their code.
+      # Dependabot runs from a branch of this repository but gets no secrets, and
+      # the action fails on an empty token. A failed upload must not fail this
+      # required check: the action downloads its script on every run, and that
+      # download can fail on its own.
       - name: 📈 Report coverage to Codacy
         continue-on-error: true
         if: always() && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -78,15 +66,6 @@ jobs:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
           coverage-reports: cover.out
           force-coverage-parser: go
-
-      - name: 📦 Upload Go test artifacts on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: go-test-artifacts
-          path: |
-            cover.out
-          retention-days: 7
 
   # ============================================
   # Helm Chart Lint & Test
@@ -113,12 +92,6 @@ jobs:
         uses: azure/setup-helm@v5
         with:
           version: v3.22.0
-
-      - name: 🐍 Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.x'
-          check-latest: true
 
       - name: 📊 Set up chart-testing
         uses: helm/chart-testing-action@v2.9.0
@@ -150,13 +123,12 @@ jobs:
         env:
           KO_DOCKER_REPO: lotest/locust-k8s-operator
         run: |
-          CHART_VERSION=$(grep '^appVersion:' charts/locust-k8s-operator/Chart.yaml | awk '{print $2}' | tr -d '"')
-          ko build ./cmd --local --bare --tags=${CHART_VERSION}
+          IMAGE_TAG=$(grep '^appVersion:' charts/locust-k8s-operator/Chart.yaml | awk '{print $2}' | tr -d '"')
+          ko build ./cmd --local --bare --tags="${IMAGE_TAG}"
+          echo "IMAGE_TAG=${IMAGE_TAG}" >> "$GITHUB_ENV"
 
       - name: 📦 Load image into kind cluster
-        run: |
-          CHART_VERSION=$(grep '^appVersion:' charts/locust-k8s-operator/Chart.yaml | awk '{print $2}' | tr -d '"')
-          kind load docker-image lotest/locust-k8s-operator:${CHART_VERSION} --name chart-testing
+        run: kind load docker-image "lotest/locust-k8s-operator:${IMAGE_TAG}" --name chart-testing
 
       # cert-manager is required for ci/webhook-enabled-values.yaml. Use
       # the official Jetstack Helm repo rather than a raw kubectl apply of
@@ -257,15 +229,6 @@ jobs:
         run: |
           python -m mkdocs build --strict
 
-      - name: 📦 Upload docs build artifacts on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: docs-build-artifacts
-          path: |
-            site/
-          retention-days: 7
-
   # ============================================
   # Security Scanning with Trivy
   # ============================================
@@ -294,25 +257,15 @@ jobs:
         env:
           KO_DOCKER_REPO: lotest/locust-k8s-operator
         run: |
-          CHART_VERSION=$(grep '^appVersion:' charts/locust-k8s-operator/Chart.yaml | awk '{print $2}' | tr -d '"')
-          ko build ./cmd --local --bare --tags=${CHART_VERSION}
-          echo "IMAGE_TAG=${CHART_VERSION}" >> $GITHUB_ENV
+          IMAGE_TAG=$(grep '^appVersion:' charts/locust-k8s-operator/Chart.yaml | awk '{print $2}' | tr -d '"')
+          ko build ./cmd --local --bare --tags="${IMAGE_TAG}"
+          echo "IMAGE_TAG=${IMAGE_TAG}" >> "$GITHUB_ENV"
 
-      # `severity` alone does NOT gate this job. When `format: sarif`,
-      # trivy-action's entrypoint unsets TRIVY_SEVERITY unless
-      # `limit-severities-for-sarif` is true — it logs "Building SARIF report
-      # with all severities" and scans UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL. Paired
-      # with `exit-code: 1` that failed the build on any LOW/MEDIUM finding,
-      # contradicting the CRITICAL/HIGH policy documented in SECURITY.md.
-      # `limit-severities-for-sarif: true` makes the declared severity the real
-      # gate. It must be exactly lowercase `true`: upstream's
-      # `${INPUT_LIMIT_SEVERITIES_FOR_SARIF:-false,,}` is a no-op lowercasing
-      # attempt, so `True`/`yes`/`1` silently fall back to all severities.
-      # Tradeoff: the uploaded SARIF then carries only CRITICAL/HIGH, so
-      # LOW/MEDIUM findings no longer appear in the Security tab from this
-      # scan. The daily scheduled scan still reports the full range, but only
-      # for the released `:latest` image — LOW/MEDIUM introduced by a merged
-      # but unreleased change stay invisible until the next release.
+      # With `format: sarif`, trivy-action ignores `severity` unless
+      # `limit-severities-for-sarif` is exactly lowercase `true`. Without it, a
+      # LOW finding fails the build, against the policy in SECURITY.md. The price
+      # is that LOW and MEDIUM don't reach the Security tab from here. The daily
+      # scan reports them, but only for the released `:latest` image.
       - name: 🔍 Run Trivy security scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:

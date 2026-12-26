@@ -62,12 +62,3 @@ jobs:
 
       - name: 🎯 Run E2E tests
         run: make test-e2e
-
-      - name: 📦 Upload E2E test artifacts on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-test-artifacts
-          path: |
-            cover.out
-          retention-days: 7

@@ -1,7 +1,4 @@
 {{/*
-=============================================================================
-MONITORS FOR LOCUST TESTS (Optional)
-=============================================================================
 One ServiceMonitor or one PodMonitor that covers every test, present and
 future. Both need the Prometheus Operator CRDs in the cluster.
 
@@ -15,7 +12,6 @@ The operator sets the labels and port names in service.go, labels.go and
 job.go of internal/resources. chart_monitor_test.go there checks that this
 file matches. Tests in OpenTelemetry mode have no exporter and no metrics
 port, so neither monitor finds a target for them.
-=============================================================================
 */}}
 
 {{- $exporter := (.Values.locustPods).metricsExporter }}

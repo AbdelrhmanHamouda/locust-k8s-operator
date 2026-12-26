@@ -1,7 +1,4 @@
 {{/*
-=============================================================================
-SERVICEMONITOR FOR THE OPERATOR METRICS (Optional)
-=============================================================================
 Scrapes the metrics Service (metrics-service.yaml). Needs the Prometheus
 Operator CRDs in the cluster and metrics.enabled=true.
 
@@ -10,7 +7,6 @@ certificate that the operator generates in memory at startup. There is no CA
 to check it against, so certificate verification is skipped. The endpoint
 also authenticates the caller: it checks the bearer token with a TokenReview
 and then asks, with a SubjectAccessReview, if the caller may GET /metrics.
-=============================================================================
 */}}
 
 {{- $monitor := (.Values.metrics).serviceMonitor }}

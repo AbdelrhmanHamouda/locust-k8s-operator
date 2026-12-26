@@ -1,7 +1,4 @@
 {{/*
-=============================================================================
-RBAC FOR SECURE METRICS (Optional)
-=============================================================================
 With metrics.secure=true the operator checks the token of every caller with a
 TokenReview, and its access to /metrics with a SubjectAccessReview. Without
 these permissions every scrape fails with HTTP 500. The rules match
@@ -10,7 +7,6 @@ config/rbac/metrics_auth_role.yaml.
 Both reviews are cluster-scoped, so a namespaced Role can't grant them. With
 k8s.clusterRole.enabled=false nothing is created here and a cluster admin has
 to bind the operator's service account to system:auth-delegator.
-=============================================================================
 */}}
 
 {{- if and .Values.serviceAccount.create .Values.k8s.clusterRole.enabled .Values.metrics.enabled .Values.metrics.secure }}
