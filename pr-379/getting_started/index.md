@@ -27,9 +27,11 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 ```bash
 cat > demo_test.py << 'EOF'
-from locust import HttpUser, task
+from locust import HttpUser, between, task
 
 class DemoUser(HttpUser):
+    wait_time = between(1, 2)  # Pause 1-2 seconds between requests
+
     @task  # Define a task that users will execute
     def get_homepage(self):
         # Simple test that requests the homepage repeatedly
@@ -50,6 +52,16 @@ kubectl create configmap demo-test --from-file=demo_test.py
 
 ## 4. Run the load test
 
+Start a small web server in the cluster as the target. Only send load to systems that you own or are allowed to test.
+
+```bash
+kubectl create deployment demo-target --image=nginx:1.30
+kubectl expose deployment demo-target --port=80
+kubectl rollout status deployment/demo-target --timeout=2m
+```
+
+Then start the test in the same namespace:
+
 ```bash
 kubectl apply -f - <<EOF
 apiVersion: locust.io/v2
@@ -62,7 +74,7 @@ spec:
     configMapRef: demo-test  # Reference the test script ConfigMap
   master:
     # Run with 10 users, spawning 2 per second, for 1 minute
-    command: "--locustfile /lotest/src/demo_test.py --host https://httpbin.org --users 10 --spawn-rate 2 --run-time 1m"
+    command: "--locustfile /lotest/src/demo_test.py --host http://demo-target --users 10 --spawn-rate 2 --run-time 1m"
   worker:
     command: "--locustfile /lotest/src/demo_test.py"
     replicas: 2  # Distribute load across 2 worker pods
@@ -82,9 +94,9 @@ You'll see output like this:
 
 ```text
 NAME   PHASE     WORKERS   CONNECTED   AGE
-demo   Pending   2          0           2s
+demo   Pending   2                      2s
 demo   Running   2          2           15s
-demo   Succeeded 2          2           75s
+demo   Succeeded 2          2           2m20s
 ```
 
 To access the Locust web UI and view real-time statistics:
@@ -101,6 +113,7 @@ Then open <http://localhost:8089> in your browser to see request statistics, res
 ```bash
 kubectl delete locusttest demo
 kubectl delete configmap demo-test
+kubectl delete service,deployment demo-target
 ```
 
 ## What's Next?

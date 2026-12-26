@@ -357,7 +357,9 @@ The following Java-specific settings have been removed and have no effect in v2:
 To upgrade an existing release to a new version, use the `helm upgrade` command:
 
 ```bash
-helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator -f my-values.yaml
+helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system \
+  -f my-values.yaml
 ```
 
 ## Uninstalling the Chart
@@ -365,7 +367,7 @@ helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator -f my-value
 To uninstall and delete the `locust-operator` deployment, run:
 
 ```bash
-helm uninstall locust-operator
+helm uninstall locust-operator --namespace locust-system
 ```
 
 This command will remove all the Kubernetes components associated with the chart and delete the release.

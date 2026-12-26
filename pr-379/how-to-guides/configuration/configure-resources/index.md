@@ -154,7 +154,7 @@ spec:
 
 - CPU: 500-1000m per worker (depends on test script complexity)
 - Memory: 512Mi-1Gi per worker (depends on data handling)
-- Scale workers based on user count (see [Scale worker replicas](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/index.md))
+- Scale workers based on the request rate (see [Scale worker replicas](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/index.md))
 
 **Example sizing for 1000 users:**
 
@@ -169,7 +169,7 @@ master:
       cpu: "500m"
 
 worker:
-  replicas: 20  # ~50 users per worker
+  replicas: 20  # Example, depends on the request rate
   resources:
     requests:
       memory: "512Mi"

@@ -117,9 +117,9 @@ Load tests need consistent performance to generate reliable results. Without res
 
 **Worker pods** (load generators):
 
-- **Memory**: 256Mi request, 512Mi limit — per-worker estimate: ~50 users
+- **Memory**: 256Mi request, 512Mi limit — a starting point, adjust it to what you measure
 - **CPU**: 250m request, **no limit** — maximizes request generation throughput
-- **Replica count**: Total users ÷ 50 = worker count (e.g., 1000 users = 20 workers)
+- **Replica count**: Depends on the request rate, not the user count. See [Scale worker replicas](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/index.md)
 
 ### Resource configuration example
 
@@ -148,7 +148,7 @@ spec:
         cpu: "1000m"
   worker:
     command: "--locustfile /lotest/src/production_test.py"
-    replicas: 20  # 1000 users ÷ 50 users/worker = 20 workers
+    replicas: 20  # Example, size this from your own measurement
     resources:
       requests:
         memory: "256Mi"
@@ -336,7 +336,7 @@ spec:
         cpu: "1000m"
   worker:
     command: "--locustfile /lotest/src/production_test.py"
-    replicas: 20  # 1000 users ÷ 50 users per worker
+    replicas: 20  # Example, size this from your own measurement
     resources:
       requests:
         memory: "256Mi"
@@ -391,7 +391,7 @@ kubectl get locusttest production-load-test -n load-testing -w
 
 # Expected progression:
 # NAME                     PHASE       WORKERS   CONNECTED   AGE
-# production-load-test     Pending     20         0           5s
+# production-load-test     Pending     20                     5s
 # production-load-test     Running     20         20          45s
 # production-load-test     Succeeded   20         20          31m
 ```

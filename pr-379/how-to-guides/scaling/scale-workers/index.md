@@ -13,8 +13,8 @@ Each worker pod generates load independently. More workers = more throughput cap
 
 **Key factors:**
 
-- **User count:** Each worker can efficiently handle 50-100 simulated users (depends on test complexity)
-- **Request rate:** CPU-intensive tests (complex parsing, encryption) need more workers
+- **Request rate:** This is the usual limit, not the user count. A Locust process uses one CPU core. A simple test can make more than a thousand requests per second on it, and thousands of users are fine if they send few requests
+- **Test complexity:** CPU-intensive tests (complex parsing, encryption) need more workers
 - **Memory usage:** Tests with large payloads or state need more memory per worker
 
 ## Calculate worker count
@@ -22,25 +22,25 @@ Each worker pod generates load independently. More workers = more throughput cap
 **Formula:**
 
 ```text
-workers = ceil(total_users / users_per_worker)
+workers = ceil(target_rps / rps_per_worker)
 ```
 
-**Default rule of thumb:** 50 users per worker
+**Measure `rps_per_worker` with your own test:**
+
+1. Start with one worker and add users until its CPU gets close to 100%. Locust logs a warning above 90%.
+1. Note the requests per second at that point. That's what one worker can do with this test.
+1. Add workers for the rate you need, with some room to spare.
 
 **Examples:**
 
-| Target Users | Users/Worker | Workers Needed |
-| ------------ | ------------ | -------------- |
-| 100          | 50           | 2              |
-| 500          | 50           | 10             |
-| 1000         | 50           | 20             |
-| 5000         | 50           | 100            |
+| Target RPS | Measured RPS/Worker | Workers Needed |
+| ---------- | ------------------- | -------------- |
+| 400        | 500                 | 1              |
+| 2000       | 500                 | 4              |
+| 10000      | 500                 | 20             |
+| 10000      | 1000                | 10             |
 
-**Adjust users per worker based on test complexity:**
-
-- **Simple tests** (basic HTTP GET): 100 users/worker
-- **Standard tests** (REST API with JSON): 50 users/worker
-- **Complex tests** (heavy parsing, encryption, large payloads): 25 users/worker
+Simple requests give a higher rate per worker. Heavy parsing, encryption and large payloads give a lower one.
 
 ## Configure worker replicas
 
@@ -59,12 +59,12 @@ spec:
     command: |
       --locustfile /lotest/src/test.py
       --host https://api.example.com
-      --users 1000          # Total simulated users
-      --spawn-rate 50       # Users to add per second
+      --users 1000
+      --spawn-rate 50
       --run-time 10m
   worker:
     command: "--locustfile /lotest/src/test.py"
-    replicas: 20          # 1000 users / 50 users per worker = 20 workers
+    replicas: 20          # 10000 RPS / 500 RPS per worker = 20 workers
 ```
 
 Replica validation range
@@ -79,7 +79,7 @@ kubectl apply -f locusttest-scaled.yaml
 
 ## Example: 1000 users test
 
-Complete configuration for 1000 concurrent users:
+Complete configuration for 1000 concurrent users that send about 10 requests per second each, with 500 RPS measured per worker:
 
 ```yaml
 apiVersion: locust.io/v2
@@ -105,7 +105,7 @@ spec:
         memory: "512Mi"
         cpu: "500m"
   worker:
-    replicas: 20  # 1000 users at 50 users/worker
+    replicas: 20  # 10000 RPS at 500 RPS per worker
     command: "--locustfile /lotest/src/test.py"
     resources:
       requests:
@@ -251,9 +251,10 @@ For 20 workers: 100-200 users/second spawn rate is reasonable.
 
 ```yaml
 master:
+  # Spawn rate: 20 workers × 5 users/sec/worker
   command: |
     --users 1000
-    --spawn-rate 100   # 20 workers × 5 users/sec/worker
+    --spawn-rate 100
 ```
 
 Too high spawn rate overwhelms workers during ramp-up. Too low takes too long to reach target.
@@ -262,8 +263,8 @@ Too high spawn rate overwhelms workers during ramp-up. Too low takes too long to
 
 High worker counts can saturate network:
 
-- 20 workers × 100 RPS = 2000 total RPS
-- At 10KB per request = 20MB/s bandwidth
+- 20 workers × 500 RPS = 10000 total RPS
+- At 10KB per request = 100MB/s bandwidth
 
 Ensure cluster networking can handle aggregate throughput.
 

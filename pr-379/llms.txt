@@ -2,7 +2,7 @@
 
 > Kubernetes operator for Locust. Run distributed Locust load tests on Kubernetes as a LocustTest custom resource, installed with Helm and built for CI pipelines.
 
-The Locust Kubernetes Operator runs distributed Locust load tests on Kubernetes. A test is a LocustTest custom resource (locust.io/v2); the operator creates the master and worker Jobs and the master Service, reports the phase (Pending, Running, Succeeded, Failed) and conditions, and cleans up. Installed with Helm.
+The Locust Kubernetes Operator runs distributed Locust load tests on Kubernetes. A test is a LocustTest custom resource (locust.io/v2); the operator creates the master and worker Jobs and the master Service, reports the phase (Pending, Running, Succeeded, Failed) and conditions, and keeps the Jobs and pods until the LocustTest is deleted or a TTL that you set expires. Installed with Helm.
 
 ## Getting started
 
@@ -13,6 +13,11 @@ The Locust Kubernetes Operator runs distributed Locust load tests on Kubernetes.
 ## Reference
 
 - [API Reference](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md): LocustTest field reference
+- [How It Works](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/index.md): What the operator creates and how it runs a test
+- [Features Overview](https://abdelrhmanhamouda.github.io/locust-k8s-operator/features/index.md): Feature overview
+- [Metrics & Dashboards](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/index.md): Operator metrics, OpenTelemetry and Locust metrics
+- [Security Model](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/index.md): RBAC, pod security and secrets
+- [Migration from v1](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md): Upgrade notes for each version, including v1 to v2
 - [FAQ](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/index.md): Common questions and troubleshooting
 - [Compare Alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/index.md): Comparison with locustio/k8s-operator, the k6 operator and plain manifests
 
@@ -24,6 +29,8 @@ The Locust Kubernetes Operator runs distributed Locust load tests on Kubernetes.
 
 ## How-to guides
 
+- [Overview](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/index.md)
+- [Validate with Kind](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/validate-with-kind/index.md)
 - [Configure Kafka integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-kafka/index.md)
 - [Configure resource limits](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/index.md)
 - [Configure automatic cleanup](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-ttl/index.md)
@@ -39,4 +46,11 @@ The Locust Kubernetes Operator runs distributed Locust load tests on Kubernetes.
 - [Use a runtime class](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-runtime-class/index.md)
 - [Configure pod security](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/configure-pod-security/index.md)
 - [Inject secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/inject-secrets/index.md)
+
+## Contributing
+
+- [Overview](https://abdelrhmanhamouda.github.io/locust-k8s-operator/contribute/index.md): How to contribute
+- [Local Development](https://abdelrhmanhamouda.github.io/locust-k8s-operator/local-development/index.md): Development setup, building and testing the operator
+- [Integration Testing](https://abdelrhmanhamouda.github.io/locust-k8s-operator/integration-testing/index.md): Unit, integration and end-to-end tests
+- [Pull Request Process](https://abdelrhmanhamouda.github.io/locust-k8s-operator/pull-request-process/index.md): What to check before opening a pull request
 
