@@ -12,7 +12,7 @@
 Kubernetes operator for <a href="https://github.com/locustio/locust">Locust</a>. Run distributed Locust load tests on Kubernetes as a <code>LocustTest</code> custom resource, from a laptop cluster or a CI pipeline.
 </p>
 
-Docs: [abdelrhmanhamouda.github.io/locust-k8s-operator](https://abdelrhmanhamouda.github.io/locust-k8s-operator/) · New to Locust on Kubernetes? Read the [practical guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/).
+Docs: [abdelrhmanhamouda.github.io/locust-k8s-operator](https://abdelrhmanhamouda.github.io/locust-k8s-operator/) · [Quick start](https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/) · [Compare alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/) · New to Locust on Kubernetes? Read the [practical guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/).
 
 -----------------------------
 
@@ -44,25 +44,13 @@ You describe a load test as a `LocustTest` custom resource. The operator creates
 
 Each test has its own Jobs, pods and Service, so you can run several at once, and an optional TTL removes the Jobs and pods of finished runs. The [features page](https://abdelrhmanhamouda.github.io/locust-k8s-operator/features/) covers the full list.
 
-## Documentation
-
-All documentation for this project is available at [abdelrhmanhamouda.github.io/locust-k8s-operator](https://abdelrhmanhamouda.github.io/locust-k8s-operator/). Good places to start:
-
-- [Locust on Kubernetes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/): how distributed Locust works on Kubernetes, the ways to deploy it, and a full walkthrough
-- [Quick Start](https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/): a first test in about five minutes
-- [Compare alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/): this operator, the k6 operator and plain manifests
-
 ## Quick Start
 
 ### Prerequisites
 
 Kubernetes **1.29 or newer**, and Helm 3.x to install the chart.
 
-For local development you'll also want Go 1.27+, Docker for building images, kubectl pointed at your cluster, and Kind if you plan to run the E2E suite.
-
 ### Installation
-
-Install the operator using Helm:
 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator
@@ -77,40 +65,13 @@ helm install locust-operator charts/locust-k8s-operator/
 
 Already have `locust.io/v1` manifests? They keep working if you enable the conversion webhook, which is off by default. The [migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/) walks through moving to `v2`. The v1 API is deprecated and slated for removal in v3.
 
-### Development
-
-```bash
-# Install CRDs
-make install
-
-# Run operator locally (against configured cluster)
-make run
-
-# Run tests
-make test
-
-# Run E2E tests (requires Kind)
-make test-e2e
-
-# Build and push operator image
-make docker-build docker-push IMG=<your-registry>/locust-operator:tag
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed development setup.
-
-## Project Status
-
-The project is actively maintained and under continuous development and improvement. If you have any request or want to chat, kindly open a ticket. If you wish to contribute code and/or ideas, kindly check the contribution section.
-
 ## Adopters
 
 Using the operator? Add your organisation to [ADOPTERS.md](ADOPTERS.md) with a pull request. It helps other teams judge whether the project fits them, and it helps the maintainers decide what to work on next.
 
 ## Contribute
 
-There's plenty to do, come say hi in [the issues](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues)!
-
-Also check out [CONTRIBUTING.md](CONTRIBUTING.md).
+The project is actively maintained. If you have a request or want to chat, come say hi in [the issues](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues). [CONTRIBUTING.md](CONTRIBUTING.md) has the development setup.
 
 ## License
 

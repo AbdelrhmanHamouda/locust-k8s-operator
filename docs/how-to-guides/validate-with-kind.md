@@ -10,61 +10,51 @@ tags:
 
 # Validate with Kind Cluster
 
-This guide provides quick commands to validate the Locust K8s operator deployment on a local Kind cluster. It combines the official [Helm deployment guide](../helm_deploy.md) with local development best practices to help you verify the operator works correctly.
-
-## Overview
-
-You'll learn how to:
-
-1. Create a local Kind cluster
-2. Deploy the operator via Helm (from the published Helm repository)
-3. Run a simple distributed load test
-4. Verify the operator works correctly
-
-This validation process is useful for:
-
-- **New users**: Quickly try the operator before production deployment
-- **Contributors**: Validate changes during local development
-- **CI/CD**: Automated testing in ephemeral environments
+Create a local Kind cluster, install the operator and run a small load test, either with a released version or with your local build.
 
 ## Prerequisites
 
-Ensure you have installed:
-
-- **Docker**: Running Docker daemon
-- **kubectl**: Kubernetes CLI
-- **Helm 3.x**: Package manager for Kubernetes
-- **Kind**: Kubernetes in Docker
-
-??? tip "Install Prerequisites"
-    ```bash
-    # macOS (using Homebrew)
-    brew install kubectl helm kind
-
-
-    # Verify installations
-    kubectl version --client
-    helm version
-    kind version
-    ```
-
-## Quick Start
-
-For experienced users, here's the complete validation flow:
+Docker, kubectl, Helm 3 and [Kind](https://kind.sigs.k8s.io/). On macOS:
 
 ```bash
-# 1. Create cluster
-kind create cluster --name locust-test
+brew install kubectl helm kind
+```
 
-# 2. Install operator
+## Create the cluster
+
+```bash
+kind create cluster --name locust-test
+kubectl get nodes
+```
+
+## Install the operator
+
+```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
 helm repo update
-helm install locust-operator locust-k8s-operator/locust-k8s-operator --namespace locust-system --create-namespace
+helm install locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system \
+  --create-namespace
+```
 
-# 3. Create a target in the cluster, and the test
+To validate changes to the code, [install your local build](#testing-with-local-builds) instead.
+
+The chart deploys 2 replicas by default. Both pods should become ready, and the CRD should be registered:
+
+```bash
+kubectl get pods -n locust-system
+kubectl get crd locusttests.locust.io
+```
+
+## Run a test
+
+Start a small web server in the cluster as the target, and create the test script and the test in the same namespace:
+
+```bash
 kubectl create deployment demo-target --image=nginx:1.30
 kubectl expose deployment demo-target --port=80
 kubectl rollout status deployment/demo-target --timeout=2m
+
 kubectl create configmap demo-test --from-literal=demo_test.py='
 from locust import HttpUser, between, task
 class DemoUser(HttpUser):
@@ -74,146 +64,6 @@ class DemoUser(HttpUser):
         self.client.get("/")
 '
 
-# 4. Run test
-kubectl apply -f - <<EOF
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: demo
-spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: demo-test
-  master:
-    command: "--locustfile /lotest/src/demo_test.py --host http://demo-target --users 10 --spawn-rate 2 --run-time 1m"
-  worker:
-    command: "--locustfile /lotest/src/demo_test.py"
-    replicas: 2
-EOF
-
-# 5. Watch progress
-kubectl get locusttest demo -w
-```
-
-## Step-by-Step Guide
-
-### Step 1: Create Kind Cluster
-
-Create a dedicated Kind cluster for testing:
-
-```bash
-kind create cluster --name locust-test
-```
-
-**Validate the cluster is ready:**
-
-```bash
-# Check cluster info
-kubectl cluster-info --context kind-locust-test
-
-# Verify nodes are ready
-kubectl get nodes
-```
-
-Expected output:
-```
-NAME                        STATUS   ROLES           AGE   VERSION
-locust-test-control-plane   Ready    control-plane   30s   v1.29.2
-```
-
-### Step 2: Install Operator via Helm
-
-Add the Helm repository and install the operator:
-
-```bash
-# Add the Locust K8s Operator Helm repository
-helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
-helm repo update
-
-# Install the operator into locust-system namespace
-helm install locust-operator locust-k8s-operator/locust-k8s-operator \
-  --namespace locust-system \
-  --create-namespace
-```
-
-**Validate the operator is running:**
-
-```bash
-# Check pods status (should see operator pods running)
-kubectl get pods -n locust-system
-
-# View operator logs
-kubectl logs -f -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
-```
-
-Expected output (the chart deploys 2 replicas by default for high availability):
-```
-NAME                               READY   STATUS    RESTARTS   AGE
-locust-operator-5d8b6c7f9d-abcde   1/1     Running   0          30s
-locust-operator-5d8b6c7f9d-fghij   1/1     Running   0          30s
-```
-
-!!! success "Verify CRD Registration"
-    ```bash
-    kubectl get crd locusttests.locust.io
-    ```
-    You should see the `LocustTest` custom resource definition registered.
-
-### Step 3: Create Test Script
-
-Create a simple Locust test script as a ConfigMap:
-
-```bash
-# Create the test script
-cat > demo_test.py << 'EOF'
-from locust import HttpUser, between, task
-
-class DemoUser(HttpUser):
-    wait_time = between(1, 2)
-
-    @task
-    def get_homepage(self):
-        # Simple test that requests the homepage
-        self.client.get("/")
-EOF
-
-# Deploy the test script as a ConfigMap
-kubectl create configmap demo-test --from-file=demo_test.py
-```
-
-**Validate ConfigMap creation:**
-
-```bash
-kubectl get configmap demo-test
-kubectl describe configmap demo-test
-```
-
-??? tip "Alternative: Inline ConfigMap"
-    You can also create the ConfigMap inline without a separate file:
-    ```bash
-    kubectl create configmap demo-test --from-literal=demo_test.py='
-    from locust import HttpUser, between, task
-    class DemoUser(HttpUser):
-        wait_time = between(1, 2)
-        @task
-        def get_homepage(self):
-            self.client.get("/")
-    '
-    ```
-
-### Step 4: Deploy LocustTest CR
-
-Start a small web server in the cluster as the target. Only send load to systems that you own or are allowed to test.
-
-```bash
-kubectl create deployment demo-target --image=nginx:1.30
-kubectl expose deployment demo-target --port=80
-kubectl rollout status deployment/demo-target --timeout=2m
-```
-
-In the same namespace, create a `LocustTest` custom resource to run the load test:
-
-```bash
 kubectl apply -f - <<EOF
 apiVersion: locust.io/v2
 kind: LocustTest
@@ -231,24 +81,13 @@ spec:
 EOF
 ```
 
-This creates a distributed load test with:
-
-- **Target**: `http://demo-target` (the web server in the cluster)
-- **Users**: 10 concurrent users
-- **Spawn rate**: 2 users per second
-- **Duration**: 1 minute
-- **Workers**: 2 worker replicas
-
-### Step 5: Watch Test Execution
-
-Monitor the test as it progresses through its phases:
+## Check the result
 
 ```bash
-# Watch the LocustTest status
 kubectl get locusttest demo -w
 ```
 
-**Expected progression:**
+The test goes from `Pending` to `Running` and, after a little more than 2 minutes, to `Succeeded`. `CONNECTED` reaches 2, the number of workers:
 
 ```
 NAME   PHASE       WORKERS   CONNECTED   AGE
@@ -257,190 +96,30 @@ demo   Running     2         2           15s
 demo   Succeeded   2         2           2m20s
 ```
 
-**View detailed status:**
+The results are in the logs of the master:
 
 ```bash
-# View all resources created by the operator
-kubectl get locusttests,jobs,pods
-
-# Check master job logs
 kubectl logs job/demo-master
-
-# Check worker job logs
-kubectl logs -l performance-test-pod-name=demo-worker --prefix=true
 ```
 
-??? info "Understanding Test Phases"
-    The `LocustTest` CR transitions through these phases:
-
-    - **Pending**: Operator is creating resources (master Job, worker Job, Service)
-    - **Running**: The Jobs exist. Their pods start and execute the test
-    - **Succeeded**: Test completed successfully (master job finished)
-    - **Failed**: Test encountered errors (check conditions and logs for details)
-
-### Step 6: Access Locust Web UI (Optional)
-
-While the test is running, you can access the Locust web UI:
+To see the web UI, forward its port and open <http://localhost:8089>:
 
 ```bash
-# Port-forward to access the web UI
 kubectl port-forward job/demo-master 8089:8089
 ```
 
-Then open http://localhost:8089 in your browser to see:
+It is only available while the master runs: for the run time of 1 minute, and 60 seconds of autoquit after that.
 
-- Request statistics (RPS, response times, failures)
-- Response time charts
-- Real-time test progress
-- Worker status
-
-!!! note "Web UI Availability"
-    The web UI is only available while the master pod is running. After the test completes (1 minute runtime, then 60 seconds of autoquit), the master pod moves to `Completed` state and port-forwarding no longer works — use `kubectl logs job/demo-master` to view the final results instead.
-
-### Step 7: Cleanup
-
-Remove test resources and optionally the cluster:
+If something goes wrong, see [Debugging](../faq.md#debugging) in the FAQ. If the operator pods don't start, look at them first:
 
 ```bash
-# Delete the test (also removes the master Job, worker Job, and Service)
-kubectl delete locusttest demo
-
-# Delete the ConfigMap and the target
-kubectl delete configmap demo-test
-kubectl delete service,deployment demo-target
-
-# Uninstall the operator (optional)
-helm uninstall locust-operator -n locust-system
-
-# Delete the Kind cluster when done
-kind delete cluster --name locust-test
-```
-
-## Verification Checklist
-
-Use this checklist to ensure everything is working correctly:
-
-### ✅ Operator Installation
-
-- [ ] Operator pods are running in `locust-system` namespace
-- [ ] Operator logs show successful startup (no errors)
-- [ ] CRD `locusttests.locust.io` is registered
-
-```bash
-kubectl get crd locusttests.locust.io
-```
-
-### ✅ Test Execution
-
-- [ ] LocustTest CR transitions from `Pending` → `Running` → `Succeeded`
-- [ ] Master job is created and completes successfully
-- [ ] Worker Job creates 2 worker pods
-- [ ] Worker pods become ready (CONNECTED count matches WORKERS count)
-
-### ✅ Validation Commands
-
-```bash
-# Check LocustTest status
-kubectl get locusttest demo -o jsonpath='{.status.phase}'
-
-# Verify that the worker pods became ready
-kubectl get locusttest demo -o jsonpath='{.status.connectedWorkers}'
-
-# Check master job succeeded
-kubectl get job demo-master -o jsonpath='{.status.succeeded}'
-```
-
-## Troubleshooting
-
-### Operator Pods Not Starting
-
-**Symptoms**: Operator pods stuck in `Pending`, `CrashLoopBackOff`, or `ImagePullBackOff`
-
-```bash
-# Check pod details
 kubectl describe pods -n locust-system
-
-# View previous logs if pod restarted
 kubectl logs -n locust-system -l app.kubernetes.io/name=locust-k8s-operator --previous
 ```
 
-**Common causes**:
+## Testing with Local Builds
 
-- Insufficient cluster resources (CPU/memory)
-- Image pull issues (check Docker Hub rate limits)
-- RBAC permissions (check ServiceAccount and Roles)
-
-### LocustTest Stays in Pending
-
-**Symptoms**: LocustTest CR remains in `Pending` phase, Jobs missing
-
-```bash
-# Check LocustTest details and events
-kubectl describe locusttest demo
-
-# View recent cluster events
-kubectl get events --sort-by='.lastTimestamp'
-```
-
-**Common causes**:
-
-- A quota on Jobs or Services, an admission policy or a missing permission blocks a resource (`Ready` condition with the reason `ResourceForbidden`)
-- An admission webhook is unreachable (reason `ResourceCreateFailed`)
-- Resources of an earlier test with the same name are still being deleted (reason `WaitingForDeletion`)
-- Operator not reconciling (check operator logs)
-
-### Workers Don't Connect
-
-**Symptoms**: The load does not start. The `CONNECTED` count is below `WORKERS` if worker pods have not become ready. If it is not, the pods run but cannot reach the master
-
-```bash
-# Check worker pods
-kubectl get pods -l performance-test-pod-name=demo-worker
-
-# See how many workers the master is waiting for
-kubectl logs job/demo-master
-
-# Check worker pod logs
-kubectl logs -l performance-test-pod-name=demo-worker
-
-# Verify service exists
-kubectl get svc demo-master
-
-# Check service endpoints
-kubectl get endpoints demo-master
-```
-
-**Common causes**:
-
-- Service not created or misconfigured
-- Network policy blocking traffic
-- Workers using wrong master address
-- Locust version mismatch between master and workers
-
-### Test Fails or Times Out
-
-**Symptoms**: Test transitions to `Failed` phase or hangs indefinitely
-
-```bash
-# Check master logs for errors
-kubectl logs job/demo-master
-
-# Check worker logs for errors
-kubectl logs -l performance-test-pod-name=demo-worker --tail=50
-```
-
-**Common causes**:
-
-- Target host unreachable (DNS, firewall, internet access)
-- Locust script errors (Python syntax, import errors)
-- Insufficient resources (CPU/memory limits too low)
-- Timeout too short for test workload
-
-## Advanced Testing
-
-### Testing with Local Builds
-
-To test local changes to the operator code:
+Build the operator image, load it into the Kind cluster and install the chart from your working copy:
 
 ```bash
 # Build and load local image
@@ -456,18 +135,12 @@ helm install locust-operator ./charts/locust-k8s-operator \
   --set image.pullPolicy=IfNotPresent
 ```
 
-## Next Steps
+Then [run the test](#run-a-test) as above.
 
-After validating the operator with Kind:
+## Clean up
 
-- **Production Deployment**: Follow the [Production Deployment tutorial](../tutorials/production-deployment.md)
-- **Configure Resources**: Set up [resource limits and requests](configuration/configure-resources.md)
-- **Set up Monitoring**: Configure [OpenTelemetry](observability/configure-opentelemetry.md) or [Prometheus](../metrics_and_dashboards.md)
-- **CI/CD Integration**: Integrate with your [CI/CD pipeline](../tutorials/ci-cd-integration.md)
+Delete the cluster, and everything in it:
 
-## Related Documentation
-
-- [Helm Deployment Guide](../helm_deploy.md) — Official Helm installation instructions
-- [Local Development Guide](../local-development.md) — Development workflow for contributors
-- [Integration Testing](../integration-testing.md) — Automated testing with envtest
-- [First Load Test Tutorial](../tutorials/first-load-test.md) — Complete beginner walkthrough
+```bash
+kind delete cluster --name locust-test
+```

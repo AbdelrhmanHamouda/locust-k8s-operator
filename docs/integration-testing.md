@@ -5,12 +5,6 @@ description: How the Locust Kubernetes Operator is tested - Go unit tests, envte
 
 # Testing Guide
 
-This document describes the comprehensive testing setup for the Locust K8s Operator, covering unit tests, integration tests (envtest), and end-to-end tests.
-
-## Overview
-
-The operator uses a multi-layered testing strategy:
-
 | Test Type | Framework | Scope | Speed |
 |-----------|-----------|-------|-------|
 | **Unit Tests** | Go testing | Individual functions | Fast (~seconds) |
@@ -19,33 +13,13 @@ The operator uses a multi-layered testing strategy:
 
 ## Test Structure
 
-Tests live next to the code they cover (`*_test.go` files in each package):
-
-```
-locust-k8s-operator/
-├── api/
-│   ├── v1/          # v1 API type and conversion tests
-│   └── v2/          # v2 API type and webhook validation tests
-├── internal/
-│   ├── config/      # Operator configuration tests
-│   ├── controller/  # Controller unit tests, envtest suite, and integration tests
-│   └── resources/   # Resource builder tests (jobs, services, labels, env, commands, volumes, OTel)
-└── test/
-    ├── e2e/         # Ginkgo E2E suites run against a Kind cluster (incl. v1 compatibility and conversion tests)
-    └── utils/       # Shared E2E test helpers
-```
-
-## Prerequisites
-
-- **Go 1.27+**: Required for running tests
-- **Docker**: Required for E2E tests (Kind)
-- **Kind**: Required for E2E tests
+Unit and integration tests live next to the code they cover, in the `*_test.go` files of each package under `api/` and `internal/`. The end-to-end suites are in `test/e2e/` and their helpers in `test/utils/`. `config/samples/` has sample CRs.
 
 ## Running Tests
 
-### Unit & Integration Tests (envtest)
+You need Go, and for the end-to-end tests also Docker and Kind. See [Local Development](local-development.md#prerequisites).
 
-The primary test command runs both unit tests and integration tests using envtest:
+### Unit & Integration Tests (envtest)
 
 ```bash
 # Run all tests with coverage
@@ -62,14 +36,11 @@ go test ./api/v2/... -v
 # Run specific test by name
 go test ./internal/controller/... -v -run TestReconcile
 
-# Generate coverage report
-make test
+# Show the coverage from the last "make test"
 go tool cover -html=cover.out -o coverage.html
 ```
 
 ### E2E Tests (Kind)
-
-End-to-end tests run against a real Kubernetes cluster using Kind:
 
 ```bash
 # Run E2E tests (creates Kind cluster automatically)
@@ -82,30 +53,9 @@ KIND_CLUSTER=locust-test go test ./test/e2e/ -v -ginkgo.v
 make cleanup-test-e2e
 ```
 
-### CI Pipeline
-
-All tests run automatically in GitHub Actions:
-
-```bash
-# Run the same checks as CI locally
-make ci
-
-# This runs:
-# - make lint (golangci-lint)
-# - make test (unit + integration tests)
-```
-
-## Test Fixtures
-
-Test fixtures and sample data are located in:
-
-- `config/samples/` - Sample CRs for integration/E2E tests
-
 ## Troubleshooting
 
-### Common Issues
-
-#### envtest Binary Issues
+### envtest Binary Issues
 ```bash
 # Re-download envtest binaries
 make setup-envtest
@@ -114,13 +64,13 @@ make setup-envtest
 ls bin/k8s/
 ```
 
-#### Test Timeouts
+### Test Timeouts
 ```bash
 # Increase timeout for slow systems
 go test ./... -v -timeout 10m
 ```
 
-#### Kind Cluster Issues
+### Kind Cluster Issues
 ```bash
 # Check if cluster exists
 kind get clusters
@@ -138,12 +88,6 @@ go test ./internal/controller/... -v -ginkgo.v
 ```
 
 ## Writing New Tests
-
-### Guidelines
-
-1. **Unit tests**: Test pure functions in isolation
-2. **Integration tests**: Test controller behavior with envtest
-3. **E2E tests**: Test user-facing scenarios in real cluster
 
 ### Test Naming Conventions
 
@@ -165,9 +109,3 @@ Describe("LocustTest Controller", func() {
 2. Use `k8sClient` for Kubernetes operations
 3. Use `Eventually` for async assertions
 4. Clean up resources in `AfterEach`
-
-## Related Documentation
-
-- [Local Development](local-development.md) - Development setup
-- [Contributing](contribute.md) - Contribution guidelines
-- [Pull Request Process](pull-request-process.md) - PR workflow

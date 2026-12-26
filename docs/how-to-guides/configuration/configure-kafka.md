@@ -16,7 +16,6 @@ Configure Locust pods to connect to authenticated Kafka clusters, including AWS 
 
 - Kafka cluster or AWS MSK cluster accessible from Kubernetes
 - Kafka credentials (username/password for SASL authentication)
-- Basic understanding of Kafka security protocols
 - A Locust image with a Kafka client. The `locustio/locust` images don't contain one. For the script on this page:
 
     ```dockerfile
@@ -29,13 +28,10 @@ Configure Locust pods to connect to authenticated Kafka clusters, including AWS 
 
 ## Two-level configuration model
 
-The operator supports two approaches to Kafka configuration:
+You can configure Kafka in two places:
 
-**1. Operator-level (centralized):** Configure Kafka credentials once during operator installation. The operator automatically injects these as environment variables into all Locust pods. Test creators don't need to manage credentials.
-
-**2. Per-test (override):** Specify Kafka configuration in individual LocustTest CRs using `spec.env.variables`. This overrides operator-level configuration for specific tests. Variables from `spec.env.secretRefs` and `spec.env.configMapRefs` don't override it.
-
-**Priority:** Per-test configuration overrides operator-level defaults.
+- **Operator level:** Configure Kafka once during operator installation. The operator injects the settings as environment variables into all Locust pods.
+- **Per test:** Set the variables in `spec.env.variables` of a LocustTest. They override the operator-level settings for this test. Variables from `spec.env.secretRefs` and `spec.env.configMapRefs` don't.
 
 ## Configure at operator level (Helm)
 
@@ -65,24 +61,7 @@ helm upgrade --install locust-operator locust-k8s-operator/locust-k8s-operator \
   -f values.yaml
 ```
 
-All Locust pods will automatically receive Kafka environment variables.
-
-**For AWS MSK:**
-
-```yaml
-# values.yaml for AWS MSK with SASL/SCRAM authentication
-kafka:
-  enabled: true
-  bootstrapServers: "b-1.mycluster.kafka.us-east-1.amazonaws.com:9096"
-  security:
-    enabled: true
-    protocol: "SASL_SSL"             # Default: SASL_PLAINTEXT
-    saslMechanism: "SCRAM-SHA-512"
-  credentials:
-    secretName: "msk-credentials"      # Name of K8s Secret containing MSK credentials
-    usernameKey: "username"            # Key in Secret for username (default: "username")
-    passwordKey: "password"            # Key in Secret for password (default: "password")
-```
+For AWS MSK with SASL/SCRAM, use the same settings with the brokers of your cluster, for example `b-1.mycluster.kafka.us-east-1.amazonaws.com:9096`.
 
 ## Configure per-test (override)
 
@@ -126,12 +105,6 @@ Create the secret:
 ```bash
 kubectl create secret generic kafka-test-creds \
   --from-literal=password='my-kafka-password'
-```
-
-Apply the test:
-
-```bash
-kubectl apply -f locusttest-kafka.yaml
 ```
 
 ## Available environment variables
@@ -225,50 +198,20 @@ class KafkaUser(User):
 
 ## Verify Kafka configuration
 
-Check that environment variables are injected:
-
 ```bash
-# Get a worker pod name
 WORKER_POD=$(kubectl get pod -l performance-test-pod-name=kafka-test-worker -o jsonpath='{.items[0].metadata.name}')
 
-# Verify Kafka environment variables
+# This prints the password too
 kubectl exec $WORKER_POD -- env | grep KAFKA_
-```
-
-Expected output:
-
-```
-KAFKA_BOOTSTRAP_SERVERS=different-kafka:9092
-KAFKA_SECURITY_ENABLED=true
-KAFKA_SECURITY_PROTOCOL_CONFIG=SASL_SSL
-KAFKA_SASL_MECHANISM=SCRAM-SHA-256
-KAFKA_SASL_JAAS_CONFIG=
-KAFKA_USERNAME=test-specific-user
-KAFKA_PASSWORD=my-kafka-password
 ```
 
 ## Troubleshoot connection issues
 
-**Authentication failed:**
-
-```python
-kafka.errors.NoBrokersAvailable: NoBrokersAvailable
-```
-
-Check credentials:
-
-```bash
-kubectl exec $WORKER_POD -- env | grep KAFKA_USERNAME
-kubectl exec $WORKER_POD -- env | grep KAFKA_PASSWORD
-```
-
-Verify credentials are correct in your Kafka cluster.
-
-**Connection timeout:**
-
-```python
-kafka.errors.KafkaTimeoutError: KafkaTimeoutError
-```
+| Error | What to check |
+|-------|---------------|
+| `NoBrokersAvailable` | The credentials, `KAFKA_USERNAME` and `KAFKA_PASSWORD` |
+| `KafkaTimeoutError` | The address of the bootstrap servers, and that network policies allow egress to Kafka |
+| `SASL_AUTHENTICATION_FAILED` | That `KAFKA_SECURITY_PROTOCOL_CONFIG` matches the setup of your Kafka cluster |
 
 Check network connectivity:
 
@@ -278,26 +221,6 @@ kubectl exec $WORKER_POD -- python -c \
   "import socket; socket.create_connection(('kafka-broker1', 9092), 5); print('ok')"
 ```
 
-Verify:
+## Related guides
 
-- Bootstrap servers address is correct
-- Network policies allow egress to Kafka
-- Kafka cluster is reachable from Kubernetes
-
-**Wrong protocol:**
-
-```python
-kafka.errors.BrokerResponseError: SASL_AUTHENTICATION_FAILED
-```
-
-Verify `KAFKA_SECURITY_PROTOCOL_CONFIG` matches your Kafka cluster setup:
-
-```bash
-kubectl exec $WORKER_POD -- env | grep KAFKA_SECURITY_PROTOCOL_CONFIG
-```
-
-## What's next
-
-- **[Inject secrets](../security/inject-secrets.md)** — Manage Kafka credentials using Kubernetes secrets
-- **[Scale worker replicas](../scaling/scale-workers.md)** — Size workers for high Kafka throughput
-- **[Configure resources](configure-resources.md)** — Ensure pods have enough resources for Kafka connections
+- [Inject secrets](../security/inject-secrets.md): other ways to pass credentials to test pods

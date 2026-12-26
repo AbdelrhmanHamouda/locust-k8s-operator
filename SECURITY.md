@@ -2,8 +2,6 @@
 
 ## Supported Versions
 
-We release security updates for the following versions:
-
 | Version | Supported          |
 | ------- | ------------------ |
 | 2.x     | :white_check_mark: |
@@ -13,16 +11,9 @@ Version 1.x (Java operator) is no longer maintained. Please upgrade to version 2
 
 ## Reporting a Vulnerability
 
-We take the security of the Locust Kubernetes Operator seriously. If you discover a security vulnerability, please report it responsibly.
-
 ### Preferred Method: GitHub Security Advisories
 
-The preferred way to report security vulnerabilities is through [GitHub Security Advisories](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/advisories/new).
-
-This allows us to:
-- Discuss the vulnerability privately
-- Work on a fix before public disclosure
-- Coordinate the release and announcement
+Please report vulnerabilities through [GitHub Security Advisories](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/advisories/new), so that they can be discussed and fixed in private before disclosure.
 
 ### Alternative: Private Email
 
@@ -30,19 +21,17 @@ If you prefer email or cannot use GitHub Security Advisories, please contact the
 
 ### What to Include
 
-When reporting a vulnerability, please include:
-
-1. **Description**: A clear description of the vulnerability
-2. **Impact**: What an attacker could achieve by exploiting it
-3. **Reproduction**: Step-by-step instructions to reproduce the issue
-4. **Affected versions**: Which versions are vulnerable
-5. **Suggested fix** (optional): If you have ideas for remediation
+1. A description of the vulnerability
+2. What an attacker could achieve with it
+3. Steps to reproduce it
+4. The affected versions
+5. Your ideas for a fix, if you have any
 
 ### Response Timeline
 
 - **Initial response**: Within 48 hours of report
 - **Status update**: Within 7 days with assessment and next steps
-- **Fix timeline**: Depends on severity; critical issues prioritized immediately
+- **Fix**: Depends on severity, see [CVE Remediation](#cve-remediation)
 
 ## Scope
 
@@ -54,19 +43,10 @@ Security reports should relate to:
 - Dependencies (Go modules, container base images)
 
 Out of scope:
+
 - Issues in Locust itself (report to [locustio/locust](https://github.com/locustio/locust))
 - Issues in Kubernetes core (report to [kubernetes/kubernetes](https://github.com/kubernetes/kubernetes))
 - General usage questions (use GitHub Discussions or Issues)
-
-## Security Best Practices
-
-When deploying the operator, we recommend:
-
-1. **Least Privilege RBAC**: The Helm chart provides minimal required permissions by default
-2. **Read-only Root Filesystem**: Enabled by default in the operator Pod
-3. **Network Policies**: Consider adding NetworkPolicy resources to restrict operator traffic
-4. **Image and Chart Verification**: From version 2.4.0 on, check the image's and chart's [attestations and signature](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#verify-the-operator-image-and-chart), and pin the image by digest
-5. **Keep Updated**: Regularly update to the latest patch version for security fixes
 
 ## Disclosure Policy
 
@@ -77,56 +57,30 @@ Once a security fix is released:
 3. Credit will be given to the reporter (unless anonymity is requested)
 4. CVE assignment will be requested for critical or high-severity issues
 
-We follow a coordinated disclosure approach, allowing time for users to update before full public disclosure.
+We allow time for users to update before full public disclosure.
 
 ## Vulnerability Scanning & CVE Management
 
 ### Automated Security Scanning
 
-We maintain continuous security monitoring through:
+- **Pull requests**: Trivy scans the operator image built in CI. A CRITICAL or HIGH vulnerability blocks the pull request
+- **Every day at 6 AM UTC**: Trivy scans the published `latest` image and opens a GitHub issue for new vulnerabilities
+- **Every week**: Dependabot updates Go modules, Docker base images and GitHub Actions
 
-1. **Pull Request Scans**: Every PR is automatically scanned with Trivy for CRITICAL and HIGH vulnerabilities
-   - Scans container images built during CI
-   - PRs are blocked if HIGH/CRITICAL vulnerabilities are detected
-   - Results uploaded to [GitHub Security tab](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/code-scanning)
+The results of the scans are in the [GitHub Security tab](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/code-scanning).
 
-2. **Daily Scheduled Scans**: Published `latest` Docker image is scanned daily at 6 AM UTC
-   - Auto-creates GitHub issues when new vulnerabilities are found
-   - Provides early warning for newly disclosed CVEs
-   - Results tracked in Security tab
+### CVE Remediation
 
-3. **Dependabot Monitoring**: Automated dependency updates for:
-   - Go modules (weekly)
-   - Docker base images (weekly)
-   - GitHub Actions (weekly)
-   - Grouped updates for K8s, OpenTelemetry, and golang.org/x/* packages
+We assess a new CVE within 24 hours, and check whether it can be exploited in the operator. The fix depends on the severity:
 
-### CVE Remediation Process
+| Severity | Fix |
+| -------- | --- |
+| CRITICAL | Within 48 hours |
+| HIGH | Within 7 days |
+| MEDIUM | Within 30 days |
+| LOW | In the next regular release |
 
-When vulnerabilities are discovered:
-
-1. **Severity Assessment** (within 24 hours)
-   - Review GitHub Security tab for CVE details
-   - Assess impact on operator functionality
-   - Determine if vulnerability is exploitable in our context
-
-2. **Remediation Timeline** (based on severity)
-   - **CRITICAL**: Fix within 48 hours
-   - **HIGH**: Fix within 7 days
-   - **MEDIUM**: Fix within 30 days
-   - **LOW**: Fix in next regular release
-
-3. **Fix & Release**
-   - Update affected dependencies or Go version
-   - Run full test suite to verify compatibility
-   - Build and scan new image to confirm CVEs resolved
-   - Release updated Helm chart with new image version
-   - Document fixes in release notes
-
-4. **Communication**
-   - Security fixes mentioned prominently in release notes
-   - GitHub Security Advisory created for significant CVEs
-   - Users notified via GitHub Releases
+The fix is a new release of the image and the chart. The release notes mention it.
 
 ### Base Image
 
@@ -136,29 +90,12 @@ The `Dockerfile` is only for local builds. It uses `gcr.io/distroless/static:non
 
 ### False Positive Management
 
-If a reported vulnerability is a false positive or does not affect our usage:
-
-1. Document justification in `.trivyignore` with expiry date
-2. Add comment explaining why it's safe to ignore
-3. Set review date (typically 3-6 months)
-4. Re-evaluate on review date
-
-Example `.trivyignore` entry:
-```
-# CVE-2024-1234: False positive, function not used in operator code
-# Review date: YYYY-MM-DD
-CVE-2024-1234
-```
+If a reported vulnerability is a false positive or does not affect our usage, we add it to `.trivyignore` with the reason and a review date, typically 3 to 6 months later.
 
 ### Verifying Security Status
 
-Check current security status:
+To scan the published image yourself:
 
 ```bash
-# Scan published image
-docker pull lotest/locust-k8s-operator:latest
 trivy image lotest/locust-k8s-operator:latest --severity CRITICAL,HIGH
-
-# View GitHub Security alerts
-# Visit: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/code-scanning
 ```

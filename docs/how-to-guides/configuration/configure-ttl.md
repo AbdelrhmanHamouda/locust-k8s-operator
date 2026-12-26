@@ -10,25 +10,20 @@ tags:
 
 # Configure automatic cleanup with TTL
 
-Automatically clean up finished master and worker jobs and their pods after tests complete using Kubernetes TTL (time-to-live).
-
-## Prerequisites
-
-- Kubernetes 1.29+ (operator minimum; the TTL controller itself is GA since Kubernetes 1.23)
-- Locust Kubernetes Operator installed
+Kubernetes can delete finished master and worker jobs, and their pods, after a time that you set (TTL, time-to-live). By default, the operator sets no TTL.
 
 ## What gets cleaned up
 
-When TTL is configured:
+- **Deleted:** Master and worker Jobs and their Pods
+- **Kept:** LocustTest CR, ConfigMaps, Secrets, Services
 
-- ✓ **Cleaned up:** Master and worker Jobs and their Pods
-- ✗ **Kept:** LocustTest CR, ConfigMaps, Secrets, Services
+You can still review the status of the test with `kubectl get locusttest`. The phase of a finished test does not change when its jobs are deleted.
 
-This allows you to review test results (via `kubectl get locusttest`) while automatically removing resource-consuming pods.
+The countdown starts when the job finishes, not when it starts.
 
 ## Set TTL via Helm values
 
-Configure TTL for all tests during operator installation:
+The value applies to all tests:
 
 ```yaml
 # values.yaml
@@ -44,23 +39,12 @@ helm upgrade --install locust-operator locust-k8s-operator/locust-k8s-operator \
   -f values.yaml
 ```
 
-All LocustTest resources will inherit this TTL value.
-
-## Set TTL via CLI
-
-Override TTL at installation time:
-
-```bash
-helm install locust-operator locust-k8s-operator/locust-k8s-operator \
-  --namespace locust-system \
-  --set locustPods.ttlSecondsAfterFinished=7200  # 2 hours
-```
-
 ## Common TTL values
 
 | Value | Duration | Use case |
 |-------|----------|----------|
 | `0` | Immediate | When you only need the phase of the test. [Logs are lost](#ttl-of-0) |
+| `60` | 1 minute | The minimum for CI/CD, so that the pipeline can collect the logs with `kubectl logs` |
 | `300` | 5 minutes | Quick tests where results are exported immediately |
 | `3600` | 1 hour | Standard tests with manual result review |
 | `7200` | 2 hours | Long tests with delayed result analysis |
@@ -80,154 +64,26 @@ Know the limits before you use it:
 
 ## Disable TTL
 
-To disable automatic cleanup:
+Leave the value empty, which is the default:
 
 ```yaml
 # values.yaml
 locustPods:
-  ttlSecondsAfterFinished: ""  # Empty string disables TTL
+  ttlSecondsAfterFinished: ""
 ```
 
-Or omit the field entirely:
+Jobs and pods then stay until you delete the test:
 
-```yaml
-# values.yaml
-locustPods:
-  # ttlSecondsAfterFinished not set - no TTL
+```bash
+kubectl delete locusttest my-test
 ```
-
-Without TTL, jobs and pods persist until manually deleted.
 
 ## Verify TTL configuration
 
-Check that TTL is set on created jobs:
-
 ```bash
-# Run a test
-kubectl apply -f locusttest.yaml
-
-# Check master job TTL
 kubectl get job my-test-master -o yaml | grep ttlSecondsAfterFinished
-```
-
-Expected output:
-
-```yaml
-ttlSecondsAfterFinished: 3600
-```
-
-## Watch automatic cleanup
-
-Monitor cleanup in action:
-
-```bash
-# List all jobs with timestamps
-kubectl get jobs -o wide --watch
-
-# After TTL expires, jobs transition to deleted
-```
-
-Verify cleanup occurred:
-
-```bash
-# Jobs should be gone after TTL
-kubectl get jobs -l performance-test-name=my-test
-
-# Pods should also be gone
-kubectl get pods -l performance-test-name=my-test
-
-# But CR still exists
-kubectl get locusttest my-test
-```
-
-## Example: CI/CD with automatic cleanup
-
-For CI/CD pipelines, use a short TTL to allow time for log collection:
-
-```yaml
-# values.yaml
-locustPods:
-  ttlSecondsAfterFinished: 60  # Clean up 60 seconds after completion
-```
-
-!!! warning "Avoid `ttlSecondsAfterFinished: 0` in CI/CD"
-    Setting TTL to `0` creates a race condition: Kubernetes may delete the job and its
-    pods before your pipeline can collect logs with `kubectl logs`. Use at least `60`
-    seconds to give your pipeline time to retrieve results.
-
-In your pipeline:
-
-```bash
-# Run the test
-kubectl apply -f locusttest.yaml
-
-# Wait until the test has passed or failed
-kubectl wait --for=condition=TestCompleted \
-  locusttest/ci-test --timeout=10m
-
-# Collect results within the 60-second TTL window
-kubectl logs job/ci-test-master > results.log
-
-# Fail the pipeline unless the test passed
-test "$(kubectl get locusttest ci-test -o jsonpath='{.status.phase}')" = "Succeeded"
-
-# Jobs and pods will be cleaned up after the TTL expires
-# CR persists for historical tracking
-```
-
-## Example: Development with manual cleanup
-
-During development, disable TTL to inspect pods:
-
-```yaml
-# values.yaml
-locustPods:
-  ttlSecondsAfterFinished: ""  # Disable automatic cleanup
-```
-
-Clean up manually when done:
-
-```bash
-# Delete just the test
-kubectl delete locusttest my-test
-
-# Or delete all test resources
-kubectl delete locusttest --all
 ```
 
 ## Backward compatibility
 
-The Helm chart still reads the old configuration path:
-
-```yaml
-# Old path (deprecated)
-config:
-  loadGenerationJobs:
-    ttlSecondsAfterFinished: 3600
-
-# New path (recommended)
-locustPods:
-  ttlSecondsAfterFinished: 3600
-```
-
-If both are set, the new path wins. Move the value to the new path and delete the old one.
-
-## How TTL works
-
-Kubernetes TTL controller monitors finished jobs:
-
-1. Test completes (phase: Succeeded or Failed)
-2. Job transitions to finished state
-3. TTL countdown starts
-4. After TTL seconds, controller deletes job
-5. Cascading deletion removes dependent pods
-
-The phase of a finished test does not change when its jobs are deleted.
-
-**Important:** TTL countdown starts when the job finishes, not when it starts.
-
-## What's next
-
-- **[Scale worker replicas](../scaling/scale-workers.md)** — Size tests appropriately to minimize wasted resources
-- **[Configure resources](configure-resources.md)** — Set resource limits to prevent cluster exhaustion
-- **[Configure OpenTelemetry](../observability/configure-opentelemetry.md)** — Export metrics before cleanup
+The chart still reads the old path `config.loadGenerationJobs.ttlSecondsAfterFinished`. Move the value to `locustPods.ttlSecondsAfterFinished` and delete the old one. See [Backward Compatibility](../../helm_deploy.md#backward-compatibility) for which one wins if both are set.

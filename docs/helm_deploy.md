@@ -11,11 +11,9 @@ tags:
 
 # HELM Deployment Guide
 
-This guide provides comprehensive instructions for deploying the Locust Kubernetes Operator using its official Helm chart.
+## Installation
 
-## :material-run-fast: Quick Start
-
-For experienced users, here are the essential commands to get the operator running:
+You need a Kubernetes cluster, version 1.29 or newer, and [Helm 3](https://helm.sh/docs/intro/install/).
 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
@@ -24,83 +22,21 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system --create-namespace
 ```
 
-## :material-download-box-outline: Installation
+To change the [configuration](#configuration), put your values in a file and add `-f my-values.yaml` to the command:
 
-### :material-check-circle-outline: Prerequisites
-
-*   A running Kubernetes cluster (e.g., Minikube, GKE, EKS, AKS).
-*   [Helm 3](https://helm.sh/docs/intro/install/) installed on your local machine.
-
-### :material-source-repository: Step 1: Add the Helm Repository
-
-First, add the Locust Kubernetes Operator Helm repository to your local Helm client:
-
-```bash
-helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
+```yaml
+# my-values.yaml
+locustPods:
+  resources:
+    limits:
+      cpu: "2000m"
+      memory: "2048Mi"
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
 ```
 
-Next, update your local chart repository cache to ensure you have the latest version:
-
-```bash
-helm repo update
-```
-
-### :material-package-variant-closed: Step 2: Install the Chart
-
-You can install the chart with a release name of your choice (e.g., `locust-operator`).
-
-**Default Installation:**
-
-To install the chart with the default configuration, run:
-
-```bash
-helm install locust-operator locust-k8s-operator/locust-k8s-operator \
-  --namespace locust-system --create-namespace
-```
-
-**Installation with a Custom Values File:**
-
-For more advanced configurations, it's best to use a custom `values.yaml` file. Create a file named `my-values.yaml` and add your overrides:
-
-=== "v2 Helm Values (Recommended)"
-
-    ```yaml
-    # my-values.yaml
-    replicaCount: 2
-    
-    locustPods:
-      resources:
-        limits:
-          cpu: "2000m"
-          memory: "2048Mi"
-        requests:
-          cpu: "500m"
-          memory: "512Mi"
-    ```
-
-=== "v1 Helm Values (Deprecated)"
-
-    ```yaml
-    # my-values.yaml (old format - deprecated, still works)
-    replicaCount: 2
-    
-    config:
-      loadGenerationPods:
-        resource:
-          cpuLimit: "2000m"
-          memLimit: "2048Mi"
-    ```
-
-Then, install the chart, specifying your custom values file and a target namespace:
-
-```bash
-helm install locust-operator locust-k8s-operator/locust-k8s-operator \
-  --namespace locust-system \
-  --create-namespace \
-  -f my-values.yaml
-```
-
-### :material-package-variant: Alternative: Install from the OCI Registry
+### Alternative: Install from the OCI Registry
 
 From version 2.4.0 on, the same chart package is also published as an OCI artifact on `ghcr.io`, signed with cosign. There is no repository to add:
 
@@ -114,13 +50,11 @@ To upgrade, pass the same `oci://` URL to `helm upgrade`. Older versions are onl
 
 To check the signature before you install, see [Verify the operator image and chart](./security.md#verify-the-operator-image-and-chart).
 
-### :material-test-tube: Pre-releases
+### Pre-releases
 
 Release candidates, such as `2.4.0-rc.1`, are published to the same places. Helm only picks one if you ask for it with `--devel` or an exact `--version`.
 
-## :material-check-decagram-outline: Verifying the Installation
-
-After installation, you can verify that the operator is running correctly by checking the pods in the target namespace:
+## Verifying the Installation
 
 ```bash
 kubectl get pods -n locust-system
@@ -134,12 +68,9 @@ To view the operator's logs, run:
 kubectl logs -f -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
 ```
 
-## :material-tune: Configuration
+## Configuration
 
-The following tables list the configurable parameters of the Locust Operator Helm chart and their default values.
-
-!!! info "v2.0 Changes"
-    The v2 Helm chart has been updated for the Go operator. Java-specific settings (Micronaut, JVM) have been removed. The v1 `config.*` settings still work but are deprecated, see [Backward Compatibility](#backward-compatibility).
+The `config.*` values of the v1 chart still work but are deprecated, see [Backward Compatibility](#backward-compatibility).
 
 ### Deployment Settings
 
@@ -167,8 +98,6 @@ The following tables list the configurable parameters of the Locust Operator Hel
 | `serviceAccount.annotations` | Annotations to add to the service account. | `{}` |
 
 ### Operator Resources
-
-The Go operator requires significantly fewer resources than the Java version:
 
 | Parameter | Description | Default |
 |---|---|---|
@@ -228,8 +157,8 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 !!! warning "Switching `webhook.enabled` from `true` to `false`"
     The CRD's `spec.conversion` block is removed on the upgrade, so any v1
     LocustTest CRs that haven't already been migrated to v2 become
-    unreadable. Migrate stored v1 resources first — see the [Migration
-    Guide](./migration.md).
+    unreadable. [Migrate stored v1 resources
+    first](./migration.md#switching-webhookenabled-from-true-to-false-crd-downgrade).
 
 ### Locust Pod Configuration
 
@@ -238,14 +167,14 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 | `locustPods.resources.requests.cpu` | CPU request for Locust pods. | `250m` |
 | `locustPods.resources.requests.memory` | Memory request for Locust pods. | `128Mi` |
 | `locustPods.resources.requests.ephemeralStorage` | Ephemeral storage request for Locust pods. | `30M` |
-| `locustPods.resources.limits.cpu` | CPU limit for Locust pods. Set to `""` to unbind. | `1000m` |
-| `locustPods.resources.limits.memory` | Memory limit for Locust pods. Set to `""` to unbind. | `1024Mi` |
+| `locustPods.resources.limits.cpu` | CPU limit for Locust pods. `""` means the default. To run without a limit, [set the resources in the LocustTest](how-to-guides/configuration/configure-resources.md#disable-cpu-limits-for-performance-tests). | `1000m` |
+| `locustPods.resources.limits.memory` | Memory limit for Locust pods. `""` means the default. To run without a limit, [set the resources in the LocustTest](how-to-guides/configuration/configure-resources.md#disable-cpu-limits-for-performance-tests). | `1024Mi` |
 | `locustPods.resources.limits.ephemeralStorage` | Ephemeral storage limit for Locust pods. | `50M` |
 | `locustPods.masterResources` | Role-specific resources for master Locust containers. When set, overrides `locustPods.resources` for the master. | `{}` |
 | `locustPods.workerResources` | Role-specific resources for worker Locust containers. When set, overrides `locustPods.resources` for workers. | `{}` |
 | `locustPods.affinityInjection` | Enable affinity injection from CRs. | `true` |
 | `locustPods.tolerationsInjection` | Enable tolerations injection from CRs. | `true` |
-| `locustPods.runtimeClassName` | Default `runtimeClassName` (e.g. `gvisor`) applied to generated Locust master/worker pods when the CR does not set `scheduling.runtimeClassName`. Empty means the cluster default runtime. A default, not an enforcement boundary — CRs can override it or opt out with `runtimeClassName: ""`. Invalid values fail operator startup. | `""` |
+| `locustPods.runtimeClassName` | Default `runtimeClassName` (e.g. `gvisor`) applied to generated Locust master/worker pods when the CR does not set `scheduling.runtimeClassName`. Empty means the cluster default runtime. A default, not an enforcement boundary: CRs can override it or opt out with `runtimeClassName: ""`. Invalid values fail operator startup. | `""` |
 
 ### Metrics Exporter
 
@@ -402,31 +331,24 @@ The Kafka keys `bootstrapServers` and `acl.enabled` also turn on the Kafka setti
     - `micronaut.*` - No Micronaut in Go operator
     - `livenessProbe.*` / `readinessProbe.*` - Fixed probes on `/healthz` and `/readyz`
 
-## :material-arrow-up-bold-box-outline: Upgrading the Chart
+## Upgrading the Chart
 
-To upgrade an existing release to a new version, use the `helm upgrade` command:
+Read the [upgrade notes](migration.md) of the new version first, then run:
 
 ```bash
+helm repo update
 helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system \
   -f my-values.yaml
 ```
 
-## :material-trash-can-outline: Uninstalling the Chart
-
-To uninstall and delete the `locust-operator` deployment, run:
+## Uninstalling the Chart
 
 ```bash
 helm uninstall locust-operator --namespace locust-system
 ```
 
-This command will remove all the Kubernetes components associated with the chart and delete the release.
-
 !!! danger "This also deletes every LocustTest in the cluster"
     The CRD is part of the chart. Uninstalling it deletes all LocustTests in all namespaces, together with their Jobs, pods and logs.
 
     Save what you need, then delete the tests with `kubectl delete locusttests --all --all-namespaces` while the operator still runs. Otherwise the deletion can hang, because nothing is left to remove the operator's finalizer.
-
-## :material-arrow-right-bold-box-outline: Next Steps
-
-Once the operator is installed, you're ready to start running performance tests! Head over to the [Getting Started](./getting_started/index.md) guide to learn how to deploy your first `LocustTest`.

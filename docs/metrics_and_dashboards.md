@@ -11,44 +11,22 @@ tags:
 
 # Metrics & Dashboards
 
+A test delivers its metrics in one of two ways:
 
-## :material-chart-timeline: OpenTelemetry Metrics & Traces
+- **Prometheus exporter sidecar**: the default. See [Locust Test Metrics](#locust-test-metrics).
+- **OpenTelemetry**: Locust sends traces and metrics to an OpenTelemetry Collector. The sidecar is then not deployed.
 
-!!! info "New in v2.0"
-    Native OpenTelemetry support is available in the v2 API.
+The operator also has [metrics of its own](#operator-metrics).
 
-### Native OpenTelemetry Support
+## OpenTelemetry Metrics & Traces
 
-Locust 2.42.4 and later can export traces and metrics with OpenTelemetry, and the operator can configure this. The metrics exporter sidecar is then not deployed. The official Locust images don't contain the OpenTelemetry packages, so you need [an image of your own](how-to-guides/observability/configure-opentelemetry.md#prerequisites). Without them there are no metrics at all.
+Locust 2.42.4 and later can export traces and metrics with OpenTelemetry, and the operator can configure this. The official Locust images don't contain the OpenTelemetry packages, so you need [an image of your own](how-to-guides/observability/configure-opentelemetry.md#prerequisites). Without them there are no metrics at all.
 
-### Configuring OTel
-
-Enable OpenTelemetry in your LocustTest CR:
-
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: otel-test
-spec:
-  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 5
-  observability:
-    openTelemetry:
-      enabled: true
-      endpoint: "http://otel-collector.monitoring:4317"
-      protocol: "grpc"
-```
-
-See [Configure OpenTelemetry integration](how-to-guides/observability/configure-opentelemetry.md) for detailed configuration options.
+See [Configure OpenTelemetry integration](how-to-guides/observability/configure-opentelemetry.md) for the settings of the LocustTest.
 
 ### OTel Collector Setup
 
-For a complete observability setup, deploy an OTel Collector. Example configuration:
+You need a collector that receives the data. Example configuration:
 
 ```yaml
 # otel-collector-config.yaml
@@ -78,14 +56,13 @@ service:
       exporters: [otlphttp]
 ```
 
-!!! tip
-    The Helm chart includes an optional OTel Collector deployment. Enable it with `otelCollector.enabled: true`.
+The Helm chart can [deploy a collector](helm_deploy.md#opentelemetry-collector-optional) for you.
 
 ---
 
-## :material-robot-outline: Operator Metrics
+## Operator Metrics
 
-The Go operator can expose controller-runtime metrics (disabled by default). When enabled, metrics are served on the configured port (default: 8080):
+The operator can expose controller-runtime metrics at `/metrics`. They are off by default. The default port is 8080:
 
 | Metric | Description |
 |--------|-------------|
@@ -94,8 +71,6 @@ The Go operator can expose controller-runtime metrics (disabled by default). Whe
 | `controller_runtime_reconcile_time_seconds` | Reconciliation duration |
 | `workqueue_depth` | Current queue depth |
 | `workqueue_adds_total` | Items added to queue |
-
-These metrics can be scraped by Prometheus using the standard `/metrics` endpoint on the operator pod.
 
 ### Enabling Operator Metrics
 
@@ -177,8 +152,6 @@ The token is read from a file in the Prometheus pod. If your Prometheus sets `ar
 
 ### Operator Metrics Queries
 
-Useful PromQL queries for operator monitoring:
-
 ```promql
 # Reconciliation rate (per second)
 rate(controller_runtime_reconcile_total[5m])
@@ -199,32 +172,11 @@ rate(workqueue_adds_total[5m])
 
 ---
 
-## :material-chart-box-outline: Locust Test Metrics
-
-!!! warning "Two Metrics Approaches - Choose One"
-    The operator provides **two mutually exclusive** methods for collecting Locust test metrics:
-    
-    **1. Prometheus Exporter Sidecar** (default, v1 & v2 API)
-    
-    - Uses `containersol/locust_exporter` sidecar on port 9646
-    - Exposes Prometheus-formatted metrics
-    - Works with Prometheus scraping
-    - Documented in this section below
-    
-    **2. Native OpenTelemetry** (v2 API only)
-    
-    - Locust exports directly via OTLP protocol
-    - No sidecar container needed
-    - Metrics sent to OTel Collector
-    - See [OpenTelemetry section above](#opentelemetry-metrics-traces)
-    
-    **When OTel is enabled, the exporter sidecar is NOT deployed.** All Prometheus exporter documentation below only applies to **non-OTel mode**.
+## Locust Test Metrics
 
 ### Metrics Exporter Sidecar (Non-OTel Mode)
 
-When OpenTelemetry is **not** enabled, the operator automatically injects a Prometheus metrics exporter sidecar into the Locust master pod. This exporter scrapes Locust's built-in stats endpoint and exposes metrics in Prometheus format.
-
-**What the Operator Creates Automatically**:
+When OpenTelemetry is **not** enabled, the operator adds a Prometheus exporter to the Locust master pod. It reads the statistics from Locust's web UI. The operator creates:
 
 1. **Metrics Exporter Sidecar Container**:
    - Image: `containersol/locust_exporter:v0.5.2`
@@ -273,7 +225,7 @@ One monitor covers all tests, including those you create later. Enable one of th
 
 Both collect the same metrics. Use the ServiceMonitor unless your Prometheus is set up for PodMonitors only. The chart refuses to enable both, because every test would be scraped twice. For the same reason, don't combine a monitor with a scrape job that follows the `prometheus.io/scrape` annotation.
 
-Good to know:
+How the monitors behave:
 
 - **Namespaces**: the monitor looks for tests in all namespaces. With `k8s.clusterRole.enabled: false` it only looks in the release namespace, like the operator.
 - **Test name**: every series gets a `performance_test_name` label, so you can filter by test. Tests in different namespaces can have the same name, so filter by `namespace` as well.
@@ -281,7 +233,7 @@ Good to know:
 - **Interval**: the default is `15s`. A test shorter than the interval may not be scraped at all.
 - **Older tests**: the monitors don't find tests that operator 2.3.1 or older created. See [Tests from before the upgrade](#tests-from-before-the-upgrade).
 - **PodMonitor and init containers**: the exporter runs as a native sidecar, which is an init container with `restartPolicy: Always`. Prometheus discovers init container ports since 2.11.
-- **OpenTelemetry mode**: these tests have no exporter and no metrics port, so there is nothing to scrape. Collect their metrics through your OTel Collector.
+- **OpenTelemetry mode**: these tests have no exporter, so there is nothing to scrape.
 
 #### Tests from before the upgrade
 
@@ -327,7 +279,7 @@ spec:
 
 ### Available Locust Metrics
 
-The exporter provides these key metrics from Locust. All of them are gauges: the exporter copies the current value from Locust on each scrape.
+The exporter provides these metrics, among others. All of them are gauges: the exporter copies the current value from Locust on each scrape.
 
 | Metric | Labels | Description |
 |--------|--------|-------------|
@@ -362,8 +314,6 @@ For the complete list, see the [locust_exporter documentation](https://github.co
 - **The final numbers need one more scrape.** Set `autoquit.timeout` of the master to more than the scrape interval, otherwise Locust can exit before Prometheus reads them. The default is 60 seconds.
 
 ### Locust Metrics Queries
-
-Useful PromQL queries for load test monitoring:
 
 ```promql
 # Total request rate across all endpoints
@@ -401,17 +351,6 @@ When you scrape with one of the chart's monitors, add `namespace="<namespace>"` 
 
 ### Integration Examples
 
-The metrics are automatically exposed by the operator-created Service and pod annotations. Simply configure your monitoring tools to discover them:
-
-**Prometheus Operator**: Enable one of the chart's monitors, as described in [Scraping Tests with the Prometheus Operator](#scraping-tests-with-the-prometheus-operator).
-
-**Prometheus**: Configure Kubernetes service discovery to scrape pods with `prometheus.io/scrape: "true"` annotation. The operator adds these annotations automatically - no manual configuration of individual tests needed.
-
-**Grafana**: Connect to your Prometheus datasource and create dashboards using the PromQL queries above. Import panels from existing [Locust dashboard examples](https://grafana.com/grafana/dashboards/?search=locust).
-
-**NewRelic**: Deploy a Prometheus agent configured to scrape Kubernetes pods with `prometheus.io/scrape: true` and forward metrics to NewRelic. See [Issue #118](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/118) for production deployment patterns.
-
-**DataDog**: Configure the DataDog agent's Prometheus integration to auto-discover and scrape pods with `prometheus.io/*` annotations. The DataDog agent automatically finds operator-created test pods.
-
-!!! tip "Production Deployment"
-    For large-scale deployments, see [Issue #118](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/118) which documents production patterns used with thousands of tests in NewRelic and DataDog environments.
+- **Prometheus**: use one of the [chart's monitors](#scraping-tests-with-the-prometheus-operator), or a scrape job that follows the `prometheus.io/scrape: "true"` annotation.
+- **Grafana**: build a dashboard with the queries above, or start from one of the existing [Locust dashboards](https://grafana.com/grafana/dashboards/?search=locust).
+- **New Relic and Datadog**: let the Prometheus agent or integration discover pods by the `prometheus.io/*` annotations. [Issue #118](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/118) describes set-ups that run thousands of tests.

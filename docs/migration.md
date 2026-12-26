@@ -10,11 +10,11 @@ tags:
 
 # Upgrade Notes
 
-Per-release upgrade and migration notes, newest first.
+Newest first:
 
-- [v2.3 → v2.4 (test lifecycle)](#v23-v24-test-lifecycle) — a deleted Job fails the test instead of running it again, new failure reasons, status in `locust.io/v1`, TTL of 0
-- [v2.2 → v2.2.2 (webhook default flip)](#v22-v222-webhook-default-flip) — `ENABLE_WEBHOOKS` deprecation, `--enable-webhooks` flag, mandatory `--webhook-cert-path`
-- [v1 → v2 (Java/Go rewrite)](#v1-v2-javago-rewrite) — full rewrite walkthrough, including the CRD storedVersions caveat for downgrades
+- [v2.3 → v2.4 (test lifecycle)](#v23-v24-test-lifecycle): a deleted Job fails the test instead of running it again, new failure reasons, status in `locust.io/v1`, TTL of 0
+- [v2.2 → v2.2.2 (webhook default flip)](#v22-v222-webhook-default-flip): `ENABLE_WEBHOOKS` deprecation, `--enable-webhooks` flag, mandatory `--webhook-cert-path`
+- [v1 → v2 (Java/Go rewrite)](#v1-v2-javago-rewrite): moving from the Java operator, and back
 
 ---
 
@@ -45,92 +45,16 @@ Tests that are running during the upgrade carry on. If a Job finishes and its TT
 
 ## v2.2 → v2.2.2 (webhook default flip)
 
-### Recovering from a crashlooping v2.2.0 / v2.2.1 install
+A fresh install of 2.2.0 or 2.2.1 crashes with `open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory` ([issue #317](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/317)). [Upgrade the chart](helm_deploy.md#upgrading-the-chart) to fix it. If `helm upgrade --wait` times out because the old pod is not Ready, run `kubectl -n locust-system rollout restart deploy/locust-operator`.
 
-If your operator pod is currently in `CrashLoopBackOff` with this error:
+With the chart there is nothing else to do. The following only matters if you run the binary directly or with your own Kustomize or Argo CD overlays:
 
-```
-ERROR setup problem running manager {"error": "open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory"}
-```
+- **`--enable-webhooks` replaces `ENABLE_WEBHOOKS`.** The environment variable is [deprecated](api_reference.md#deprecated-environment-variables) but still works. An empty value is now ignored. Before, it turned the webhooks on. If you set both, the flag wins.
+- **Webhooks are off by default.** Before, they were on if `ENABLE_WEBHOOKS` was not set. Pass `--enable-webhooks=true` to keep them.
+- **`--webhook-cert-path` is mandatory with `--enable-webhooks=true`.** Without it, the operator exits at startup.
+- **`--webhook-cert-wait-timeout` limits the wait for the certificate files.** The default is `2m`, then the operator exits with an error. Before, it waited without a limit. `0` still does that.
 
-— this is [issue #317](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/317).
-A `helm upgrade` to v2.2.2 fixes it:
-
-```bash
-helm repo update
-helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
-  --version 2.2.2 \
-  --namespace locust-system \
-  --reuse-values
-```
-
-If `helm upgrade --wait` times out because the old pod is not Ready, force a
-new ReplicaSet rollout: `kubectl -n locust-system rollout restart deploy/locust-operator`.
-
-### Webhook configuration: env var → flag
-
-The operator binary previously gated webhook registration on the
-`ENABLE_WEBHOOKS` environment variable, which the Helm chart set from
-`.Values.webhook.enabled`. As of v2.2.2 this is replaced by an explicit
-`--enable-webhooks` command-line flag. The chart's `deployment.yaml` now
-passes `--enable-webhooks={{ .Values.webhook.enabled }}` directly.
-
-**For chart users**: no action required. `helm upgrade` rolls out the new
-flag automatically.
-
-**For users running the binary directly or with custom Kustomize / ArgoCD
-overlays that set `ENABLE_WEBHOOKS`**: the env var still works as a
-deprecated alias, and the binary logs a deprecation warning each time it
-starts. Migrate to `--enable-webhooks=true|false`, because a future release
-will remove the env var. Empty values (`ENABLE_WEBHOOKS=""`)
-are now ignored — the prior `envVal != "false"` check would have silently
-enabled webhooks on a typo. Valid values are those accepted by Go's
-`strconv.ParseBool`: `1`/`t`/`T`/`TRUE`/`true`/`True` and the matching false
-forms. Anything else is logged and ignored.
-
-When both are set, the explicit flag wins.
-
-### Breaking: `--enable-webhooks` default is now `false`
-
-The binary default flipped from on (the master `os.Getenv("ENABLE_WEBHOOKS") != "false"`
-check defaulted to enabled when the env var was unset) to off (the new flag
-default is `false`). The Helm chart was already explicit, so chart users see
-no behaviour change.
-
-This affects you only if you run the binary **directly** (no chart) or via
-**kustomize without the webhook overlay** — your install loses admission
-webhooks unless you pass `--enable-webhooks=true` (or set the env var).
-
-### Breaking: `--webhook-cert-path` is now mandatory when webhooks are on
-
-If you pass `--enable-webhooks=true` (or `ENABLE_WEBHOOKS=true`) without
-`--webhook-cert-path`, the binary now exits at startup with:
-
-```
---webhook-cert-path is required when --enable-webhooks=true
-```
-
-Master silently fell back to controller-runtime's default temp dir, which is
-the regression vector behind issue #317. The chart already passes
-`--webhook-cert-path=/tmp/k8s-webhook-server/serving-certs` whenever
-`webhook.enabled=true`, so chart users are unaffected.
-
-### Security posture: admission webhook is off by default
-
-The v2 ValidatingWebhook enforces invariants the reconciler does **not**
-re-check. With `webhook.enabled=false` (the default), CR authors can submit
-resources that bypass those checks. See [Security → Admission Webhook](./security.md#admission-webhook-defense-in-depth)
-for the invariants enforced and when to enable the webhook.
-
-### New flag: `--webhook-cert-wait-timeout`
-
-When webhooks are enabled, the operator polls for the cert files mounted by
-cert-manager. Previously this poll was unbounded — a misconfigured
-cert-manager would cause the operator to hang silently with no health probe
-registered yet. The new `--webhook-cert-wait-timeout` flag (default `2m`)
-bounds the wait and exits with a clear error message if certs never appear.
-Set to `0` to wait indefinitely (not recommended; a misconfigured cert path
-will hang the pod forever).
+With the webhooks off, the operator accepts LocustTests that the admission webhook would refuse. See [Admission Webhook](./security.md#admission-webhook-defense-in-depth) for what it checks and when to turn it on.
 
 ### Switching `webhook.enabled` from `true` to `false` (CRD downgrade)
 
@@ -149,11 +73,11 @@ unreadable because the apiserver no longer has a conversion route to `v2`.
 kubectl get crd locusttests.locust.io \
   -o jsonpath='{.status.storedVersions}'
 
-# 2. If "v1" is in the output, force every existing object to be re-stored
-#    at v2 by reading and re-applying it (apiserver writes back at the
-#    storage version):
+# 2. If "v1" is in the output, write every existing object back unchanged.
+#    The apiserver then stores it as v2. Don't add --force: it deletes and
+#    recreates the tests, which removes their Jobs and runs the load again.
 kubectl get locusttests.locust.io -A -o yaml \
-  | kubectl replace --force -f -
+  | kubectl replace -f -
 
 # 3. Then drop "v1" from storedVersions (kubectl can't do this directly;
 #    use a strategic-merge patch on /status):
@@ -172,27 +96,15 @@ Only after `storedVersions` contains `v2` alone is it safe to flip
 
 ## v1 → v2 (Java/Go rewrite)
 
-This guide helps existing users of the Locust Kubernetes Operator upgrade from v1 to v2. The v2 release is a complete rewrite in Go, bringing significant performance improvements and new features.
-
+Version 1 of the operator was written in Java. Version 2 is a rewrite in Go.
 
 ### Overview
-
-#### Why We Rewrote in Go
-
-The v2 operator was rewritten from Java to Go for several key reasons:
-
-| Aspect | Java (v1) | Go (v2) |
-|--------|-----------|---------|
-| **Memory footprint** | ~256MB | ~64MB |
-| **Startup time** | ~60 seconds | <1 second |
-| **Framework** | Java Operator SDK | Operator SDK / controller-runtime |
-| **Ecosystem alignment** | Minority | Majority of K8s operators |
 
 #### What Changes for Users
 
 - **API Version:** New `locust.io/v2` API with grouped configuration
 - **Backward Compatibility:** v1 CRs continue to work via automatic conversion
-- **New Features:** OpenTelemetry, secret injection, volume mounting, separate resource specs
+- **New Features:** [OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md), [environment variables from Secrets and ConfigMaps](how-to-guides/security/inject-secrets.md), [volume mounting](how-to-guides/configuration/mount-volumes.md), [separate resources for master and workers](how-to-guides/configuration/configure-resources.md)
 - **Helm Chart:** Updated values structure (the old `config.*` keys still work)
 
 #### Compatibility Guarantees
@@ -315,20 +227,6 @@ The v1 chart had no `kafka.enabled` switch. Setting `config.loadGenerationPods.k
 
 !!! warning "Charts 2.0.0 to 2.3.1 ignored most of these keys"
     In those versions the chart defaults replaced the `config.*` values, except for `ttlSecondsAfterFinished`. If your values file still has `config.*` keys, check them before you upgrade: from chart 2.4.0 they take effect again wherever the new key has its default value.
-
-#### Operator Resource Defaults
-
-The Go operator controller requires significantly fewer resources than the Java version:
-
-```yaml
-resources:
-  limits:
-    memory: 256Mi
-    cpu: 500m
-  requests:
-    memory: 64Mi
-    cpu: 10m
-```
 
 ---
 
@@ -485,78 +383,6 @@ While v1 CRs continue to work, migrating to v2 format is recommended to access n
 
 ---
 
-### Step 4: Leverage New Features
-
-After migrating to v2, you can use new features:
-
-#### OpenTelemetry Support
-
-```yaml
-spec:
-  observability:
-    openTelemetry:
-      enabled: true
-      endpoint: "http://otel-collector.monitoring:4317"
-      protocol: "grpc"
-```
-
-The Locust image needs the [OpenTelemetry packages](how-to-guides/observability/configure-opentelemetry.md#prerequisites).
-
-[:octicons-arrow-right-24: Learn more about OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md)
-
-#### Secret & ConfigMap Injection
-
-```yaml
-spec:
-  env:
-    secretRefs:
-      - name: api-credentials
-        prefix: "API_"
-    configMapRefs:
-      - name: app-config
-    variables:
-      - name: TARGET_HOST
-        value: "https://api.example.com"
-```
-
-[:octicons-arrow-right-24: Learn more about Environment Injection](how-to-guides/security/inject-secrets.md)
-
-#### Volume Mounting
-
-```yaml
-spec:
-  volumes:
-    - name: test-data
-      persistentVolumeClaim:
-        claimName: test-data-pvc
-  volumeMounts:
-    - name: test-data
-      mountPath: /data
-      target: both  # master, worker, or both
-```
-
-[:octicons-arrow-right-24: Learn more about Volume Mounting](how-to-guides/configuration/mount-volumes.md)
-
-#### Separate Resource Specs
-
-```yaml
-spec:
-  master:
-    resources:
-      requests:
-        memory: "256Mi"
-        cpu: "100m"
-  worker:
-    resources:
-      requests:
-        memory: "512Mi"
-        cpu: "500m"
-```
-
-[:octicons-arrow-right-24: Learn more about Separate Resources](api_reference.md)
-
----
-
 ### Troubleshooting
 
 #### Common Issues
@@ -597,10 +423,6 @@ kubectl logs -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
 ```bash
 kubectl auth can-i update locusttests/status --as=system:serviceaccount:locust-system:locust-operator
 ```
-
-#### How to Get Help
-
-- [GitHub Issues](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues)
 
 ---
 

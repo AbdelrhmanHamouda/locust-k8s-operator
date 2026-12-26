@@ -144,8 +144,6 @@ extra_css:
   - assets/stylesheets/extra.css
 
 extra_javascript:
-  - assets/javascripts/scroll-effects.js
-  - assets/javascripts/custom-announcements.js
   - assets/javascripts/schema-org.js
 
 # Customization
