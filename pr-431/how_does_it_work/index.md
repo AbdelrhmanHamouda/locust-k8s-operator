@@ -146,7 +146,7 @@ What Gets Validated
 - **Secret mount path conflicts**: Prevents users from mounting secrets into reserved paths like `/lotest/src` (where test files live)
 - **Volume name conflicts**: Blocks use of reserved volume names like `secret-*` or `locust-lib`
 - **OpenTelemetry configuration**: When OTel is enabled, the webhook enforces that `endpoint` is provided
-- **Worker startup**: The policy has to be known, and the timeout above 0
+- **Worker startup**: The policy has to be known. A timeout has to be above 0 and needs the policy `MasterReady`, which also needs the default master port
 - **Thresholds**: The master needs a `-f` argument that the operator can extend, and must not use the [names that thresholds need](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/#good-to-know)
 
 The webhook catches misconfigurations **before** they hit the controller, giving users immediate feedback with clear error messages. This design prevents invalid CRs from cluttering the cluster or causing cryptic pod errors.

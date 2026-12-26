@@ -380,8 +380,9 @@ kubectl wait locusttest/my-test --for=condition=TestCompleted --timeout=30m
 # Wait until the test has passed. If it fails, this waits until the timeout
 kubectl wait locusttest/my-test --for=jsonpath='{.status.phase}'=Succeeded --timeout=30m
 
-# Wait for condition
-kubectl wait locusttest/my-test --for=condition=Ready --timeout=5m
+# Wait until all resources are created. If the workers wait for the master, this
+# includes that wait, so use more than their startup timeout (default: 5m)
+kubectl wait locusttest/my-test --for=condition=Ready --timeout=10m
 
 # Print the reason, then check whether the test passed
 kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'

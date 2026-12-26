@@ -66,10 +66,10 @@ The v2 API provides a cleaner, grouped configuration structure with new features
 
 See [Start workers after the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master).
 
-| Field     | Type     | Required | Default    | Description                                                                                                                                                                               |
-| --------- | -------- | -------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `policy`  | string   | No       | `Parallel` | `Parallel` starts the workers together with the master. `MasterReady` starts them once the master accepts connections                                                                     |
-| `timeout` | duration | No       | `5m`       | How long the workers wait with the policy `MasterReady`, above 0. It counts from the start of the master container. The workers start when it has passed, even if the master is not ready |
+| Field     | Type     | Required | Default    | Description                                                                                                                                                                                                               |
+| --------- | -------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `policy`  | string   | No       | `Parallel` | `Parallel` starts the workers together with the master. `MasterReady` starts them once the master accepts connections                                                                                                     |
+| `timeout` | duration | No       | `5m`       | How long the workers wait for the master, above 0. Can only be set with the policy `MasterReady`. It counts from the start of the master container. The workers start when it has passed, even if the master is not ready |
 
 #### Quoting in `command`
 

@@ -26,7 +26,7 @@ ______________________________________________________________________
 - **A hand-made ServiceMonitor can block the upgrade.** The docs of 2.3.1 had you create `locust-operator-metrics` yourself, and the chart can now create one with that name. Delete yours before you turn on `metrics.serviceMonitor`. See [ServiceMonitor](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#servicemonitor-prometheus-operator).
 - **The new monitors don't find older tests.** Tests that 2.3.1 or older created lack the labels and the pod port name that the chart's monitors look for. See [Tests from before the upgrade](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#tests-from-before-the-upgrade).
 - **Tests can have thresholds.** With the new field `thresholds`, a test fails if it is too slow or has too many errors, and its figures are in `status.results`. Tests without the field run as before. A test with thresholds but without `failureRatio` does not fail because of failed requests. The new reasons are `ThresholdsFailed`, `ThresholdsNotEvaluated` and `ThresholdsInvalid`. See [Set pass/fail thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md).
-- **Workers can wait for the master.** With `worker.startup.policy: MasterReady`, the worker pods are created once the master accepts connections. The default is as before. The operator needs the additional permission to `patch` Jobs for this, which the Helm chart grants. See [Start workers after the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master).
+- **Workers can wait for the master.** With `worker.startup.policy: MasterReady`, the worker pods are created once the master accepts connections. The default is as before. The operator needs the additional permission to `patch` Jobs for this. The Helm chart grants it. If you manage the operator's role yourself, add it before you use `MasterReady`. See [Start workers after the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master).
 
 Tests that are running during the upgrade carry on. If a Job finishes and its TTL deletes it while the operator is being replaced, the test becomes `Failed` with the reason `ResultUnknown`. To avoid this, upgrade when no test with a short TTL is about to end.
 
@@ -400,6 +400,7 @@ When reading v2 CRs as v1 (or during rollback to v1), the following v2-exclusive
 - `worker.extraArgs` - Additional CLI arguments for worker
 - `master.autostart` - Autostart configuration
 - `master.autoquit` - Autoquit configuration
+- `worker.startup` - When the workers start
 
 **Test Files:**
 
