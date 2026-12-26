@@ -67,6 +67,8 @@ The operator follows least-privilege principles. It requires specific permission
 | `events` | create, patch | Report status changes and errors |
 | `jobs` | get, list, watch, create, delete | Master and worker pods (immutable pattern) |
 | `leases` | get, list, watch, create, update, patch | Leader election (only when HA enabled) |
+| `tokenreviews` | create | Check who scrapes the metrics (only with `metrics.secure`) |
+| `subjectaccessreviews` | create | Check if the caller may read the metrics (only with `metrics.secure`) |
 
 !!! note "No direct access to ConfigMaps or Secrets"
     The operator can't read ConfigMaps or Secrets through the Kubernetes API. It writes their names into the pod spec, and the kubelet loads them when the pod starts. Users manage Secret creation and rotation.
@@ -333,7 +335,7 @@ For production use:
 
 ### NetworkPolicy Example
 
-Restrict pod communication to within the same test:
+Allow incoming traffic only from pods of the same test, and from Prometheus for the metrics:
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -357,6 +359,13 @@ spec:
       ports:
         - port: 5557  # Worker -> Master
         - port: 8089  # Web UI (optional)
+    # Allow Prometheus to scrape the metrics exporter
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring  # Namespace of your Prometheus
+      ports:
+        - port: 9646
   egress:
     # Allow all egress (tests need to reach target systems)
     - {}

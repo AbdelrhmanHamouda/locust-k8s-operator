@@ -132,6 +132,24 @@ func TestBuildMasterService_Selector(t *testing.T) {
 	assert.Equal(t, "my-test-master", svc.Spec.Selector[LabelPodName])
 }
 
+func TestBuildMasterService_Labels(t *testing.T) {
+	lt := newTestLocustTestForService()
+
+	cfg := &config.OperatorConfig{
+		MetricsExporterPort: 9646,
+	}
+
+	svc := BuildMasterService(lt, cfg)
+
+	// The chart's ServiceMonitor selects on app.kubernetes.io/managed-by and
+	// locust.io/role, so the literal keys and values are part of the contract.
+	assert.Equal(t, map[string]string{
+		"app.kubernetes.io/managed-by": "locust-k8s-operator",
+		"locust.io/role":               "master",
+		"performance-test-name":        "my-test",
+	}, svc.Labels)
+}
+
 // ============================================
 // OTel Support Tests
 // ============================================

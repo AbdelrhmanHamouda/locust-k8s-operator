@@ -156,7 +156,7 @@ func buildMetricsExporterSidecar(cfg *config.OperatorConfig) corev1.Container {
 		ImagePullPolicy: corev1.PullPolicy(cfg.MetricsExporterPullPolicy),
 		RestartPolicy:   ptr.To(corev1.ContainerRestartPolicyAlways),
 		Ports: []corev1.ContainerPort{
-			{ContainerPort: cfg.MetricsExporterPort},
+			{Name: MetricsContainerPortName, ContainerPort: cfg.MetricsExporterPort},
 		},
 		Resources: buildResourceRequirements(cfg, true),
 		Env: []corev1.EnvVar{

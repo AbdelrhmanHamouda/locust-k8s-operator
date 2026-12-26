@@ -1,0 +1,48 @@
+{{/*
+=============================================================================
+SERVICEMONITOR FOR THE OPERATOR METRICS (Optional)
+=============================================================================
+Scrapes the metrics Service (metrics-service.yaml). Needs the Prometheus
+Operator CRDs in the cluster and metrics.enabled=true.
+
+With metrics.secure=true the endpoint serves HTTPS with a self-signed
+certificate that the operator generates in memory at startup. There is no CA
+to check it against, so certificate verification is skipped. The endpoint
+also authenticates the caller: it checks the bearer token with a TokenReview
+and then asks, with a SubjectAccessReview, if the caller may GET /metrics.
+=============================================================================
+*/}}
+
+{{- $monitor := (.Values.metrics).serviceMonitor }}
+{{- if ($monitor).enabled }}
+{{- if not .Values.metrics.enabled }}
+{{- fail "metrics.serviceMonitor.enabled=true needs metrics.enabled=true: without it there is no metrics Service to scrape" }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "locust-k8s-operator.fullname" . }}-metrics
+  namespace: {{ $monitor.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "locust-k8s-operator.monitorLabels" (list . $monitor) | nindent 4 }}
+spec:
+  # The monitor may live in another namespace, so name the operator's explicitly
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  selector:
+    matchLabels:
+      {{- include "locust-k8s-operator.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      {{- if .Values.metrics.secure }}
+      scheme: https
+      bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+      tlsConfig:
+        insecureSkipVerify: true
+      {{- end }}
+      {{- with include "locust-k8s-operator.monitorScrapeSettings" $monitor | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}

@@ -30,6 +30,18 @@ OTel Collector: ENABLED
 {{- if .Values.metrics.enabled }}
 
 Metrics: port {{ .Values.metrics.port }} ({{ if .Values.metrics.secure }}HTTPS{{ else }}HTTP{{ end }})
+{{- if and .Values.metrics.secure (not (and .Values.serviceAccount.create .Values.k8s.clusterRole.enabled)) }}
+  metrics.secure=true needs extra RBAC that this install can't create. See the metrics page in the docs.
+{{- end }}
+{{- end }}
+{{- if ((.Values.metrics).serviceMonitor).enabled }}
+
+ServiceMonitor for the operator: {{ include "locust-k8s-operator.fullname" . }}-metrics
+{{- end }}
+{{- $exporter := (.Values.locustPods).metricsExporter }}
+{{- if or (($exporter).serviceMonitor).enabled (($exporter).podMonitor).enabled }}
+
+Monitor for Locust tests: {{ include "locust-k8s-operator.fullname" . }}-tests ({{ if (($exporter).serviceMonitor).enabled }}ServiceMonitor{{ else }}PodMonitor{{ end }})
 {{- end }}
 {{- $legacyKeys := list }}
 {{- range $old, $row := include "locust.legacyKeys" . | fromYaml }}

@@ -4,6 +4,53 @@
   "title": "Locust K8s Operator Helm Values",
   "description": "Schema for validating Helm values for the Locust K8s Operator chart",
   "type": "object",
+  "$defs": {
+    "monitor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Create the monitor (needs the Prometheus Operator CRDs)"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace for the monitor (defaults to the release namespace)"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra labels for the monitor"
+        },
+        "interval": {
+          "type": "string",
+          "description": "Scrape interval (empty means the Prometheus default)",
+          "pattern": "^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$"
+        },
+        "scrapeTimeout": {
+          "type": "string",
+          "description": "Scrape timeout (empty means the Prometheus default)",
+          "pattern": "^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$"
+        },
+        "relabelings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Relabelings applied to targets before the scrape"
+        },
+        "metricRelabelings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Relabelings applied to samples before they are stored"
+        }
+      }
+    }
+  },
   "properties": {
     "image": {
       "type": "object",
@@ -125,6 +172,10 @@
         "secure": {
           "type": "boolean",
           "description": "Use HTTPS for metrics endpoint"
+        },
+        "serviceMonitor": {
+          "$ref": "#/$defs/monitor",
+          "description": "ServiceMonitor for the operator metrics (needs metrics.enabled)"
         }
       }
     },
@@ -201,6 +252,14 @@
             "pullPolicy": {
               "type": "string",
               "enum": ["Always", "IfNotPresent", "Never"]
+            },
+            "serviceMonitor": {
+              "$ref": "#/$defs/monitor",
+              "description": "ServiceMonitor for the Locust tests (not together with podMonitor)"
+            },
+            "podMonitor": {
+              "$ref": "#/$defs/monitor",
+              "description": "PodMonitor for the Locust tests (not together with serviceMonitor)"
             }
           }
         }

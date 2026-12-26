@@ -46,6 +46,12 @@ const (
 	LabelManagedBy = "managed-by"
 	// ManagedByValue is the value for the managed-by label.
 	ManagedByValue = "locust-k8s-operator"
+	// LabelAppManagedBy is the recommended Kubernetes label key for the managing
+	// operator. The master Service has it, pods only have LabelManagedBy.
+	LabelAppManagedBy = "app.kubernetes.io/managed-by"
+	// LabelRole is the label key for the role a resource serves in a test.
+	// Its values are the OperationalMode strings.
+	LabelRole = "locust.io/role"
 	// LabelApp is the app label key.
 	LabelApp = "app"
 )
@@ -115,4 +121,8 @@ const (
 	PortNamePrefix = "port"
 	// MetricsPortName is the name for the metrics port.
 	MetricsPortName = "prometheus-metrics"
+	// MetricsContainerPortName is the name for the exporter's container port.
+	// Container port names are limited to 15 characters, so MetricsPortName
+	// cannot be used there. The chart's PodMonitor selects this name.
+	MetricsContainerPortName = "locust-metrics"
 )

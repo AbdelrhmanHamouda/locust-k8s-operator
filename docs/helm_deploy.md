@@ -160,7 +160,7 @@ The Go operator requires significantly fewer resources than the Java version:
 | `leaderElection.enabled` | Enable leader election for HA deployments. | `true` |
 | `metrics.enabled` | Enable Prometheus metrics endpoint. | `false` |
 | `metrics.port` | Metrics server port. | `8080` |
-| `metrics.secure` | Use HTTPS for metrics endpoint. | `false` |
+| `metrics.secure` | Use HTTPS for the metrics endpoint and check every caller. See [Secure metrics](metrics_and_dashboards.md#secure-metrics). | `false` |
 | `webhook.enabled` | Enable conversion webhook (requires TLS certs: cert-manager or manual Secret). | `false` |
 
 ### Webhook Configuration (optional)
@@ -237,6 +237,49 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 !!! tip
     When using OpenTelemetry (`spec.observability.openTelemetry.enabled: true`), the metrics exporter sidecar is not deployed.
+
+### Prometheus Operator Monitors
+
+The chart can create monitors for clusters that run the Prometheus Operator, such as those with kube-prometheus-stack. They are all off by default and need the Prometheus Operator CRDs.
+
+| Parameter | Description | Default |
+|---|---|---|
+| `metrics.serviceMonitor.enabled` | Create a ServiceMonitor for the operator's own metrics. Needs `metrics.enabled=true`. | `false` |
+| `locustPods.metricsExporter.serviceMonitor.enabled` | Create a ServiceMonitor for the Locust tests. | `false` |
+| `locustPods.metricsExporter.podMonitor.enabled` | Create a PodMonitor for the Locust tests. Can't be combined with the ServiceMonitor. | `false` |
+
+Each of the three blocks also takes these settings:
+
+| Setting | Description | Default |
+|---|---|---|
+| `namespace` | Namespace for the monitor. Empty means the release namespace. | `""` |
+| `labels` | Extra labels, such as the `release` label that kube-prometheus-stack selects on. | `{}` |
+| `interval` | Scrape interval. Empty means the Prometheus default. | `30s` for the operator, `15s` for tests |
+| `scrapeTimeout` | Scrape timeout. Empty means the Prometheus default. Must not be longer than `interval`. | `""` |
+| `relabelings` | Relabelings applied to targets before the scrape. | `[]` |
+| `metricRelabelings` | Relabelings applied to samples before they are stored. | `[]` |
+
+Example for kube-prometheus-stack, with the monitors in its namespace:
+
+```yaml
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    namespace: monitoring
+    labels:
+      release: kube-prometheus-stack
+
+locustPods:
+  metricsExporter:
+    serviceMonitor:
+      enabled: true
+      namespace: monitoring
+      labels:
+        release: kube-prometheus-stack
+```
+
+See [Metrics & Dashboards](metrics_and_dashboards.md#scraping-tests-with-the-prometheus-operator) for how the monitors find tests and which metrics you get.
 
 ### Job Configuration
 
