@@ -275,7 +275,7 @@ containerSecurityContext:
   readOnlyRootFilesystem: true
 ```
 
-The operator image (`distroless/static:nonroot`) runs as UID 65532 by default via its image metadata. No explicit `runAsUser` is needed in the pod security context — on OpenShift, this allows the SCC to assign a UID from the namespace's allocated range.
+The operator image (built on `cgr.dev/chainguard/static`) runs as UID 65532 by default via its image metadata. No explicit `runAsUser` is needed in the pod security context — on OpenShift, this allows the SCC to assign a UID from the namespace's allocated range.
 
 These settings are enabled by default in the Helm chart. No additional configuration is required.
 
@@ -409,7 +409,7 @@ Build custom hardened images if the official image doesn't meet security require
 
 ### Verify the Operator Image and Chart
 
-From version 2.4.0 on, you can check that the operator image and the Helm chart were built by this repository's release workflow and haven't been changed since. Older versions have no attestations or signatures.
+From version 2.4.0 on, you can check that the operator image and the Helm chart were built by this repository's release workflow for the tag of that version. Older versions have no attestations or signatures.
 
 | Artifact               | What to check                | Tool                                                                       |
 | ---------------------- | ---------------------------- | -------------------------------------------------------------------------- |
@@ -434,7 +434,15 @@ gh attestation verify "oci://docker.io/lotest/locust-k8s-operator:${VERSION}" \
   --cert-oidc-issuer "$ISSUER"
 ```
 
-The attestation covers the multi-architecture image index, which is what the tag points to. If you pin the image, pin that digest. The attestation is also stored on Docker Hub next to the image; add `--bundle-from-oci` to read it from there.
+The attestation covers the multi-architecture image index, which is what the tag points to. The attestation is also stored on Docker Hub next to the image; add `--bundle-from-oci` to read it from there.
+
+A tag can be moved later, a digest can't. To run exactly the image you checked, pin the digest that the command prints. With the chart, add it to the tag:
+
+```bash
+helm install locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system --create-namespace --version "$VERSION" \
+  --set image.tag='2.4.0@sha256:...'
+```
 
 **Chart package.** This works for a package from the Helm repository or from `ghcr.io`, because it's the same file:
 
@@ -453,6 +461,8 @@ cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" 
   --certificate-identity "$IDENTITY" \
   --certificate-oidc-issuer "$ISSUER"
 ```
+
+cosign 2.x can't find this kind of signature and reports that there are no signatures.
 
 Each command exits with an error if the check fails.
 
