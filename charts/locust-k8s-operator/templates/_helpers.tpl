@@ -208,6 +208,11 @@ Env vars of the operator: the defaults for the Jobs it creates for a LocustTest.
 - name: JOB_TTL_SECONDS_AFTER_FINISHED
   value: {{ $ttl | quote }}
 {{- end }}
+{{- $kafkaSecret := include "locust.value" (list . "config.loadGenerationPods.kafka.locustK8sKafkaUser.userName") }}
+{{- $useTestNamespaceSecret := (.Values.kafka.credentials).useTestNamespaceSecret }}
+{{- if and $useTestNamespaceSecret (not $kafkaSecret) }}
+{{- fail "kafka.credentials.useTestNamespaceSecret=true needs kafka.credentials.secretName: without it the test pods have no Secret to refer to" }}
+{{- end }}
 {{- if include "locust.kafkaEnabled" . }}
 - name: KAFKA_BOOTSTRAP_SERVERS
   value: {{ include "locust.value" (list . "config.loadGenerationPods.kafka.bootstrapServers") | quote }}
@@ -223,8 +228,14 @@ Env vars of the operator: the defaults for the Jobs it creates for a LocustTest.
 - name: KAFKA_SASL_JAAS_CONFIG
   value: {{ $jaasConfig | quote }}
 {{- end }}
-{{- $kafkaSecret := include "locust.value" (list . "config.loadGenerationPods.kafka.locustK8sKafkaUser.userName") }}
-{{- if $kafkaSecret }}
+{{- if $useTestNamespaceSecret }}
+- name: KAFKA_CREDENTIALS_SECRET
+  value: {{ $kafkaSecret | quote }}
+- name: KAFKA_USERNAME_KEY
+  value: {{ include "locust.value" (list . "config.loadGenerationPods.kafka.acl.secret.userKey") | quote }}
+- name: KAFKA_PASSWORD_KEY
+  value: {{ include "locust.value" (list . "config.loadGenerationPods.kafka.acl.secret.passwordKey") | quote }}
+{{- else if $kafkaSecret }}
 - name: KAFKA_USERNAME
   valueFrom:
     secretKeyRef:

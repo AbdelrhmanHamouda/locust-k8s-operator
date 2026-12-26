@@ -836,6 +836,39 @@ func TestCheckPodHealth_FailedPodsAfterGracePeriod(t *testing.T) {
 	assert.Equal(t, time.Duration(0), requeueDuration)
 }
 
+// The operator refers to a Secret with the Kafka credentials that the test does not
+// mention, so the status has to name it.
+func TestCheckPodHealth_MissingKafkaSecret(t *testing.T) {
+	for _, kubeletMessage := range []string{
+		`secret "kafka-credentials" not found`,
+		"couldn't find key password in Secret default/kafka-credentials",
+	} {
+		t.Run(kubeletMessage, func(t *testing.T) {
+			lt := newTestLocustTestCR("test", "default")
+			pod := &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:              "test-master-abc",
+					Namespace:         "default",
+					CreationTimestamp: metav1.NewTime(time.Now().Add(-5 * time.Minute)),
+					Labels:            map[string]string{"performance-test-name": "test"},
+				},
+				Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
+					Name: "locust",
+					State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{
+						Reason: "CreateContainerConfigError", Message: kubeletMessage,
+					}},
+				}}},
+			}
+			reconciler, _ := newTestReconciler(lt, pod)
+
+			status, _ := reconciler.checkPodHealth(context.Background(), lt, nil, false)
+			assert.Equal(t, locustv2.ReasonPodConfigError, status.Reason)
+			assert.Equal(t, "ConfigurationError: 1 pod(s) affected [test-master-abc]: "+kubeletMessage+
+				". Delete the LocustTest, create or correct the Secret, then create the LocustTest again.", status.Message)
+		})
+	}
+}
+
 // Pods of a deleted test keep its labels until garbage collection is done with
 // them. They must not fail a new test with the same name.
 func TestCheckPodHealth_IgnoresPodsOfOtherJobs(t *testing.T) {

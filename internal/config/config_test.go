@@ -76,6 +76,9 @@ func TestLoadConfig_DefaultValues(t *testing.T) {
 		"KAFKA_PASSWORD",
 		"KAFKA_SASL_MECHANISM",
 		"KAFKA_SASL_JAAS_CONFIG",
+		"KAFKA_CREDENTIALS_SECRET",
+		"KAFKA_USERNAME_KEY",
+		"KAFKA_PASSWORD_KEY",
 		"ENABLE_AFFINITY_CR_INJECTION",
 		"ENABLE_TAINT_TOLERATIONS_CR_INJECTION",
 		"DEFAULT_RUNTIME_CLASS_NAME",
@@ -109,6 +112,9 @@ func TestLoadConfig_DefaultValues(t *testing.T) {
 	assert.Equal(t, "", cfg.KafkaPassword) // Empty for security
 	assert.Equal(t, "SCRAM-SHA-512", cfg.KafkaSaslMechanism)
 	assert.Equal(t, "", cfg.KafkaSaslJaasConfig) // Empty for security
+	assert.Equal(t, "", cfg.KafkaCredentialsSecret)
+	assert.Equal(t, "username", cfg.KafkaUsernameKey)
+	assert.Equal(t, "password", cfg.KafkaPasswordKey)
 
 	// Feature flags
 	assert.True(t, cfg.EnableAffinityCRInjection)
@@ -242,6 +248,19 @@ func TestLoadConfig_KafkaConfiguration(t *testing.T) {
 	assert.Equal(t, "secret", cfg.KafkaPassword)
 	assert.Equal(t, "PLAIN", cfg.KafkaSaslMechanism)
 	assert.Equal(t, "org.apache.kafka.common.security.plain.PlainLoginModule required;", cfg.KafkaSaslJaasConfig)
+}
+
+func TestLoadConfig_KafkaCredentialsSecret(t *testing.T) {
+	t.Setenv("KAFKA_CREDENTIALS_SECRET", "kafka-credentials")
+	t.Setenv("KAFKA_USERNAME_KEY", "user")
+	t.Setenv("KAFKA_PASSWORD_KEY", "pass")
+
+	cfg, err := LoadConfig()
+	require.NoError(t, err)
+
+	assert.Equal(t, "kafka-credentials", cfg.KafkaCredentialsSecret)
+	assert.Equal(t, "user", cfg.KafkaUsernameKey)
+	assert.Equal(t, "pass", cfg.KafkaPasswordKey)
 }
 
 func TestLoadConfig_MetricsExporterConfiguration(t *testing.T) {

@@ -309,6 +309,10 @@ kafka:
     secretName: ""
     usernameKey: username
     passwordKey: password
+    # false: the operator reads the Secret in its own namespace and writes the
+    # username and password in plain text into the pod spec of every test
+    # true: the pods refer to a Secret with this name in the namespace of the test
+    useTestNamespaceSecret: false
 
 # =============================================================================
 # K8s RBAC Configuration

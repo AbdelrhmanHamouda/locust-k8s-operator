@@ -255,6 +255,7 @@ See [Metrics & Dashboards](metrics_and_dashboards.md#scraping-tests-with-the-pro
 | `kafka.credentials.secretName` | Name of secret containing Kafka credentials. | `""` |
 | `kafka.credentials.usernameKey` | Key in secret for username. | `username` |
 | `kafka.credentials.passwordKey` | Key in secret for password. | `password` |
+| `kafka.credentials.useTestNamespaceSecret` | Let the test pods refer to a secret named `secretName` in their own namespace. See [Use a Secret in the namespace of the test](how-to-guides/configuration/configure-kafka.md#use-a-secret-in-the-namespace-of-the-test). | `false` |
 
 ### OpenTelemetry Collector (Optional)
 

@@ -297,6 +297,105 @@ func TestBuildEnvVars_Combined(t *testing.T) {
 	assert.Equal(t, "user-value", result[7].Value)
 }
 
+func TestBuildEnvVars_KafkaCredentials(t *testing.T) {
+	secretRef := func(name, key string) corev1.EnvVar {
+		return corev1.EnvVar{Name: name, ValueFrom: &corev1.EnvVarSource{
+			SecretKeyRef: &corev1.SecretKeySelector{
+				LocalObjectReference: corev1.LocalObjectReference{Name: "kafka-credentials"},
+				Key:                  key,
+			},
+		}}
+	}
+	withSecret := config.OperatorConfig{ //nolint:gosec // G101 - names of a Secret and its keys, not credentials
+		KafkaCredentialsSecret: "kafka-credentials",
+		KafkaUsernameKey:       "user-key",
+		KafkaPasswordKey:       "pass-key",
+	}
+	ownUsername := corev1.EnvVar{Name: EnvKafkaUsername, Value: "own-user"}
+	ownPassword := corev1.EnvVar{Name: EnvKafkaPassword, Value: "own-password"}
+
+	tests := []struct {
+		name      string
+		cfg       config.OperatorConfig
+		variables []corev1.EnvVar
+		otelVars  map[string]string
+		expected  []corev1.EnvVar // the username and password variables, in order
+	}{
+		{
+			name: "plain values without a Secret",
+			cfg:  config.OperatorConfig{KafkaUsername: "user", KafkaPassword: "password"},
+			expected: []corev1.EnvVar{
+				{Name: EnvKafkaUsername, Value: "user"},
+				{Name: EnvKafkaPassword, Value: "password"},
+			},
+		},
+		{
+			name:      "plain values stay when the test overrides them",
+			cfg:       config.OperatorConfig{KafkaUsername: "user", KafkaPassword: "password"},
+			variables: []corev1.EnvVar{ownPassword},
+			expected: []corev1.EnvVar{
+				{Name: EnvKafkaUsername, Value: "user"},
+				{Name: EnvKafkaPassword, Value: "password"},
+				ownPassword,
+			},
+		},
+		{
+			name:     "references with a Secret",
+			cfg:      withSecret,
+			expected: []corev1.EnvVar{secretRef(EnvKafkaUsername, "user-key"), secretRef(EnvKafkaPassword, "pass-key")},
+		},
+		{
+			name:      "the test sets the password",
+			cfg:       withSecret,
+			variables: []corev1.EnvVar{ownPassword},
+			expected:  []corev1.EnvVar{secretRef(EnvKafkaUsername, "user-key"), ownPassword},
+		},
+		{
+			name:      "the test sets both",
+			cfg:       withSecret,
+			variables: []corev1.EnvVar{ownUsername, ownPassword},
+			expected:  []corev1.EnvVar{ownUsername, ownPassword},
+		},
+		{
+			name:     "the test sets the username in the OpenTelemetry variables",
+			cfg:      withSecret,
+			otelVars: map[string]string{EnvKafkaUsername: "own-user"},
+			expected: []corev1.EnvVar{secretRef(EnvKafkaPassword, "pass-key"), ownUsername},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := &locustv2.LocustTest{
+				Spec: locustv2.LocustTestSpec{
+					Env: &locustv2.EnvConfig{Variables: tt.variables},
+					Observability: &locustv2.ObservabilityConfig{
+						OpenTelemetry: &locustv2.OpenTelemetryConfig{Enabled: true, ExtraEnvVars: tt.otelVars},
+					},
+				},
+			}
+
+			var credentials []corev1.EnvVar
+			others := map[string]bool{}
+			for _, env := range buildEnvVars(lt, &tt.cfg) {
+				if env.Name == EnvKafkaUsername || env.Name == EnvKafkaPassword {
+					credentials = append(credentials, env)
+					continue
+				}
+				others[env.Name] = env.ValueFrom == nil
+			}
+			assert.Equal(t, tt.expected, credentials)
+
+			for _, name := range []string{
+				EnvKafkaBootstrapServers, EnvKafkaSecurityEnabled, EnvKafkaSecurityProtocol,
+				EnvKafkaSaslMechanism, EnvKafkaSaslJaasConfig,
+			} {
+				assert.True(t, others[name], "%s should be a plain value", name)
+			}
+		})
+	}
+}
+
 func TestBuildSecretVolumes_Nil(t *testing.T) {
 	lt := &locustv2.LocustTest{
 		Spec: locustv2.LocustTestSpec{

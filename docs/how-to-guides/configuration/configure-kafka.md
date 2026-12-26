@@ -48,7 +48,7 @@ kafka:
     saslMechanism: "SCRAM-SHA-512"  # PLAIN, SCRAM-SHA-256, or SCRAM-SHA-512
     jaasConfig: ""                  # Optional: raw JAAS config string for advanced auth
   credentials:
-    secretName: "kafka-credentials"    # Name of K8s Secret containing credentials
+    secretName: "kafka-credentials"    # Name of a Secret in the namespace of the operator
     usernameKey: "username"            # Key in Secret for username (default: "username")
     passwordKey: "password"            # Key in Secret for password (default: "password")
 ```
@@ -62,6 +62,40 @@ helm upgrade --install locust-operator locust-k8s-operator/locust-k8s-operator \
 ```
 
 For AWS MSK with SASL/SCRAM, use the same settings with the brokers of your cluster, for example `b-1.mycluster.kafka.us-east-1.amazonaws.com:9096`.
+
+!!! warning "The username and password are in the pod spec"
+    By default, the operator writes the username and password in plain text into the pod spec of every test. Anyone who may read pods in the namespace of a test can read them there, even without access to Secrets. To avoid this, use a Secret in the namespace of the test.
+
+### Use a Secret in the namespace of the test
+
+With `useTestNamespaceSecret`, the pods refer to a Secret in their own namespace, and the operator doesn't get the username and password:
+
+```yaml
+# values.yaml
+kafka:
+  enabled: true
+  bootstrapServers: "kafka-broker1:9092,kafka-broker2:9092"
+  security:
+    enabled: true
+  credentials:
+    secretName: "kafka-credentials"
+    useTestNamespaceSecret: true
+```
+
+Create the Secret in every namespace that has tests before you turn this on:
+
+```bash
+kubectl create secret generic kafka-credentials \
+  --namespace <test-namespace> \
+  --from-literal=username='my-kafka-user' \
+  --from-literal=password='my-kafka-password'
+```
+
+- **All tests need the Secret**, also those that don't use Kafka. If it or one of its keys is missing, the test fails with the reason [`ConfigurationError`](../security/inject-secrets.md#troubleshooting). Only a test that sets both `KAFKA_USERNAME` and `KAFKA_PASSWORD` [itself](#configure-per-test-override) doesn't need it.
+- **Tests that already exist don't change.** Their pod specs contain the username and password until you delete the tests.
+- **`jaasConfig` is always plain text** in the pod spec, so don't put credentials in it.
+
+If you install the operator without the chart, set `KAFKA_CREDENTIALS_SECRET` to the name of the Secret on the operator. `KAFKA_USERNAME_KEY` and `KAFKA_PASSWORD_KEY` are its keys, by default `username` and `password`.
 
 ## Configure per-test (override)
 
@@ -119,7 +153,7 @@ The operator sets these environment variables in every Locust pod. If you don't 
 | `KAFKA_SASL_MECHANISM` | Authentication mechanism | `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` |
 | `KAFKA_USERNAME` | Kafka username | `kafka-user` |
 | `KAFKA_PASSWORD` | Kafka password | `kafka-password` |
-| `KAFKA_SASL_JAAS_CONFIG` | Raw JAAS configuration string for advanced authentication scenarios | `org.apache.kafka.common.security.scram.ScramLoginModule required username="user" password="pass";` |
+| `KAFKA_SASL_JAAS_CONFIG` | Raw JAAS configuration string for advanced authentication scenarios | `org.apache.kafka.common.security.scram.ScramLoginModule required;` |
 
 ## Use in Locust test script
 
