@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/go-logr/logr v1.4.4
 	github.com/onsi/ginkgo/v2 v2.34.0
-	github.com/onsi/gomega v1.45.0
+	github.com/onsi/gomega v1.47.4
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/zap v1.28.0
 	k8s.io/api v0.37.3
