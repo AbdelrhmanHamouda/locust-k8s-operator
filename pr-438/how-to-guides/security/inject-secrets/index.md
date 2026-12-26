@@ -24,6 +24,8 @@ metadata:
   name: configmap-test
 spec:
   image: locustio/locust:2.43.3
+  testFiles:
+    configMapRef: my-test
   master:
     command: "--locustfile /lotest/src/test.py --host https://example.com"
   worker:
@@ -64,45 +66,19 @@ kubectl create secret generic api-credentials \
   --from-literal=DB_PASSWORD=secure-password-here
 ```
 
-**Reference in LocustTest CR:**
+**Reference in LocustTest CR.** Only this block differs from the manifest above:
 
 ```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: secret-test
 spec:
-  image: locustio/locust:2.43.3
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 5
   env:
     secretRefs:
       - name: api-credentials     # Secret name
-        # No prefix specified -- keys are used as-is
+        # No prefix, so the keys are used as they are
 ```
 
-**Result:** Secret keys become environment variables:
+Who can read the values
 
-- `API_TOKEN` → `API_TOKEN`
-- `API_KEY` → `API_KEY`
-- `DB_PASSWORD` → `DB_PASSWORD`
-
-**Access in your locustfile:**
-
-```python
-import os
-
-api_token = os.getenv('API_TOKEN')
-api_key = os.getenv('API_KEY')
-db_password = os.getenv('DB_PASSWORD')
-```
-
-Secret values in pod specs
-
-Kubernetes injects Secret values as environment variables. They're visible in pod specs. Use RBAC to restrict access to pod definitions.
+The pod spec holds only the reference to the Secret, not its values. The values are in the environment of the container, so anyone who can run `kubectl exec` in the pod can read them. Use RBAC to restrict that.
 
 ## Method 3: Individual variables
 
@@ -118,17 +94,7 @@ kubectl create secret generic auth --from-literal=token=secret-token-here
 **Reference in LocustTest CR:**
 
 ```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: individual-vars-test
 spec:
-  image: locustio/locust:2.43.3
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 3
   env:
     variables:
       # Literal value
@@ -150,18 +116,6 @@ spec:
             key: api-url                  # Key within ConfigMap
 ```
 
-**Result:** Three environment variables are injected:
-
-- `ENVIRONMENT=staging` (literal value)
-- `API_TOKEN=secret-token-here` (from Secret)
-- `API_URL=https://api.example.com` (from ConfigMap)
-
-**Use cases:**
-
-- Mix literal values with secrets/configs
-- Select specific keys from ConfigMaps/Secrets
-- Set defaults with fallback to secrets for sensitive values
-
 ## Method 4: Secret file mounts
 
 Mount secrets as files in the container filesystem. This is useful for:
@@ -182,17 +136,7 @@ kubectl create secret generic tls-certs \
 **Reference in LocustTest CR:**
 
 ```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: file-mount-test
 spec:
-  image: locustio/locust:2.43.3
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 3
   env:
     secretMounts:
       - name: tls-certs                   # Secret name
@@ -224,89 +168,20 @@ ssl_context.load_cert_chain(
 
 ### Reserved paths
 
-The following paths are reserved and cannot be used for secret mounts:
+You can't mount secrets at the paths of the test script and the libraries, by default `/lotest/src` and `/opt/locust/lib`. See [Reserved mount paths](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/mount-volumes/#reserved-mount-paths).
 
-| Path              | Purpose                 | Customizable via         |
-| ----------------- | ----------------------- | ------------------------ |
-| `/lotest/src/`    | Test script mount point | `testFiles.srcMountPath` |
-| `/opt/locust/lib` | Library mount point     | `testFiles.libMountPath` |
-
-When `testFiles` is configured, only the paths actually in use are reserved. When not configured, both default paths are reserved.
-
-If you customize `srcMountPath` or `libMountPath`, those custom paths become reserved instead.
-
-## Combined example
-
-Use multiple injection methods together:
-
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: combined-injection
-spec:
-  image: locustio/locust:2.43.3
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 5
-  env:
-    # Method 1: ConfigMap environment variables
-    configMapRefs:
-      - name: app-config
-        prefix: "APP_"
-
-    # Method 2: Secret environment variables
-    secretRefs:
-      - name: api-credentials
-        # No prefix specified -- keys are used as-is
-
-    # Method 3: Individual variables
-    variables:
-      - name: ENVIRONMENT
-        value: "production"
-      - name: REGION
-        value: "us-west-2"
-      - name: SPECIAL_TOKEN
-        valueFrom:
-          secretKeyRef:
-            name: special-auth
-            key: token
-
-    # Method 4: Secret file mounts
-    secretMounts:
-      - name: tls-certs
-        mountPath: /etc/locust/certs
-        readOnly: true
-      - name: service-account-key
-        mountPath: /etc/locust/keys
-        readOnly: true
-```
-
-**Result:**
-
-- All keys from `app-config` ConfigMap with `APP_` prefix
-- All keys from `api-credentials` Secret (no prefix)
-- Literal values: `ENVIRONMENT`, `REGION`
-- Individual secret reference: `SPECIAL_TOKEN`
-- Files mounted at `/etc/locust/certs/` and `/etc/locust/keys/`
+A test can use all four methods together. Each one has its own field in `spec.env`.
 
 ## Verification
 
 ### Check environment variables
 
-Verify that environment variables were injected into test pods:
-
 ```bash
 # Get a pod name
-POD=$(kubectl get pods -l performance-test-name=combined-injection -o jsonpath='{.items[0].metadata.name}')
+POD=$(kubectl get pods -l performance-test-name=<test-name> -o jsonpath='{.items[0].metadata.name}')
 
 # Check all environment variables
 kubectl exec $POD -- printenv | sort
-
-# Check specific prefix
-kubectl exec $POD -- printenv | grep "APP_"
 
 # Check specific variable
 kubectl exec $POD -- printenv API_TOKEN
@@ -314,14 +189,8 @@ kubectl exec $POD -- printenv API_TOKEN
 
 ### Check file mounts
 
-Verify that secret files were mounted:
-
 ```bash
-# List files in mount path
 kubectl exec $POD -- ls -la /etc/locust/certs/
-
-# Read file content (use with caution for sensitive data)
-kubectl exec $POD -- cat /etc/locust/certs/ca.crt
 ```
 
 ### Troubleshooting
@@ -337,22 +206,20 @@ kubectl exec $POD -- cat /etc/locust/certs/ca.crt
 **Check PodsHealthy condition:**
 
 ```bash
-kubectl get locusttest combined-injection -o jsonpath='{.status.conditions[?(@.type=="PodsHealthy")]}'
+kubectl get locusttest <test-name> -o jsonpath='{.status.conditions[?(@.type=="PodsHealthy")]}'
 ```
 
 If `status=False` with reason `ConfigurationError`, the error message shows which ConfigMap or Secret is missing.
 
 ## Security best practices
 
-1. **Use Secrets for sensitive data:** Never use ConfigMaps for passwords, tokens, or keys.
-1. **Use RBAC to restrict Secret access:** Limit who can read Secrets in your namespace. Users should not have direct Secret access. The operator does not need it either: the kubelet loads Secrets into the test pods.
-1. **Rotate secrets regularly:** See [Security Best Practices - Secret Rotation](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#secret-rotation) for the rotation process.
-1. **Use External Secrets Operator:** For production, sync secrets from external vaults (AWS Secrets Manager, HashiCorp Vault, etc.). See [Security Best Practices - External Secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#external-secrets-integration).
-1. **Prefer file mounts for certificates:** Mount TLS certificates as files instead of environment variables (harder to accidentally log).
-1. **Use read-only mounts:** Always set `readOnly: true` for secret mounts to prevent accidental modification.
+- **Use Secrets for sensitive data.** Never use ConfigMaps for passwords, tokens, or keys.
+- **Use RBAC to restrict Secret access.** Users should not have direct Secret access. The operator does not need it either: the kubelet loads Secrets into the test pods.
+- **Prefer file mounts for certificates.** They are harder to log by accident than environment variables.
+- **Rotate secrets regularly.** A running test keeps the values it started with. See [Secret Rotation](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#secret-rotation).
+- **Sync secrets from an external vault** with the External Secrets Operator. See [External Secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#external-secrets-integration).
 
 ## Related guides
 
-- [Mount volumes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/mount-volumes/index.md) — Mount non-secret volumes (PVCs, ConfigMaps, emptyDir)
-- [Security Best Practices](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/index.md) — RBAC, secret rotation, external secrets integration
-- [API Reference - EnvConfig](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/#envconfig) — Complete env configuration reference
+- [Mount volumes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/mount-volumes/index.md): mount PVCs, ConfigMaps and emptyDir volumes
+- [API Reference: EnvConfig](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/#envconfig): all fields of `spec.env`

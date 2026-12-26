@@ -21,8 +21,6 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --create-namespace
 ```
 
-*Installs the operator into a dedicated namespace. Takes ~30 seconds.*
-
 ## 2. Create a test script
 
 ```bash
@@ -39,16 +37,12 @@ class DemoUser(HttpUser):
 EOF
 ```
 
-*Simple test that requests the homepage repeatedly.*
-
 ## 3. Deploy the test as ConfigMap
 
 ```bash
 # Make your test script available to Kubernetes pods
 kubectl create configmap demo-test --from-file=demo_test.py
 ```
-
-*Makes your test script available to Kubernetes pods.*
 
 ## 4. Run the load test
 
@@ -80,8 +74,6 @@ spec:
     replicas: 2  # Distribute load across 2 worker pods
 EOF
 ```
-
-*Creates a distributed test with 10 simulated users across 2 worker pods.*
 
 ## 5. Watch the results
 

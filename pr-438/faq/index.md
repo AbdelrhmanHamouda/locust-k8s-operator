@@ -1,104 +1,35 @@
 # Frequently Asked Questions
 
-This page answers the most common questions about operating the Locust Kubernetes Operator in production. For step-by-step tutorials, see [Getting Started](https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/index.md). For advanced configuration, see [How-To Guides](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/index.md).
-
 ## Test Lifecycle
 
 ### Why can't I update a running test?
 
-Tests are **immutable by design**. Once a LocustTest CR is created, the operator ignores all changes to the `spec` field and sets a `SpecDrifted` condition to indicate drift was detected.
-
-This ensures predictable behavior — each test run uses exactly the configuration it was created with, with no mid-flight configuration changes. See [How Does It Work - Immutable Tests](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#immutable-tests) for the design rationale.
-
-To change test parameters, use the delete-and-recreate pattern:
+Tests are [immutable by design](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#immutable-tests), so that each run uses exactly the configuration it was created with. If you edit the `spec`, for example `worker.replicas`, the test carries on with its original configuration, and the operator sets a `SpecDrifted` condition. To apply a change, delete the test and create it again:
 
 ```bash
 kubectl delete locusttest my-test
-# Edit your YAML with desired changes
+# Edit locusttest.yaml
 kubectl apply -f locusttest.yaml
 ```
 
-### How do I change test parameters?
-
-Delete the LocustTest CR, edit your YAML file with the desired changes, and recreate it:
-
-```bash
-kubectl delete locusttest my-test
-# Edit locusttest.yaml (change image, replicas, commands, etc.)
-kubectl apply -f locusttest.yaml
-```
-
-The operator will create new Jobs with the updated configuration. Previous test results remain in your monitoring system (if using OpenTelemetry or metrics export).
-
-### What happens if I edit a LocustTest CR after creation?
-
-The operator detects spec changes but **ignores** them. It sets a `SpecDrifted` condition on the CR to indicate the spec has been modified:
-
-```bash
-kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="SpecDrifted")]}'
-```
-
-The test continues running with its original configuration. To apply changes, delete and recreate the CR.
-
-There is one exception. If you edit the spec after the operator has created the master Job but before the worker Job, the two would not match. The test then fails with the reason `SpecChanged`, and you have to delete and recreate it.
+There is one exception. If you edit the spec after the operator has created the master Job but before the worker Job, the two would not match. The test then fails with the reason `SpecChanged`.
 
 ### How do I run the same test multiple times?
 
-Delete and recreate the CR with the same YAML:
-
-```bash
-kubectl delete locusttest my-test
-kubectl apply -f locusttest.yaml  # Same file
-```
-
-Or use unique names with a suffix to keep test history:
-
-```bash
-kubectl apply -f locusttest-run-01.yaml
-# Later...
-kubectl apply -f locusttest-run-02.yaml
-```
+Delete the LocustTest and apply the same file again. To keep the earlier runs, give each one its own name instead, for example `my-test-01` and `my-test-02`.
 
 ## Scaling
 
-### Can I scale workers during a running test?
-
-No, due to immutability. The worker replica count (`worker.replicas`) is set at test creation time and cannot be changed while the test runs.
-
-To run with different worker counts:
-
-```bash
-kubectl delete locusttest my-test
-# Edit YAML to update worker.replicas
-kubectl apply -f locusttest.yaml
-```
-
-Note: Locust's web UI shows real-time user distribution across connected workers regardless of the replica count.
-
 ### What's the maximum number of workers?
 
-The CRD enforces a maximum of **500 workers** per LocustTest. This limit prevents accidental resource exhaustion.
-
-For larger scales:
+The CRD enforces a maximum of **500 workers** per LocustTest. For larger tests:
 
 - Run multiple LocustTest CRs against the same target (each test independently generates load)
 - Use fewer workers with more users per worker (adjust `--users` and `--spawn-rate` in `master.command`)
 
 ### How do I size worker resources?
 
-Resource requirements depend on test complexity:
-
-| Test Type         | CPU per Worker | Memory per Worker | Notes                                  |
-| ----------------- | -------------- | ----------------- | -------------------------------------- |
-| Light HTTP tests  | 250m           | 128Mi             | Simple GET/POST requests               |
-| Medium complexity | 500m           | 256Mi             | JSON parsing, simple logic             |
-| Heavy tests       | 1000m          | 512Mi-1Gi         | Complex business logic, large payloads |
-
-Start conservative and observe resource usage via `kubectl top pods`. See [Configure resource limits and requests](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/index.md) for detailed sizing guidance.
-
-Resource Precedence
-
-The operator applies resources in order of specificity: (1) CR spec resources (highest), (2) Helm role-specific resources (`masterResources`/`workerResources`), (3) Helm unified resources (`locustPods.resources`).
+See the [table with values to start with](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/#resource-sizing-guidelines). Then check the actual usage with `kubectl top pods`. If a setting has no effect, look at the [order in which they apply](#what-resource-precedence-applies).
 
 ## Debugging
 
@@ -111,7 +42,7 @@ Check in this order:
    - `ResourceCreateFailed`: creating a Job or the Service failed for another reason, for example because an admission webhook is unreachable. The operator keeps trying here too.
    - `WaitingForDeletion`: resources of an earlier test with the same name are still being deleted. The test starts when they are gone.
    - `WaitingForMaster`: the test has the startup policy `MasterReady`, and the master does not accept connections yet. Check the master pod. See [Start workers after the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master).
-1. **Check operator events**: `kubectl describe locusttest <test-name>` — look for errors in the Events section
+1. **Check operator events**: `kubectl describe locusttest <test-name>`. Look for errors in the Events section
 1. **Check the operator**: if the test has no status at all, the operator is not running or does not watch this namespace
 
 Apart from that last case, a test whose pods cannot start is `Running`, not `Pending`. The operator has a 2-minute grace period before reporting pod failures, allowing time for image pulls and startup.
@@ -134,8 +65,8 @@ The operator starts the load of a test once. A second run against your target co
 
 Check the failure reason:
 
-1. **Check conditions**: `kubectl describe locusttest <test-name>` — the Status section shows why it failed
-1. **Check master logs**: `kubectl logs <test-name>-master-<hash>` — Locust errors appear here
+1. **Check conditions**: `kubectl describe locusttest <test-name>`. The Status section shows why it failed
+1. **Check master logs**: `kubectl logs <test-name>-master-<hash>`. Locust errors appear here
 1. **Common causes**:
    - **Failed requests**: The message is `Locust exited with code 1`. By default, Locust does this if a single request failed. To set your own limits, see [Set pass/fail thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md)
    - **Thresholds**: The `TestCompleted` condition has the reason `ThresholdsFailed`, and its message says which limit was exceeded. Without `failureRatio`, failed requests alone do not fail a test with thresholds
@@ -165,7 +96,7 @@ Check the workers:
 
 1. **Verify worker pods are running**: `kubectl get pods -l performance-test-pod-name=<test-name>-worker`
 1. **Verify master service exists**: `kubectl get svc <test-name>-master`
-1. **Check worker logs**: `kubectl logs <test-name>-worker-<hash>` — workers should show "Connected to master"
+1. **Check worker logs**: `kubectl logs <test-name>-worker-<hash>`. Workers should show "Connected to master"
 1. **Verify network connectivity**: Workers connect to the master on port 5557
 
 Workers typically connect within 30-60 seconds after pod startup.
@@ -218,9 +149,7 @@ What happens if one is missing depends on how the test uses it:
 
 ### Can I use v1 and v2 CRs at the same time?
 
-Yes, with the conversion webhook enabled. The operator automatically converts v1 CRs to v2 internally, allowing both versions to coexist.
-
-v1 manifests continue to work with their existing configuration. Since 2.4 you can also read the status of a test through v1. See [Migration Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md) for conversion details.
+Yes, with the conversion webhook enabled. It converts v1 CRs to v2. Since 2.4 you can also read the status of a test through v1. See [Migration Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md) for conversion details.
 
 ### Do I need to recreate existing v1 tests?
 
@@ -228,78 +157,49 @@ You don't have to rewrite your v1 manifests. They still work, as long as the con
 
 `LocustTest` objects that the 1.x operator created are different. Delete them before you upgrade the operator, and create the ones you need again afterwards. If you leave them, the new operator treats them as new tests. They then fail with `NameConflict`, or run the load again. See [Before You Begin](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#before-you-begin).
 
-If you are upgrading from 2.x, you can keep your tests. See [Migration Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md) for the conversion process.
+If you are upgrading from 2.x, you can keep your tests.
 
 ## Configuration
 
 ### How do I pass extra CLI arguments to Locust?
 
-Use `master.extraArgs` and `worker.extraArgs` in the v2 API. These are appended after the command seed and operator-managed flags:
+Use `master.extraArgs` and `worker.extraArgs` in the v2 API. They are appended after the command and the flags that the operator adds:
 
 ```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
 spec:
   master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
     extraArgs:
       - "--loglevel"
       - "DEBUG"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    extraArgs:
-      - "--loglevel"
-      - "DEBUG"
-    replicas: 5
 ```
 
 Reserved Flags
 
-The operator manages these flags automatically: `--master`, `--worker`, `--master-host`, `--master-port`, `--expect-workers`, `--autostart`, `--autoquit`. Do not set them manually.
+The operator manages these flags automatically: `--master`, `--worker`, `--master-host`, `--master-port`, `--expect-workers`, `--autostart`, `--autoquit`, `--otel`, `--enable-rebalancing`, `--only-summary`. Do not set them manually.
 
 `--expect-workers-max-wait` is not one of them. [Set it yourself](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#if-some-workers-never-join) if the master should give up when workers are missing.
 
 ### What resource precedence applies?
 
-The operator applies resources in this order (first non-empty value wins):
+The first of these that is set wins:
 
-1. **CR spec resources** (highest precedence): Set in `LocustTest.spec.master.resources` or `LocustTest.spec.worker.resources`
-1. **Helm role-specific resources**: Set in `values.yaml` as `locustPods.masterResources` or `locustPods.workerResources`
-1. **Helm unified resources**: Set in `values.yaml` as `locustPods.resources`
+1. `spec.master.resources` or `spec.worker.resources` of the LocustTest. They replace the Helm values completely
+1. The Helm values `locustPods.masterResources` or `locustPods.workerResources`. Fields that they leave out come from the next level
+1. The Helm value `locustPods.resources`
 
-This allows global defaults with role-specific overrides and per-test customization.
+See [Configure resources](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/index.md) for examples.
 
 ## Observability
 
 ### Should I use OpenTelemetry or the metrics sidecar?
 
-**Use OpenTelemetry for new deployments.** It provides traces and metrics without requiring a sidecar container, reducing resource overhead.
+**Use OpenTelemetry for new deployments.** It provides traces and metrics without a sidecar container.
 
-The metrics sidecar is maintained for legacy compatibility. Use it only if:
+Use the sidecar if your monitoring stack doesn't support OTLP, or if you have dashboards built on its Prometheus metrics.
 
-- Your monitoring stack doesn't support OTLP
-- You have existing dashboards built on the Prometheus metrics format
-
-See [Configure OpenTelemetry integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/index.md) for configuration details.
+See [Configure OpenTelemetry integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/index.md) for the set-up, which needs a Locust image of your own.
 
 ## Operator Troubleshooting
-
-### Operator pod crashes with `tls.crt: no such file or directory`
-
-This is [issue #317](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/317), fixed in chart v2.2.2. If you see:
-
-```text
-ERROR setup problem running manager {"error": "open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory"}
-```
-
-— upgrade the chart:
-
-```bash
-helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
-  --version 2.2.2 --namespace locust-system --reuse-values
-```
-
-Root cause: master defaulted the admission webhook ON whenever the `ENABLE_WEBHOOKS` env var was unset, and the operator unconditionally constructed a webhook server that then tried to load TLS certs that the default install does not provision. The fix introduces an explicit `--enable-webhooks` flag (default `false`) and only constructs the webhook plumbing when it's on.
 
 ### My operator is hanging waiting for cert files
 
@@ -309,33 +209,16 @@ If logs show:
 INFO setup Webhook certificate files not ready, polling
 ```
 
-— and they never become ready, the most likely causes are:
+and they never become ready, the most likely causes are:
 
-1. **cert-manager is not installed.** `webhook.enabled=true` requires cert-manager (or a manually pre-created `<release>-webhook-certs` Secret with `tls.crt` and `tls.key` keys).
+1. **cert-manager is not installed.** `webhook.enabled=true` requires cert-manager (or a manually pre-created Secret with `tls.crt` and `tls.key` keys, named `locust-operator-webhook-certs` unless you changed `fullnameOverride`).
 1. **The Certificate resource is not Ready.** Check `kubectl describe certificate -A` and `kubectl -n cert-manager logs deploy/cert-manager`.
 1. **`webhook.certManager.enabled=false`** but no Secret was pre-created.
 
-The operator bounds this wait at 2 minutes via `--webhook-cert-wait-timeout` and exits with an actionable error rather than hanging silently. Set the flag to `0` to wait indefinitely (not recommended).
+The operator bounds this wait at 2 minutes via `--webhook-cert-wait-timeout` and then exits with an error. Set the flag to `0` to wait indefinitely (not recommended).
 
 ### How do I disable the admission webhook?
 
 Set `webhook.enabled=false` in your Helm values (this is the default for fresh installs since v2.2.2). The operator runs without admission validation and without a cert-manager dependency. Note: this disables both the v2 ValidatingWebhook (schema-checks LocustTest CRs) and the v1→v2 ConversionWebhook.
 
-If you have any v1-encoded LocustTest objects in etcd, **read the [migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#switching-webhookenabled-from-true-to-false-crd-downgrade) before flipping** — those objects become unreadable when the conversion route is removed, so migrate the data first.
-
-### How do I monitor test progress programmatically?
-
-Use the LocustTest status conditions for automation:
-
-```bash
-# Check if test is ready
-kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
-
-# Get current phase
-kubectl get locusttest my-test -o jsonpath='{.status.phase}'
-
-# Get the number of workers that became ready
-kubectl get locusttest my-test -o jsonpath='{.status.connectedWorkers}/{.status.expectedWorkers}'
-```
-
-See [API Reference - Status Fields](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/#status-fields) for all available status information.
+If you have any v1-encoded LocustTest objects in etcd, **read the [migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#switching-webhookenabled-from-true-to-false-crd-downgrade) before flipping**. Those objects become unreadable when the conversion route is removed, so migrate the data first.

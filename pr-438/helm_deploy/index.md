@@ -1,60 +1,20 @@
 # HELM Deployment Guide
 
-This guide provides comprehensive instructions for deploying the Locust Kubernetes Operator using its official Helm chart.
-
-## Quick Start
-
-For experienced users, here are the essential commands to get the operator running:
-
-```bash
-helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
-helm repo update
-helm install locust-operator locust-k8s-operator/locust-k8s-operator \
-  --namespace locust-system --create-namespace
-```
-
 ## Installation
 
-### Prerequisites
-
-- A running Kubernetes cluster (e.g., Minikube, GKE, EKS, AKS).
-- [Helm 3](https://helm.sh/docs/intro/install/) installed on your local machine.
-
-### Step 1: Add the Helm Repository
-
-First, add the Locust Kubernetes Operator Helm repository to your local Helm client:
+You need a Kubernetes cluster, version 1.29 or newer, and [Helm 3](https://helm.sh/docs/intro/install/).
 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
-```
-
-Next, update your local chart repository cache to ensure you have the latest version:
-
-```bash
 helm repo update
-```
-
-### Step 2: Install the Chart
-
-You can install the chart with a release name of your choice (e.g., `locust-operator`).
-
-**Default Installation:**
-
-To install the chart with the default configuration, run:
-
-```bash
 helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system --create-namespace
 ```
 
-**Installation with a Custom Values File:**
-
-For more advanced configurations, it's best to use a custom `values.yaml` file. Create a file named `my-values.yaml` and add your overrides:
+To change the [configuration](#configuration), put your values in a file and add `-f my-values.yaml` to the command:
 
 ```yaml
 # my-values.yaml
-replicaCount: 2
-
 locustPods:
   resources:
     limits:
@@ -63,26 +23,6 @@ locustPods:
     requests:
       cpu: "500m"
       memory: "512Mi"
-```
-
-```yaml
-# my-values.yaml (old format - deprecated, still works)
-replicaCount: 2
-
-config:
-  loadGenerationPods:
-    resource:
-      cpuLimit: "2000m"
-      memLimit: "2048Mi"
-```
-
-Then, install the chart, specifying your custom values file and a target namespace:
-
-```bash
-helm install locust-operator locust-k8s-operator/locust-k8s-operator \
-  --namespace locust-system \
-  --create-namespace \
-  -f my-values.yaml
 ```
 
 ### Alternative: Install from the OCI Registry
@@ -105,13 +45,11 @@ Release candidates, such as `2.4.0-rc.1`, are published to the same places. Helm
 
 ## Verifying the Installation
 
-After installation, you can verify that the operator is running correctly by checking the pods in the target namespace:
-
 ```bash
 kubectl get pods -n locust-system
 ```
 
-You should see a pod with a name similar to `locust-operator-b5c9f4f7-xxxxx` in the `Running` state.
+You should see two pods with names similar to `locust-operator-b5c9f4f7-xxxxx` in the `Running` state.
 
 To view the operator's logs, run:
 
@@ -121,34 +59,34 @@ kubectl logs -f -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
 
 ## Configuration
 
-The following tables list the configurable parameters of the Locust Operator Helm chart and their default values.
-
-v2.0 Changes
-
-The v2 Helm chart has been updated for the Go operator. Java-specific settings (Micronaut, JVM) have been removed. The v1 `config.*` settings still work but are deprecated, see [Backward Compatibility](#backward-compatibility).
+The `config.*` values of the v1 chart still work but are deprecated, see [Backward Compatibility](#backward-compatibility).
 
 ### Deployment Settings
 
-| Parameter           | Description                                                             | Default                      |
-| ------------------- | ----------------------------------------------------------------------- | ---------------------------- |
-| `replicaCount`      | Number of replicas for the operator deployment.                         | `2`                          |
-| `image.repository`  | The repository of the Docker image.                                     | `lotest/locust-k8s-operator` |
-| `image.pullPolicy`  | The image pull policy.                                                  | `IfNotPresent`               |
-| `image.tag`         | Overrides the default image tag (defaults to the chart's `appVersion`). | `""`                         |
-| `image.pullSecrets` | List of image pull secrets.                                             | `[]`                         |
+| Parameter                       | Description                                                                                                            | Default                      |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `nameOverride`                  | Overrides the chart name in labels and in the name of the container.                                                   | `""`                         |
+| `fullnameOverride`              | Name of the Deployment and prefix of the other resources. If you set it to `""`, the names come from the release name. | `locust-operator`            |
+| `replicaCount`                  | Number of replicas for the operator deployment.                                                                        | `2`                          |
+| `image.repository`              | The repository of the Docker image.                                                                                    | `lotest/locust-k8s-operator` |
+| `image.pullPolicy`              | The image pull policy.                                                                                                 | `IfNotPresent`               |
+| `image.tag`                     | Overrides the default image tag (defaults to the chart's `appVersion`).                                                | `""`                         |
+| `image.pullSecrets`             | Names of the pull secrets for the operator image.                                                                      | `[]`                         |
+| `extraEnv`                      | Additional environment variables for the operator container.                                                           | `[]`                         |
+| `terminationGracePeriodSeconds` | Termination grace period of the operator pods.                                                                         | `10`                         |
+| `podSecurityContext`            | Security context of the operator pods.                                                                                 | See values.yaml              |
+| `containerSecurityContext`      | Security context of the operator container.                                                                            | See values.yaml              |
 
 ### Kubernetes Resources
 
 | Parameter                    | Description                                                                                                                                                                                                                                                                                                              | Default |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
 | `k8s.clusterRole.enabled`    | Deploy with a cluster-wide role (`true`) or a namespaced role (`false`). With `false` the operator only handles LocustTests in its own namespace and ignores all others. [Read this before you switch to `false`](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#namespace-scoped-vs-cluster-scoped). | `true`  |
-| `serviceAccount.create`      | Specifies whether a service account should be created.                                                                                                                                                                                                                                                                   | `true`  |
-| `serviceAccount.name`        | The name of the service account to use. If empty and `serviceAccount.create` is `true`, a name is generated using the release name. If `serviceAccount.create` is `false`, defaults to `default`.                                                                                                                        | `""`    |
+| `serviceAccount.create`      | Create the service account and its RBAC objects. With `false` the chart creates neither, so you have to grant the [permissions](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#operator-rbac-permissions) yourself.                                                                                   | `true`  |
+| `serviceAccount.name`        | The name of the service account to use. If empty and `serviceAccount.create` is `true`, it is the value of `fullnameOverride`. If `serviceAccount.create` is `false`, defaults to `default`.                                                                                                                             | `""`    |
 | `serviceAccount.annotations` | Annotations to add to the service account.                                                                                                                                                                                                                                                                               | `{}`    |
 
 ### Operator Resources
-
-The Go operator requires significantly fewer resources than the Java version:
 
 | Parameter                   | Description              | Default |
 | --------------------------- | ------------------------ | ------- |
@@ -159,13 +97,15 @@ The Go operator requires significantly fewer resources than the Java version:
 
 ### Feature Toggles
 
-| Parameter                | Description                                                                                                                                                                      | Default |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `leaderElection.enabled` | Enable leader election for HA deployments.                                                                                                                                       | `true`  |
-| `metrics.enabled`        | Enable Prometheus metrics endpoint.                                                                                                                                              | `false` |
-| `metrics.port`           | Metrics server port.                                                                                                                                                             | `8080`  |
-| `metrics.secure`         | Use HTTPS for the metrics endpoint and check every caller. See [Secure metrics](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#secure-metrics). | `false` |
-| `webhook.enabled`        | Enable conversion webhook (requires TLS certs: cert-manager or manual Secret).                                                                                                   | `false` |
+| Parameter                            | Description                                                                                                                                                                      | Default |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `leaderElection.enabled`             | Enable leader election for HA deployments.                                                                                                                                       | `true`  |
+| `podDisruptionBudget.enabled`        | Create a PodDisruptionBudget for the operator.                                                                                                                                   | `true`  |
+| `podDisruptionBudget.maxUnavailable` | Number of operator pods that may be unavailable during a voluntary disruption.                                                                                                   | `1`     |
+| `metrics.enabled`                    | Enable Prometheus metrics endpoint.                                                                                                                                              | `false` |
+| `metrics.port`                       | Metrics server port.                                                                                                                                                             | `8080`  |
+| `metrics.secure`                     | Use HTTPS for the metrics endpoint and check every caller. See [Secure metrics](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#secure-metrics). | `false` |
+| `webhook.enabled`                    | Enable conversion webhook (requires TLS certs: cert-manager or manual Secret).                                                                                                   | `false` |
 
 ### Webhook Configuration (optional)
 
@@ -174,13 +114,13 @@ The webhook bundle covers two things: v1→v2 LocustTest conversion (for cluster
 When you turn it on, you must provide TLS certs in one of two ways:
 
 1. **cert-manager** (recommended): set `webhook.certManager.enabled=true` and ensure cert-manager is installed in the cluster ahead of time. The chart creates a `Certificate` resource and cert-manager mounts the issued `Secret` into the operator pod.
-1. **Manual**: pre-create a `Secret` named `<release>-webhook-certs` (e.g. `locust-operator-webhook-certs`) with `tls.crt` and `tls.key` keys, then set `webhook.enabled=true` with `webhook.certManager.enabled=false`.
+1. **Manual**: pre-create a `Secret` named `<fullnameOverride>-webhook-certs` (by default `locust-operator-webhook-certs`) with `tls.crt` and `tls.key` keys, then set `webhook.enabled=true` with `webhook.certManager.enabled=false`.
 
-| Parameter                     | Description                                                  | Default |
-| ----------------------------- | ------------------------------------------------------------ | ------- |
-| `webhook.enabled`             | Enable conversion + validation webhooks. Requires TLS certs. | `false` |
-| `webhook.port`                | Webhook server port.                                         | `9443`  |
-| `webhook.certManager.enabled` | Use cert-manager for TLS certificate management.             | `true`  |
+| Parameter                     | Description                                                                 | Default |
+| ----------------------------- | --------------------------------------------------------------------------- | ------- |
+| `webhook.enabled`             | Enable conversion + validation webhooks. Requires TLS certs.                | `false` |
+| `webhook.port`                | Webhook server port. Leave it at `9443`, the operator always listens there. | `9443`  |
+| `webhook.certManager.enabled` | Use cert-manager for TLS certificate management.                            | `true`  |
 
 Example install with the webhook enabled (cert-manager already present):
 
@@ -197,23 +137,23 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 Switching `webhook.enabled` from `true` to `false`
 
-The CRD's `spec.conversion` block is removed on the upgrade, so any v1 LocustTest CRs that haven't already been migrated to v2 become unreadable. Migrate stored v1 resources first — see the [Migration Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md).
+The CRD's `spec.conversion` block is removed on the upgrade, so any v1 LocustTest CRs that haven't already been migrated to v2 become unreadable. [Migrate stored v1 resources first](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#switching-webhookenabled-from-true-to-false-crd-downgrade).
 
 ### Locust Pod Configuration
 
-| Parameter                                        | Description                                                                                                                                                                                                                                                                                                                           | Default  |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `locustPods.resources.requests.cpu`              | CPU request for Locust pods.                                                                                                                                                                                                                                                                                                          | `250m`   |
-| `locustPods.resources.requests.memory`           | Memory request for Locust pods.                                                                                                                                                                                                                                                                                                       | `128Mi`  |
-| `locustPods.resources.requests.ephemeralStorage` | Ephemeral storage request for Locust pods.                                                                                                                                                                                                                                                                                            | `30M`    |
-| `locustPods.resources.limits.cpu`                | CPU limit for Locust pods. Set to `""` to unbind.                                                                                                                                                                                                                                                                                     | `1000m`  |
-| `locustPods.resources.limits.memory`             | Memory limit for Locust pods. Set to `""` to unbind.                                                                                                                                                                                                                                                                                  | `1024Mi` |
-| `locustPods.resources.limits.ephemeralStorage`   | Ephemeral storage limit for Locust pods.                                                                                                                                                                                                                                                                                              | `50M`    |
-| `locustPods.masterResources`                     | Role-specific resources for master Locust containers. When set, overrides `locustPods.resources` for the master.                                                                                                                                                                                                                      | `{}`     |
-| `locustPods.workerResources`                     | Role-specific resources for worker Locust containers. When set, overrides `locustPods.resources` for workers.                                                                                                                                                                                                                         | `{}`     |
-| `locustPods.affinityInjection`                   | Enable affinity injection from CRs.                                                                                                                                                                                                                                                                                                   | `true`   |
-| `locustPods.tolerationsInjection`                | Enable tolerations injection from CRs.                                                                                                                                                                                                                                                                                                | `true`   |
-| `locustPods.runtimeClassName`                    | Default `runtimeClassName` (e.g. `gvisor`) applied to generated Locust master/worker pods when the CR does not set `scheduling.runtimeClassName`. Empty means the cluster default runtime. A default, not an enforcement boundary — CRs can override it or opt out with `runtimeClassName: ""`. Invalid values fail operator startup. | `""`     |
+| Parameter                                        | Description                                                                                                                                                                                                                                                                                                                          | Default  |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| `locustPods.resources.requests.cpu`              | CPU request for Locust pods.                                                                                                                                                                                                                                                                                                         | `250m`   |
+| `locustPods.resources.requests.memory`           | Memory request for Locust pods.                                                                                                                                                                                                                                                                                                      | `128Mi`  |
+| `locustPods.resources.requests.ephemeralStorage` | Ephemeral storage request for Locust pods.                                                                                                                                                                                                                                                                                           | `30M`    |
+| `locustPods.resources.limits.cpu`                | CPU limit for Locust pods. `""` means the default. To run without a limit, [set the resources in the LocustTest](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/#disable-cpu-limits-for-performance-tests).                                                                 | `1000m`  |
+| `locustPods.resources.limits.memory`             | Memory limit for Locust pods. `""` means the default. To run without a limit, [set the resources in the LocustTest](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/#disable-cpu-limits-for-performance-tests).                                                              | `1024Mi` |
+| `locustPods.resources.limits.ephemeralStorage`   | Ephemeral storage limit for Locust pods.                                                                                                                                                                                                                                                                                             | `50M`    |
+| `locustPods.masterResources`                     | Role-specific resources for master Locust containers. When set, overrides `locustPods.resources` for the master.                                                                                                                                                                                                                     | `{}`     |
+| `locustPods.workerResources`                     | Role-specific resources for worker Locust containers. When set, overrides `locustPods.resources` for workers.                                                                                                                                                                                                                        | `{}`     |
+| `locustPods.affinityInjection`                   | Enable affinity injection from CRs.                                                                                                                                                                                                                                                                                                  | `true`   |
+| `locustPods.tolerationsInjection`                | Enable tolerations injection from CRs.                                                                                                                                                                                                                                                                                               | `true`   |
+| `locustPods.runtimeClassName`                    | Default `runtimeClassName` (e.g. `gvisor`) applied to generated Locust master/worker pods when the CR does not set `scheduling.runtimeClassName`. Empty means the cluster default runtime. A default, not an enforcement boundary: CRs can override it or opt out with `runtimeClassName: ""`. Invalid values fail operator startup. | `""`     |
 
 ### Metrics Exporter
 
@@ -300,16 +240,18 @@ See [Metrics & Dashboards](https://abdelrhmanhamouda.github.io/locust-k8s-operat
 
 Deploy an OTel Collector alongside the operator:
 
-| Parameter                                 | Description                                 | Default                                        |
-| ----------------------------------------- | ------------------------------------------- | ---------------------------------------------- |
-| `otelCollector.enabled`                   | Deploy OTel Collector.                      | `false`                                        |
-| `otelCollector.image`                     | Collector image.                            | `otel/opentelemetry-collector-contrib:0.162.0` |
-| `otelCollector.replicas`                  | Number of collector replicas.               | `1`                                            |
-| `otelCollector.resources.requests.cpu`    | CPU request for collector.                  | `50m`                                          |
-| `otelCollector.resources.requests.memory` | Memory request for collector.               | `64Mi`                                         |
-| `otelCollector.resources.limits.cpu`      | CPU limit for collector.                    | `200m`                                         |
-| `otelCollector.resources.limits.memory`   | Memory limit for collector.                 | `256Mi`                                        |
-| `otelCollector.config`                    | OTel Collector configuration (YAML string). | See values.yaml                                |
+| Parameter                                 | Description                                  | Default                                        |
+| ----------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| `otelCollector.enabled`                   | Deploy OTel Collector.                       | `false`                                        |
+| `otelCollector.image`                     | Collector image.                             | `otel/opentelemetry-collector-contrib:0.162.0` |
+| `otelCollector.replicas`                  | Number of collector replicas.                | `1`                                            |
+| `otelCollector.resources.requests.cpu`    | CPU request for collector.                   | `50m`                                          |
+| `otelCollector.resources.requests.memory` | Memory request for collector.                | `64Mi`                                         |
+| `otelCollector.resources.limits.cpu`      | CPU limit for collector.                     | `200m`                                         |
+| `otelCollector.resources.limits.memory`   | Memory limit for collector.                  | `256Mi`                                        |
+| `otelCollector.config`                    | OTel Collector configuration (YAML string).  | See values.yaml                                |
+| `otelCollector.podSecurityContext`        | Security context of the collector pod.       | See values.yaml                                |
+| `otelCollector.containerSecurityContext`  | Security context of the collector container. | See values.yaml                                |
 
 ### Pod Scheduling
 
@@ -372,9 +314,10 @@ The following Java-specific settings have been removed and have no effect in v2:
 
 ## Upgrading the Chart
 
-To upgrade an existing release to a new version, use the `helm upgrade` command:
+Read the [upgrade notes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md) of the new version first, then run:
 
 ```bash
+helm repo update
 helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system \
   -f my-values.yaml
@@ -382,20 +325,12 @@ helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
 
 ## Uninstalling the Chart
 
-To uninstall and delete the `locust-operator` deployment, run:
-
 ```bash
 helm uninstall locust-operator --namespace locust-system
 ```
-
-This command will remove all the Kubernetes components associated with the chart and delete the release.
 
 This also deletes every LocustTest in the cluster
 
 The CRD is part of the chart. Uninstalling it deletes all LocustTests in all namespaces, together with their Jobs, pods and logs.
 
 Save what you need, then delete the tests with `kubectl delete locusttests --all --all-namespaces` while the operator still runs. Otherwise the deletion can hang, because nothing is left to remove the operator's finalizer.
-
-## Next Steps
-
-Once the operator is installed, you're ready to start running performance tests! Head over to the [Getting Started](https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/index.md) guide to learn how to deploy your first `LocustTest`.

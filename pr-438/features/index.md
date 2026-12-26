@@ -1,12 +1,10 @@
 # Features
 
-Everything the Locust Kubernetes Operator can do. Click any feature to learn how.
-
 - **Cloud Native & Kubernetes Integration**
 
   ______________________________________________________________________
 
-  Leverage the full power of Kubernetes for distributed performance testing. The operator is designed to be cloud-native, enabling seamless deployment and scaling on any Kubernetes cluster.
+  A test is a `LocustTest` custom resource. The operator creates the master and worker Jobs and the master Service on any cluster with Kubernetes 1.29 or newer.
 
   [How it works](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/index.md)
 
@@ -14,7 +12,7 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
   ______________________________________________________________________
 
-  Integrate performance testing directly into your CI/CD pipelines. Automate the deployment, execution, and teardown of your Locust tests for continuous performance validation. [Thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) fail a test that is too slow or has too many errors.
+  Start a test from a pipeline and wait for the result. [Thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) fail a test that is too slow or has too many errors.
 
   [CI/CD integration tutorial](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/index.md)
 
@@ -22,7 +20,7 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
   ______________________________________________________________________
 
-  Maintain control over how resources are deployed and used. Configure resource requests and limits for Locust master and worker pods, and even disable CPU limits for performance-sensitive tests.
+  Set resource requests and limits for all tests in the Helm values, or per test. Master and worker pods have their own resources, labels and annotations. CPU limits can be turned off for performance-sensitive tests.
 
   [Configure resources](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/index.md)
 
@@ -30,15 +28,23 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
   ______________________________________________________________________
 
-  Gain insights into test results and infrastructure usage. The operator supports Prometheus metrics out-of-the-box and native OpenTelemetry integration.
+  By default, a sidecar exports the metrics of a test for Prometheus. Locust can send traces and metrics to an OpenTelemetry Collector instead, which needs a [Locust image with the OpenTelemetry packages](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/#prerequisites).
 
   [Configure OpenTelemetry](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/index.md) · [Metrics reference](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/index.md)
 
-- **Cost Optimization**
+- **Status Tracking**
 
   ______________________________________________________________________
 
-  Optimize cloud costs by deploying resources only when needed and for as long as needed. Set a TTL to have the Jobs and pods of finished tests removed for you. By default they stay until you delete the test.
+  The status of a test has its phase (Pending, Running, Succeeded, Failed), Kubernetes conditions, and the number of workers that became ready.
+
+  [Monitor test status](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/monitor-test-status/index.md) · [API Reference](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/#status-fields)
+
+- **Automatic Cleanup**
+
+  ______________________________________________________________________
+
+  Set a TTL to have the Jobs and pods of finished tests removed for you. By default they stay until you delete the test.
 
   [Configure TTL](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-ttl/index.md)
 
@@ -46,29 +52,47 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
   ______________________________________________________________________
 
-  Run multiple tests in parallel with guaranteed isolation. Each test runs in its own set of resources, preventing any cross-test interference.
+  Run several tests at the same time. Each test has its own Jobs, pods and Service. Tests can still compete for the CPU and network of the nodes they share.
 
   [How it works](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/index.md)
 
-- **Private Image Registry Support**
+- **Secret & ConfigMap Injection**
 
   ______________________________________________________________________
 
-  Use images from private registries for your Locust tests. The operator supports `imagePullSecrets` and configurable `imagePullPolicy`.
+  Pass credentials, API keys and configuration from Secrets and ConfigMaps to the test, as environment variables with an optional prefix or as files.
 
-  [Use private registry](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/use-private-registry/index.md)
+  [Inject secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/inject-secrets/index.md)
+
+- **Volume Mounting**
+
+  ______________________________________________________________________
+
+  Mount test data, certificates and configuration files from PersistentVolumes, ConfigMaps or Secrets into the master, the workers or both.
+
+  [Mount volumes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/mount-volumes/index.md)
 
 - **Lib ConfigMap Support**
 
   ______________________________________________________________________
 
-  Mount lib directories via ConfigMap for your Locust tests. This feature allows you to include shared libraries and modules without modifying test files or patching images, similar to the community Locust Helm chart's `locust_lib_configmap` functionality.
+  Mount shared Python modules from a ConfigMap, without changing the test files or the image. This is like `locust_lib_configmap` of the community Locust Helm chart.
+
+  [API Reference](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/#testfilesconfig)
+
+- **Private Image Registry Support**
+
+  ______________________________________________________________________
+
+  Use Locust images from private registries with `imagePullSecrets` and `imagePullPolicy`.
+
+  [Use private registry](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/use-private-registry/index.md)
 
 - **Advanced Scheduling**
 
   ______________________________________________________________________
 
-  Control where and how your Locust pods run using Kubernetes affinity, taint tolerations, and runtime classes. Run tests on dedicated nodes, in specific availability zones, or under sandboxed runtimes such as gVisor or Kata Containers via `runtimeClassName`.
+  Run tests on dedicated nodes, in specific availability zones, or under sandboxed runtimes such as gVisor or Kata Containers.
 
   [Use node affinity](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-node-affinity/index.md) · [Configure tolerations](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/configure-tolerations/index.md) · [Use node selector](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-node-selector/index.md) · [Use a runtime class](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-runtime-class/index.md)
 
@@ -76,46 +100,6 @@ Everything the Locust Kubernetes Operator can do. Click any feature to learn how
 
   ______________________________________________________________________
 
-  Seamlessly integrate with Kafka and AWS MSK for performance testing of event-driven architectures. The operator provides out-of-the-box support for authenticated Kafka.
+  Test event-driven systems that use Kafka or AWS MSK, including clusters that need authentication.
 
   [Configure Kafka](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-kafka/index.md)
-
-- **Native OpenTelemetry Support**
-
-  ______________________________________________________________________
-
-  Export traces and metrics directly from Locust using native OpenTelemetry integration. No sidecar required—configure endpoints, protocols, and custom attributes directly in your CR.
-
-  [Configure OpenTelemetry](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/index.md)
-
-- **Secret & ConfigMap Injection**
-
-  ______________________________________________________________________
-
-  Securely inject credentials, API keys, and configuration from Kubernetes Secrets and ConfigMaps. Supports environment variables and file mounts with automatic prefix handling.
-
-  [Inject secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/inject-secrets/index.md)
-
-- **Flexible Volume Mounting**
-
-  ______________________________________________________________________
-
-  Mount test data, certificates, and configuration files from PersistentVolumes, ConfigMaps, or Secrets. Target specific components (master, worker, or both) with fine-grained control.
-
-  [Mount volumes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/mount-volumes/index.md)
-
-- **Separate Resource Specs**
-
-  ______________________________________________________________________
-
-  Configure resources, labels, and annotations independently for master and worker pods. Optimize each component based on its specific needs.
-
-  [API Reference](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md)
-
-- **Enhanced Status Tracking**
-
-  ______________________________________________________________________
-
-  Monitor test progress with rich status information including phase (Pending, Running, Succeeded, Failed), Kubernetes conditions, and worker connection status.
-
-  [Monitor test status](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/monitor-test-status/index.md) · [API Reference](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/#status-fields)

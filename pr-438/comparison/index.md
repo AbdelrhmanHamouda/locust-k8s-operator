@@ -1,13 +1,12 @@
 # Comparison: Locust on Kubernetes
 
-When running Locust load tests on Kubernetes, you have four main approaches to choose from:
+When running Locust load tests on Kubernetes, you have three main approaches to choose from:
 
-1. **Locust Kubernetes Operator** (this project) - Full lifecycle management via Custom Resource Definition (CRD)
-1. **locustio/k8s-operator** - Locust team operator
-1. **k6 Operator** (Grafana) - Distributed k6 testing on Kubernetes
-1. **Manual Deployment** - Raw Kubernetes manifests (Deployments, Services, ConfigMaps)
+1. **Locust Kubernetes Operator** (this project): a custom resource for each test. In production use on AWS EKS since 2022
+1. **k6 Operator** (Grafana): distributed k6 tests on Kubernetes
+1. **Manual deployment**: your own Kubernetes manifests (Deployments, Services, ConfigMaps)
 
-This page helps you evaluate which approach fits your use case, with an objective feature comparison, performance benchmarks, decision guide, and migration paths. For a walkthrough of how distributed Locust runs on Kubernetes in the first place, see [Locust on Kubernetes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/index.md).
+For a walkthrough of how distributed Locust runs on Kubernetes in the first place, see [Locust on Kubernetes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/index.md).
 
 ## Feature Comparison
 
@@ -28,7 +27,6 @@ This page helps you evaluate which approach fits your use case, with an objectiv
 | Leader election (HA)           | ✓                           | ✗ [9](#fn:ha)              | ✓                           | N/A           |
 | Helm chart                     | ✓                           | ✓                          | ✓                           | ✗             |
 | API versions supported         | v1 + v2 (opt-in conversion) | Single version             | Single version              | N/A           |
-| Documentation pages            | 20+                         | 1                          | Extensive                   | N/A           |
 
 The locustio/k8s-operator column was checked against its source code (commit `ef9f2b7`, May 2026).
 
@@ -36,41 +34,15 @@ Don't install locustio/k8s-operator next to this operator
 
 It uses the same CRD name, `locusttests.locust.io`, with an incompatible schema. Its Helm chart installs over this operator without an error, and then both operators act on the same tests. If it's already in the cluster, installing this chart fails.
 
-## Why Choose This Operator
-
-Battle-Tested Reliability
-
-- **Battle-Tested** - Production use on AWS EKS since 2022
-- **Comprehensive documentation** - Comprehensive coverage of getting started, API reference, architecture, security, FAQ, and migration guides
-- **Go-native performance** - Sub-second startup time, 75 MB container image, 64 MB memory footprint
-- **Feature-rich capabilities** - OpenTelemetry integration, validation webhooks, pod health monitoring, immutable test guarantee
-- **Active development** - Continuous improvement with community feedback and contributions
-
 ## Performance Benchmarks
 
-All metrics measured from production deployment on AWS EKS. Container images measured via `docker images`, memory usage via Kubernetes metrics-server, startup time as duration to pod Ready state.
-
-### Container Image Size
-
-| Metric     | This Operator (Go) | Previous Version (Java) |
-| ---------- | ------------------ | ----------------------- |
-| Image size | 75 MB              | 325 MB                  |
-| Reduction  | 77% smaller        | —                       |
-
-**Source:** `docker images` output
-
-### Runtime Performance
+These figures compare the operator only with its own previous version, which was written in Java. They come from a production deployment on AWS EKS: the image size from `docker images`, the memory from the Kubernetes metrics-server, and the startup time until the pod was Ready.
 
 | Metric              | This Operator (Go) | Previous Version (Java) |
 | ------------------- | ------------------ | ----------------------- |
+| Image size          | 75 MB              | 325 MB                  |
 | Memory usage (idle) | 64 MB              | 256 MB                  |
 | Startup time        | < 1 second         | ~60 seconds             |
-
-**Source:** Kubernetes metrics-server and pod Ready state timing
-
-**Methodology:** Measurements from production deployment on AWS EKS. Container images measured via `docker images`, memory via Kubernetes metrics-server, startup time as duration to pod Ready state.
-
-**Note:** Performance data for locustio/k8s-operator and k6 Operator is not published by their maintainers.
 
 ## Decision Guide
 
@@ -103,13 +75,9 @@ Choose Manual Deployment when...
 
 ### From Manual Deployment to Operator
 
-If you're currently using raw Kubernetes manifests (Deployments, Services, ConfigMaps), migrating to the operator is straightforward:
-
 1. Keep your existing ConfigMap with test scripts
 1. Create a LocustTest CR that references your ConfigMap
-1. Deploy the CR - the operator handles the rest
-
-**Example:**
+1. Deploy the CR
 
 ```yaml
 apiVersion: locust.io/v2
@@ -141,25 +109,11 @@ If you're using the community Locust Helm chart ([deliveryhero/locust](https://g
 - Helm `loadtest.locust_locustfile_configmap` → CR `spec.testFiles.configMapRef`
 - Helm `loadtest.locust_lib_configmap` → CR `spec.testFiles.libConfigMapRef`
 
-The operator provides additional capabilities like a TTL for finished Jobs, validation webhooks (opt-in), and OpenTelemetry integration that aren't available in the Helm chart.
-
-[See detailed field mapping in the migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#field-mapping-reference)
-
 ### From v1 Operator to v2 Operator
 
-If you're already using v1 of the Locust Kubernetes Operator, you can keep your manifests. [Delete existing tests before the upgrade](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#before-you-begin), because they don't carry over. What you get:
-
-- **Backward compatibility**: v1 manifests continue to work if you enable the conversion webhook
-- **New features**: Access OpenTelemetry, secret injection, volume mounting, separate resource specs
-- **Performance**: 75% smaller memory footprint, sub-second startup time
+You can keep your v1 manifests if you enable the conversion webhook. [Delete existing tests before the upgrade](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#before-you-begin), because they don't carry over. The migration guide also has a [field mapping](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#field-mapping-reference) from v1 to v2.
 
 [Complete v1-to-v2 migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md)
-
-## Ready to Get Started?
-
-The Locust Kubernetes Operator provides comprehensive lifecycle management for running Locust tests on Kubernetes, with features designed for CI/CD pipelines and production environments.
-
-[Get started in 5 minutes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/index.md)
 
 ______________________________________________________________________
 

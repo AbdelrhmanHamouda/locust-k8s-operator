@@ -1,16 +1,15 @@
 # Local Development Guide
 
-This guide describes the setup and workflow for local development on the Locust K8s Operator project. It's intended for developers who want to contribute code changes.
-
 ## Development Setup
 
 ### Prerequisites
 
-- **Go 1.27+**: Required for building the operator
-- **Docker**: Running Docker daemon for building images
-- **kubectl**: Kubernetes CLI for cluster interaction
-- **Kind** or **Minikube**: Local Kubernetes cluster for testing
-- **Helm 3.x**: For chart packaging and installation
+- [Go 1.27+](https://go.dev/dl/)
+- [Docker](https://docs.docker.com/get-docker/), with the daemon running
+- kubectl
+- [Kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation)
+- [Helm 3](https://helm.sh/docs/intro/install/)
+- [pre-commit](https://pre-commit.com/)
 
 ### Initial Setup
 
@@ -27,20 +26,20 @@ This guide describes the setup and workflow for local development on the Locust 
    # Download Go dependencies
    make tidy
 
-   # Install development tools (controller-gen, envtest, etc.)
-   make controller-gen
-   make envtest
-   make kustomize
+   # Install development tools
+   make controller-gen envtest kustomize
    ```
 
-## Development Guidelines
+1. Install the Git hooks. One of them checks your [commit messages](https://abdelrhmanhamouda.github.io/locust-k8s-operator/pull-request-process/#commit-messages):
 
-- This project follows the [Conventional Commits](https://www.conventionalcommits.org/) standard to automate [Semantic Versioning](https://semver.org/) and [Keep A Changelog](https://keepachangelog.com/) with [Commitizen](https://github.com/commitizen-tools/commitizen).
-- All code should include appropriate tests. See the [integration testing guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/integration-testing/index.md) for details on the test setup.
+   ```bash
+   pre-commit install --install-hooks
+   pre-commit install --hook-type commit-msg
+   ```
 
 ## Common Development Commands
 
-The project uses a `Makefile` for common development tasks. Run `make help` to see all available targets.
+Run `make help` to see all targets.
 
 ### Build & Test
 
@@ -57,9 +56,11 @@ make lint
 # Run linter with auto-fix
 make lint-fix
 
-# Run all CI checks locally
+# Run the linter and all tests
 make ci
 ```
+
+See the [Testing Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/integration-testing/index.md) for single tests and the end-to-end suite.
 
 ### Code Generation
 
@@ -92,94 +93,86 @@ make uninstall
 
 ## Local Testing with Kind
 
-For local development and testing, Kind (Kubernetes in Docker) is the recommended approach.
-
-### Steps
-
 1. **Create a Kind Cluster**
 
-```bash
-kind create cluster --name locust-dev
-```
+   ```bash
+   kind create cluster --name locust-dev
+   ```
 
 1. **Build and Load the Docker Image**
 
-```bash
-# Build the Docker image
-make docker-build IMG=locust-k8s-operator:dev
+   ```bash
+   # Build the Docker image
+   make docker-build IMG=locust-k8s-operator:dev
 
-# Load the image into Kind
-kind load docker-image locust-k8s-operator:dev --name locust-dev
-```
+   # Load the image into Kind
+   kind load docker-image locust-k8s-operator:dev --name locust-dev
+   ```
 
 1. **Deploy the Operator**
 
-Option A: Using kustomize (for development):
+   Option A: With kustomize:
 
-```bash
-# Deploy CRDs and operator
-make deploy IMG=locust-k8s-operator:dev
-```
+   ```bash
+   # Deploy CRDs and operator
+   make deploy IMG=locust-k8s-operator:dev
+   ```
 
-Option B: Using Helm (for production-like testing):
+   Option B: With Helm, as users install it:
 
-```bash
-# Package the Helm chart
-helm package charts/locust-k8s-operator
+   ```bash
+   # Package the Helm chart
+   helm package charts/locust-k8s-operator
 
-# Install with local image
-helm install locust-operator locust-k8s-operator-*.tgz \
-  --set image.repository=locust-k8s-operator \
-  --set image.tag=dev \
-  --set image.pullPolicy=IfNotPresent
-```
+   # Install with local image
+   helm install locust-operator locust-k8s-operator-*.tgz \
+     --set image.repository=locust-k8s-operator \
+     --set image.tag=dev \
+     --set image.pullPolicy=IfNotPresent
+   ```
 
 1. **Verify the Deployment**
 
-!!! note "Development vs Production Namespaces" The `make deploy` command generates a namespace based on your project name. For production deployments, use the `locust-system` namespace as documented in the [Helm Deployment Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/index.md).
+   `make deploy` always uses the namespace `locust-k8s-operator-system`. The Helm command above installs into your current namespace.
 
-```bash
-# Check pods in the generated namespace
-kubectl get pods -A | grep locust
+   ```bash
+   # Check the operator pods
+   kubectl get pods -A -l app.kubernetes.io/name=locust-k8s-operator
 
-# Follow operator logs
-kubectl logs -f -n <namespace> deployment/<deployment-name>
-```
+   # Follow operator logs
+   kubectl logs -f -n <namespace> -l app.kubernetes.io/name=locust-k8s-operator
+   ```
 
 1. **Test with a Sample CR**
 
-```bash
-# Create a test ConfigMap with a simple Locust script
-kubectl create configmap locust-test --from-literal=locustfile.py='
-from locust import HttpUser, task
-class TestUser(HttpUser):
-    @task
-    def hello(self):
-        self.client.get("/")
-'
+   ```bash
+   # Create a test ConfigMap with a simple Locust script
+   kubectl create configmap locust-scripts --from-literal=locustfile.py='
+   from locust import HttpUser, task
+   class TestUser(HttpUser):
+       host = "https://example.com"
+       @task
+       def hello(self):
+           self.client.get("/")
+   '
 
-# Apply a sample LocustTest CR
-kubectl apply -f config/samples/locust_v2_locusttest.yaml
+   # Apply a sample LocustTest CR
+   kubectl apply -f config/samples/locust_v2_locusttest_quickstart.yaml
 
-# Watch the resources
-kubectl get locusttests,jobs,pods -w
-```
+   # Watch the resources
+   kubectl get locusttests,jobs,pods -w
+   ```
 
 1. **Cleanup**
 
-```bash
-# Remove the operator
-make undeploy
-
-# Delete the Kind cluster
-kind delete cluster --name locust-dev
-```
+   ```bash
+   # Delete the Kind cluster and everything in it
+   kind delete cluster --name locust-dev
+   ```
 
 ## Writing Documentation
 
-All documentation is located under the `docs/` directory. The documentation is hosted on [GitHub Pages](https://abdelrhmanhamouda.github.io/locust-k8s-operator/) and updated automatically with each release. To manage and build the documentation, the project uses [MkDocs](https://www.mkdocs.org/) & [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/) framework.
-
-### Preview Documentation Locally
+The documentation is in the `docs/` directory and is built with [MkDocs](https://www.mkdocs.org/) and [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/). Each stable release updates the [site](https://abdelrhmanhamouda.github.io/locust-k8s-operator/). CI builds it for every pull request.
 
 ```bash
 # Install MkDocs, the theme and the plugins used by mkdocs.yml
@@ -189,8 +182,6 @@ pip install mkdocs-material mkdocs-git-revision-date-localized-plugin \
 # Serve documentation locally
 mkdocs serve
 
-# Build documentation
+# Build documentation as CI does
 mkdocs build --strict
 ```
-
-During development, the ***CI*** workflow will build the documentation as part of the validation.

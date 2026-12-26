@@ -1,7 +1,5 @@
 # API Reference
 
-This document provides a complete reference for the LocustTest Custom Resource Definition (CRD).
-
 ## Overview
 
 | Property       | Value                             |
@@ -15,8 +13,6 @@ This document provides a complete reference for the LocustTest Custom Resource D
 ______________________________________________________________________
 
 ## LocustTest v2 (Recommended)
-
-The v2 API provides a cleaner, grouped configuration structure with new features.
 
 ### Spec Fields
 
@@ -118,7 +114,7 @@ spec:
     runtimeClassName: gvisor
 ```
 
-The operator-wide default is a convenience default, not an enforcement boundary — any CR author can override it or opt out with `runtimeClassName: ""`. Enforce mandatory sandboxing with a cluster policy engine instead. See [Use a runtime class](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-runtime-class/index.md).
+The operator-wide default is not an enforcement boundary. Any CR author can override it or opt out with `runtimeClassName: ""`. Enforce mandatory sandboxing with a cluster policy engine instead. See [Use a runtime class](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-runtime-class/index.md).
 
 #### EnvConfig
 
@@ -178,13 +174,13 @@ See [Configure pod security settings](https://abdelrhmanhamouda.github.io/locust
 
 #### OpenTelemetryConfig
 
-| Field          | Type              | Required            | Default | Description                                           |
-| -------------- | ----------------- | ------------------- | ------- | ----------------------------------------------------- |
-| `enabled`      | bool              | No                  | `false` | Enable OpenTelemetry integration                      |
-| `endpoint`     | string            | Required if enabled | -       | OTel collector endpoint (e.g., `otel-collector:4317`) |
-| `protocol`     | string            | No                  | `grpc`  | Protocol: `grpc` or `http/protobuf`                   |
-| `insecure`     | bool              | No                  | `false` | Use insecure connection                               |
-| `extraEnvVars` | map[string]string | No                  | -       | Additional OTel environment variables                 |
+| Field          | Type              | Required            | Default | Description                                                                                                                                                                                                    |
+| -------------- | ----------------- | ------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`      | bool              | No                  | `false` | Enable OpenTelemetry integration. Needs an [image with the OpenTelemetry packages](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/#prerequisites) |
+| `endpoint`     | string            | Required if enabled | -       | URL of the OTel collector (e.g., `http://otel-collector:4317`)                                                                                                                                                 |
+| `protocol`     | string            | No                  | `grpc`  | Protocol: `grpc` or `http/protobuf`                                                                                                                                                                            |
+| `insecure`     | bool              | No                  | `false` | Connect without TLS. Only for `grpc` and an endpoint without a scheme                                                                                                                                          |
+| `extraEnvVars` | map[string]string | No                  | -       | Additional OTel environment variables                                                                                                                                                                          |
 
 #### ThresholdsConfig
 
@@ -331,7 +327,7 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 
 | Status  | Reason                | Meaning                                                   |
 | ------- | --------------------- | --------------------------------------------------------- |
-| `True`  | `PodsHealthy`         | All pods running normally                                 |
+| `True`  | `PodsHealthy`         | All pods are healthy                                      |
 | `True`  | `PodsStarting`        | Within 2-minute grace period (not yet checking)           |
 | `False` | `ImagePullError`      | One or more pods cannot pull container image              |
 | `False` | `ConfigurationError`  | ConfigMap or Secret for an environment variable not found |
@@ -354,9 +350,7 @@ Appears once the master Job has been created.
 | ------ | ------------------- | --------------------------------------------------------------------------------------- |
 | `True` | `SpecChangeIgnored` | CR spec was modified after creation. Changes are ignored. Delete and recreate to apply. |
 
-Info
-
-The `SpecDrifted` condition only appears when a user edits the CR spec after initial creation. It serves as a reminder that tests are immutable.
+The `SpecDrifted` condition only appears after the CR spec was edited.
 
 #### Events
 
@@ -395,77 +389,7 @@ kubectl get locusttest my-test -o jsonpath='{.status.connectedWorkers}/{.status.
 
 #### CI/CD Integration
 
-Use `kubectl wait` to integrate LocustTest into CI/CD pipelines. To decide what counts as a failure, use [`thresholds`](#thresholdsconfig). For a complete pipeline, see [CI/CD Integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/index.md). The operator's status conditions follow standard Kubernetes conventions, making them compatible with any tool that supports `kubectl wait`.
-
-**GitHub Actions example:**
-
-```yaml
-name: Load Test
-on:
-  workflow_dispatch:
-
-jobs:
-  load-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Apply test
-        run: kubectl apply -f locusttest.yaml
-
-      - name: Wait for test completion
-        run: |
-          # True whether the test passed or failed
-          kubectl wait locusttest/my-test \
-            --for=condition=TestCompleted \
-            --timeout=30m
-          kubectl get locusttest my-test \
-            -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
-          test "$(kubectl get locusttest my-test -o jsonpath='{.status.phase}')" = "Succeeded"
-
-      - name: Check result
-        if: failure()
-        run: |
-          echo "Test failed or timed out"
-          kubectl describe locusttest my-test
-          kubectl logs -l performance-test-name=my-test --tail=50
-
-      - name: Cleanup
-        if: always()
-        run: kubectl delete locusttest my-test --ignore-not-found
-```
-
-**Generic shell script example:**
-
-```bash
-#!/bin/bash
-set -e
-
-# Apply test
-kubectl apply -f locusttest.yaml
-
-# Wait for completion (either Succeeded or Failed)
-echo "Waiting for test to complete..."
-while true; do
-  PHASE=$(kubectl get locusttest my-test -o jsonpath='{.status.phase}' 2>/dev/null)
-  case "$PHASE" in
-    Succeeded)
-      echo "Test passed!"
-      exit 0
-      ;;
-    Failed)
-      echo "Test failed!"
-      kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
-      kubectl describe locusttest my-test
-      exit 1
-      ;;
-    *)
-      echo "Phase: $PHASE - waiting..."
-      sleep 10
-      ;;
-  esac
-done
-```
+`kubectl wait` works with the conditions above. See [Monitor test status](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/monitor-test-status/index.md) and the [CI/CD Integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/index.md) tutorial, which has a complete GitHub Actions workflow. To decide what counts as a failure, use [`thresholds`](#thresholdsconfig).
 
 ### Complete v2 Example
 
@@ -475,7 +399,7 @@ kind: LocustTest
 metadata:
   name: comprehensive-test
 spec:
-  image: locustio/locust:2.43.3
+  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
   imagePullPolicy: IfNotPresent
 
   master:
@@ -544,7 +468,7 @@ spec:
   observability:
     openTelemetry:
       enabled: true
-      endpoint: "otel-collector.monitoring:4317"
+      endpoint: "http://otel-collector.monitoring:4317"
       protocol: "grpc"
       extraEnvVars:
         OTEL_SERVICE_NAME: "load-test"
@@ -602,37 +526,18 @@ spec:
 
 ______________________________________________________________________
 
-## Kubectl Commands
-
-```bash
-# List all LocustTests
-kubectl get locusttests
-kubectl get lotest  # short name
-
-# Describe a LocustTest
-kubectl describe locusttest <name>
-
-# Watch status changes
-kubectl get locusttest <name> -w
-
-# Delete a LocustTest
-kubectl delete locusttest <name>
-```
-
-______________________________________________________________________
-
 ## Printer Columns
 
-When listing LocustTests, the following columns are displayed:
+`kubectl get locusttests` (short: `kubectl get lotest`) shows these columns. Priority columns need `-o wide`:
 
 | Column    | Description                                                                       |
 | --------- | --------------------------------------------------------------------------------- |
 | NAME      | Resource name                                                                     |
 | PHASE     | Current phase (Pending/Running/Succeeded/Failed)                                  |
 | WORKERS   | Requested worker count                                                            |
-| CONNECTED | Connected worker count                                                            |
+| CONNECTED | Number of worker pods that became ready                                           |
 | P95(ms)   | 95th percentile of the response time, for tests with thresholds (priority column) |
-| ERRORS    | Share of failed requests, for tests with thresholds (priority column)             |
+| FAILURES  | Share of failed requests, for tests with thresholds (priority column)             |
 | IMAGE     | Container image (priority column)                                                 |
 | AGE       | Time since creation                                                               |
 
@@ -640,7 +545,7 @@ ______________________________________________________________________
 
 ## Operator Binary Flags
 
-These flags configure the operator pod itself (not LocustTest CRs). The Helm chart passes them through `deployment.yaml`; users running the binary directly or via custom kustomize overlays can pass them on the command line.
+These flags configure the operator pod itself (not LocustTest CRs). The Helm chart sets some of them in `deployment.yaml` and has no value for extra flags. If you run the binary directly or through your own kustomize overlay, pass them on the command line.
 
 | Flag                          | Default   | Description                                                                                                                                                                                |
 | ----------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -652,15 +557,19 @@ These flags configure the operator pod itself (not LocustTest CRs). The Helm cha
 | `--metrics-bind-address`      | `0`       | Metrics endpoint bind address (`0` disables, `:8080` HTTP, `:8443` HTTPS).                                                                                                                 |
 | `--metrics-secure`            | `true`    | Serve metrics over HTTPS with TLS.                                                                                                                                                         |
 | `--metrics-cert-path`         | `""`      | Directory holding metrics TLS files.                                                                                                                                                       |
+| `--metrics-cert-name`         | `tls.crt` | Filename of the metrics TLS certificate.                                                                                                                                                   |
+| `--metrics-cert-key`          | `tls.key` | Filename of the metrics TLS key.                                                                                                                                                           |
 | `--health-probe-bind-address` | `:8081`   | Health probe endpoint bind address.                                                                                                                                                        |
 | `--watch-namespace`           | `""`      | The only namespace in which the operator handles LocustTests. Empty means all namespaces. Chart binding: the release namespace if `k8s.clusterRole.enabled` is `false`, otherwise not set. |
 | `--leader-elect`              | `false`   | Enable leader election for HA deployments.                                                                                                                                                 |
 | `--enable-http2`              | `false`   | Enable HTTP/2 for metrics + webhook servers. Off by default to avoid the Rapid Reset CVE class.                                                                                            |
+| `--zap-log-level`             | `info`    | Log level: `debug`, `info`, `error`, `panic`, or a number above 0 for more detail than `debug`.                                                                                            |
+| `--zap-stacktrace-level`      | `error`   | Level from which log entries have a stack trace: `info`, `error` or `panic`.                                                                                                               |
 
 ### Deprecated environment variables
 
-| Variable          | Replacement         | Removal |
-| ----------------- | ------------------- | ------- |
-| `ENABLE_WEBHOOKS` | `--enable-webhooks` | v2.3.0  |
+| Variable          | Replacement         | Removal          |
+| ----------------- | ------------------- | ---------------- |
+| `ENABLE_WEBHOOKS` | `--enable-webhooks` | A future release |
 
-When both are set, the explicit flag wins. Empty `ENABLE_WEBHOOKS=""` is ignored (the prior `envVal != "false"` check would have silently enabled webhooks on a typo). Valid values are those accepted by Go's `strconv.ParseBool`.
+When both are set, the explicit flag wins. Empty `ENABLE_WEBHOOKS=""` is ignored. Valid values are those accepted by Go's `strconv.ParseBool`.

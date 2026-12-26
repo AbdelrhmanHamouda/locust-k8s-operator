@@ -67,22 +67,10 @@ kubectl apply -f locusttest-pvc.yaml
 
 ## Mount a ConfigMap
 
-Mount configuration files from a ConfigMap:
+Mount configuration files from a ConfigMap. Only these fields differ from the manifest above:
 
 ```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: configmap-volume-test
 spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: my-test
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 3
   volumes:
     - name: config-files
       configMap:
@@ -116,19 +104,7 @@ with open('/config/config.json') as f:
 Mount TLS certificates or API keys as files:
 
 ```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: secret-volume-test
 spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: my-test
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 3
   volumes:
     - name: tls-certs
       secret:
@@ -162,22 +138,10 @@ response = requests.get(
 
 ## Use EmptyDir for temporary storage
 
-Create temporary storage available within a pod (shared between containers in the same pod, but not across pods):
+An `emptyDir` is temporary storage that belongs to one pod. Its containers share it, but each worker pod has its own:
 
 ```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: emptydir-volume-test
 spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: my-test
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 3
   volumes:
     - name: cache
       emptyDir: {}  # Created when pod starts, deleted when pod stops
@@ -187,24 +151,9 @@ spec:
       target: worker  # Only workers need cache
 ```
 
-**Use cases for EmptyDir:**
-
-- Temporary file processing
-- Download cache
-- Scratch space for generated data
-
-**Note:** EmptyDir is pod-specific. Each worker pod has its own EmptyDir, not shared across pods.
-
 ## Target specific pod types
 
-Control which pods receive the volume mount:
-
-```yaml
-volumeMounts:
-  - name: test-data
-    mountPath: /data
-    target: master  # Options: master, worker, both (default)
-```
+`target` controls which pods receive the volume mount:
 
 | Target           | Master | Worker | Use case                          |
 | ---------------- | ------ | ------ | --------------------------------- |
@@ -212,46 +161,48 @@ volumeMounts:
 | `worker`         | ✗      | ✓      | Worker-specific data or libraries |
 | `both` (default) | ✓      | ✓      | Shared test data or configuration |
 
-**Example with different targets:**
+A test can have several volumes with different targets:
 
 ```yaml
-volumes:
-  - name: shared-data
-    persistentVolumeClaim:
-      claimName: shared-pvc
-  - name: worker-cache
-    emptyDir: {}
-
-volumeMounts:
-  - name: shared-data
-    mountPath: /data
-    target: both         # Both master and workers read test data
-  - name: worker-cache
-    mountPath: /cache
-    target: worker       # Only workers need cache space
+spec:
+  volumes:
+    - name: shared-data
+      persistentVolumeClaim:
+        claimName: shared-pvc
+    - name: worker-cache
+      emptyDir: {}
+  volumeMounts:
+    - name: shared-data
+      mountPath: /data
+      target: both         # Both master and workers read test data
+    - name: worker-cache
+      mountPath: /cache
+      target: worker       # Only workers need cache space
 ```
 
 ## Reserved mount paths
 
-The following paths are reserved and cannot be used for volume mounts:
+Don't use the following paths, or paths above or below them, for volume mounts. The [validation webhook](https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#webhook-configuration-optional) rejects them, but it is off by default. Without it, the operator only checks `/locust-operator`.
 
-| Path              | Purpose                 | Customizable                      |
-| ----------------- | ----------------------- | --------------------------------- |
-| `/lotest/src`     | Test script mount point | Yes, via `testFiles.srcMountPath` |
-| `/opt/locust/lib` | Library mount point     | Yes, via `testFiles.libMountPath` |
+| Path               | Purpose                                                                                                                                                                   | Customizable                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `/lotest/src`      | Test script mount point                                                                                                                                                   | Yes, via `testFiles.srcMountPath` |
+| `/opt/locust/lib`  | Library mount point                                                                                                                                                       | Yes, via `testFiles.libMountPath` |
+| `/locust-operator` | Script of the operator, only in tests with [thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/#good-to-know) | No                                |
 
-If you customize these paths, the custom paths become reserved instead.
+If you customize these paths, the custom paths become reserved instead. If `testFiles` names only one of the two ConfigMaps, only the path of that one is reserved. Without `testFiles`, both are.
 
 ## Reserved volume names
 
 The following volume name patterns are reserved:
 
-| Pattern           | Purpose                                |
-| ----------------- | -------------------------------------- |
-| `<crName>-master` | Master ConfigMap volume                |
-| `<crName>-worker` | Worker ConfigMap volume                |
-| `locust-lib`      | Library ConfigMap volume               |
-| `secret-*`        | Secret volumes from `env.secretMounts` |
+| Pattern           | Purpose                                               |
+| ----------------- | ----------------------------------------------------- |
+| `<crName>-master` | Master ConfigMap volume                               |
+| `<crName>-worker` | Worker ConfigMap volume                               |
+| `locust-lib`      | Library ConfigMap volume                              |
+| `secret-*`        | Secret volumes from `env.secretMounts`                |
+| `locust-operator` | Script of the operator, only in tests with thresholds |
 
 Choose different names for your volumes to avoid conflicts.
 
@@ -270,56 +221,6 @@ kubectl exec $WORKER_POD -- ls -la /data
 kubectl exec $WORKER_POD -- cat /data/test-file.json
 ```
 
-## Full example with multiple volumes
+## Related guides
 
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: multi-volume-test
-spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: my-test
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 5
-  volumes:
-    # Large test data on PVC
-    - name: test-data
-      persistentVolumeClaim:
-        claimName: test-data-pvc
-    # TLS certificates from secret
-    - name: tls-certs
-      secret:
-        secretName: api-certs
-    # Configuration from ConfigMap
-    - name: app-config
-      configMap:
-        name: test-config
-    # Temporary cache per worker
-    - name: cache
-      emptyDir: {}
-  volumeMounts:
-    - name: test-data
-      mountPath: /data
-      target: both         # All pods read test data
-    - name: tls-certs
-      mountPath: /certs
-      readOnly: true
-      target: both         # All pods use same certs
-    - name: app-config
-      mountPath: /config
-      target: both         # All pods read config
-    - name: cache
-      mountPath: /tmp/cache
-      target: worker       # Only workers use cache
-```
-
-## What's next
-
-- **[Inject secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/inject-secrets/index.md)** — Pass credentials as environment variables instead of files
-- **[Use private registry](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/use-private-registry/index.md)** — Pull custom images with volume-specific tools
-- **[Configure resources](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/index.md)** — Ensure pods have enough resources for I/O operations
+- [Inject secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/inject-secrets/index.md): pass credentials as environment variables, or mount them with `env.secretMounts`
