@@ -96,7 +96,7 @@ jobs:
   # default Helm install but no chart files moved, so the previous
   # "list-changed" gate let the regression through. Always installing closes
   # that hole. ct install picks up scenarios from charts/locust-k8s-operator/ci/
-  # (default-values + webhook-enabled-values).
+  # (default-values, namespaced-role-values, webhook-enabled-values).
   lint-test-helm:
     name: 🌊 Lint & Test chart
     runs-on: ubuntu-latest

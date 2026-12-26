@@ -123,7 +123,7 @@ The operator supports two RBAC modes (configured via Helm):
 | Mode | Scope | Use case |
 |------|-------|----------|
 | ClusterRole (default) | All namespaces | Multi-tenant platform, centralized operator |
-| Role | Single namespace | Security-sensitive environments, namespace isolation |
+| Role | The operator's own namespace. LocustTests in other namespaces are ignored | Security-sensitive environments, namespace isolation |
 
 Configure in Helm values:
 
@@ -133,6 +133,8 @@ k8s:
   clusterRole:
     enabled: false  # Restrict to operator namespace only
 ```
+
+The chart installs the cluster-scoped CRD in both modes. See [Namespace-Scoped vs Cluster-Scoped](../../security.md#namespace-scoped-vs-cluster-scoped).
 
 ### Test pod RBAC
 

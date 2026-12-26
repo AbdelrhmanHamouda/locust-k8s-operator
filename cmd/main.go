@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
@@ -31,8 +32,10 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/apimachinery/pkg/util/validation"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/certwatcher"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -85,6 +88,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	cacheOpts, err := cacheOptions(flags.watchNamespace)
+	if err != nil {
+		setupLog.Error(err, "invalid --watch-namespace")
+		os.Exit(1)
+	}
+
 	tlsOpts := configureTLS(flags.enableHTTP2)
 
 	// Leave WebhookServer unset when disabled: controller-runtime constructs
@@ -94,7 +103,6 @@ func main() {
 		webhookCertWatcher *certwatcher.CertWatcher
 	)
 	if flags.enableWebhooks {
-		var err error
 		webhookServer, webhookCertWatcher, err = setupWebhookServer(flags, tlsOpts)
 		if err != nil {
 			setupLog.Error(err, "unable to setup webhook server")
@@ -105,6 +113,7 @@ func main() {
 
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme:                 scheme,
+		Cache:                  cacheOpts,
 		Metrics:                metricsServerOptions,
 		WebhookServer:          webhookServer,
 		HealthProbeBindAddress: flags.probeAddr,
@@ -182,6 +191,7 @@ type flagConfig struct {
 	webhookCertKey         string
 	webhookCertWaitTimeout time.Duration
 	probeAddr              string
+	watchNamespace         string
 	enableLeaderElection   bool
 	enableWebhooks         bool
 	secureMetrics          bool
@@ -199,6 +209,9 @@ func parseFlags() (*flagConfig, bool) {
 	flag.StringVar(&cfg.metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
 	flag.StringVar(&cfg.probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
+	flag.StringVar(&cfg.watchNamespace, "watch-namespace", "",
+		"The only namespace in which the operator handles LocustTests. Leave empty for all namespaces, "+
+			"which needs a ClusterRole.")
 	flag.BoolVar(&cfg.enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
@@ -259,6 +272,18 @@ func applyEnableWebhooksEnv(
 		return
 	}
 	cfg.enableWebhooks = parsed
+}
+
+// cacheOptions makes the manager watch one namespace, or all of them if watchNamespace
+// is empty. Without the limit it lists every namespace, which a Role can't allow.
+func cacheOptions(watchNamespace string) (cache.Options, error) {
+	if watchNamespace == "" {
+		return cache.Options{}, nil
+	}
+	if errs := validation.IsDNS1123Label(watchNamespace); len(errs) > 0 {
+		return cache.Options{}, fmt.Errorf("%q is not a namespace name: %s", watchNamespace, strings.Join(errs, "; "))
+	}
+	return cache.Options{DefaultNamespaces: map[string]cache.Config{watchNamespace: {}}}, nil
 }
 
 // configureTLS creates TLS options based on HTTP/2 setting

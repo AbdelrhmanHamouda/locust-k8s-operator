@@ -320,4 +320,5 @@ kafka:
 
 k8s:
   clusterRole:
+    # false: the operator gets a Role and ignores LocustTests outside its own namespace
     enabled: true

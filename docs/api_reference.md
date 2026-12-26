@@ -663,6 +663,7 @@ directly or via custom kustomize overlays can pass them on the command line.
 | `--metrics-secure` | `true` | Serve metrics over HTTPS with TLS. |
 | `--metrics-cert-path` | `""` | Directory holding metrics TLS files. |
 | `--health-probe-bind-address` | `:8081` | Health probe endpoint bind address. |
+| `--watch-namespace` | `""` | The only namespace in which the operator handles LocustTests. Empty means all namespaces. Chart binding: the release namespace if `k8s.clusterRole.enabled` is `false`, otherwise not set. |
 | `--leader-elect` | `false` | Enable leader election for HA deployments. |
 | `--enable-http2` | `false` | Enable HTTP/2 for metrics + webhook servers. Off by default to avoid the Rapid Reset CVE class. |
 

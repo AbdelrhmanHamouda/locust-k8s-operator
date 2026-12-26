@@ -155,7 +155,7 @@ The following tables list the configurable parameters of the Locust Operator Hel
 
 | Parameter | Description | Default |
 |---|---|---|
-| `k8s.clusterRole.enabled` | Deploy with a cluster-wide role (`true`) or a namespaced role (`false`). | `true` |
+| `k8s.clusterRole.enabled` | Deploy with a cluster-wide role (`true`) or a namespaced role (`false`). With `false` the operator only handles LocustTests in its own namespace and ignores all others. | `true` |
 | `serviceAccount.create` | Specifies whether a service account should be created. | `true` |
 | `serviceAccount.name` | The name of the service account to use. If empty and `serviceAccount.create` is `true`, a name is generated using the release name. If `serviceAccount.create` is `false`, defaults to `default`. | `""` |
 | `serviceAccount.annotations` | Annotations to add to the service account. | `{}` |

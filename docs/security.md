@@ -87,7 +87,7 @@ The operator supports two RBAC modes:
 
 **Role** (`k8s.clusterRole.enabled: false`)
 
-- Operator limited to its **deployment namespace**
+- Operator limited to its **deployment namespace**. It ignores LocustTests in other namespaces: they stay without a status
 - Use for single-tenant deployments or strict namespace isolation
 - Typical for security-sensitive environments
 
@@ -99,6 +99,8 @@ k8s:
   clusterRole:
     enabled: false  # Restrict to operator namespace only
 ```
+
+This limits the operator, not the installation. The chart installs the CRD in both modes, and a CRD is cluster-scoped. Whoever installs the chart therefore needs cluster-wide rights, and the CRD can belong to only one Helm release per cluster.
 
 ### User RBAC for Test Creators
 

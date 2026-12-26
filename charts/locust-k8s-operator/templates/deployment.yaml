@@ -60,6 +60,10 @@ spec:
           args:
             # Health probe endpoint (required, fixed port)
             - --health-probe-bind-address=:8081
+            {{- if not .Values.k8s.clusterRole.enabled }}
+            # The Role only covers this namespace
+            - --watch-namespace={{ .Release.Namespace }}
+            {{- end }}
             {{- if .Values.leaderElection.enabled }}
             # Leader election ensures only one active controller in HA setups
             - --leader-elect=true
