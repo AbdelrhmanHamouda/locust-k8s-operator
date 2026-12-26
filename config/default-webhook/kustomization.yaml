@@ -20,19 +20,14 @@ resources:
   - ../manager
   - ../webhook
   - ../certmanager
-  - metrics_service.yaml
 
 patches:
-  - path: manager_metrics_patch.yaml
-    target:
-      kind: Deployment
   - path: manager_webhook_patch.yaml
     target:
       kind: Deployment
 
-# Replacements identical to config/default/kustomization.yaml so the cert-
-# manager CA injection works for the ValidatingWebhookConfiguration and the
-# CRD's spec.conversion block.
+# The service's name and namespace go into the certificate's DNS names, the
+# certificate's into the annotation that makes cert-manager inject its CA.
 replacements:
   - source:
       kind: Service
@@ -79,8 +74,6 @@ replacements:
     targets:
       - select:
           kind: CustomResourceDefinition
-          group: apiextensions.k8s.io
-          version: v1
           name: locusttests.locust.io
         fieldPaths:
           - .metadata.annotations.[cert-manager.io/inject-ca-from]
@@ -88,31 +81,6 @@ replacements:
           delimiter: '/'
           index: 0
           create: true
-  - source:
-      kind: Certificate
-      group: cert-manager.io
-      version: v1
-      name: serving-cert
-      fieldPath: .metadata.name
-    targets:
-      - select:
-          kind: CustomResourceDefinition
-          group: apiextensions.k8s.io
-          version: v1
-          name: locusttests.locust.io
-        fieldPaths:
-          - .metadata.annotations.[cert-manager.io/inject-ca-from]
-        options:
-          delimiter: '/'
-          index: 1
-          create: true
-  - source:
-      kind: Certificate
-      group: cert-manager.io
-      version: v1
-      name: serving-cert
-      fieldPath: .metadata.namespace
-    targets:
       - select:
           kind: ValidatingWebhookConfiguration
           name: validating-webhook-configuration
@@ -129,6 +97,15 @@ replacements:
       name: serving-cert
       fieldPath: .metadata.name
     targets:
+      - select:
+          kind: CustomResourceDefinition
+          name: locusttests.locust.io
+        fieldPaths:
+          - .metadata.annotations.[cert-manager.io/inject-ca-from]
+        options:
+          delimiter: '/'
+          index: 1
+          create: true
       - select:
           kind: ValidatingWebhookConfiguration
           name: validating-webhook-configuration

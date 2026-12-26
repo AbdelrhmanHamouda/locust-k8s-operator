@@ -108,28 +108,9 @@ jobs:
           pip install mkdocs-minify-plugin
           pip install mkdocs-llmstxt
 
-      - name: 🔧 Configure MkDocs for preview
-        if: steps.pr.outputs.state == 'open'
-        run: |
-          # Create a temporary mkdocs config for preview
-          cp mkdocs.yml mkdocs-preview.yml
-
-          # Use sed to safely add site_url without corrupting Python object references
-          # Insert site_url right after the site_description line
-          sed -i '/^site_description:/a\nsite_url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/pr-${{ github.event.number }}/' mkdocs-preview.yml
-
-          # Verify the configuration is valid
-          if mkdocs build --config-file mkdocs-preview.yml --help > /dev/null 2>&1; then
-            echo "✅ Successfully configured mkdocs-preview.yml"
-          else
-            echo "❌ Error: mkdocs-preview.yml configuration is invalid"
-            echo "Falling back to original mkdocs.yml"
-            cp mkdocs.yml mkdocs-preview.yml
-          fi
-
       - name: 🏗️ Build documentation
         if: steps.pr.outputs.state == 'open'
-        run: mkdocs build -f mkdocs-preview.yml -d site
+        run: mkdocs build
 
       - name: 📤 Deploy to GitHub Pages subdirectory
         if: steps.pr.outputs.state == 'open'
