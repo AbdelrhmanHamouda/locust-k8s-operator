@@ -17,24 +17,18 @@ limitations under the License.
 package resources
 
 import (
+	"slices"
+
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	corev1 "k8s.io/api/core/v1"
 )
 
-// Target constants for volume mount filtering.
-const (
-	TargetMaster = "master"
-	TargetWorker = "worker"
-	TargetBoth   = "both"
-)
+// TargetBoth makes a volume mount apply to the master and the workers.
+const TargetBoth = "both"
 
-// BuildUserVolumes returns user-defined volumes filtered for the given mode.
+// buildUserVolumes returns user-defined volumes filtered for the given mode.
 // Only volumes that have at least one mount targeting this mode are included.
-func BuildUserVolumes(lt *locustv2.LocustTest, mode OperationalMode) []corev1.Volume {
-	if len(lt.Spec.Volumes) == 0 {
-		return nil
-	}
-
+func buildUserVolumes(lt *locustv2.LocustTest, mode OperationalMode) []corev1.Volume {
 	var volumes []corev1.Volume
 	for _, vol := range lt.Spec.Volumes {
 		if shouldIncludeVolume(vol.Name, lt.Spec.VolumeMounts, mode) {
@@ -44,12 +38,8 @@ func BuildUserVolumes(lt *locustv2.LocustTest, mode OperationalMode) []corev1.Vo
 	return volumes
 }
 
-// BuildUserVolumeMounts returns user-defined volume mounts filtered for the given mode.
-func BuildUserVolumeMounts(lt *locustv2.LocustTest, mode OperationalMode) []corev1.VolumeMount {
-	if len(lt.Spec.VolumeMounts) == 0 {
-		return nil
-	}
-
+// buildUserVolumeMounts returns user-defined volume mounts filtered for the given mode.
+func buildUserVolumeMounts(lt *locustv2.LocustTest, mode OperationalMode) []corev1.VolumeMount {
 	var mounts []corev1.VolumeMount
 	for _, tvm := range lt.Spec.VolumeMounts {
 		if shouldApplyMount(tvm, mode) {
@@ -62,29 +52,12 @@ func BuildUserVolumeMounts(lt *locustv2.LocustTest, mode OperationalMode) []core
 
 // shouldApplyMount checks if a mount applies to the given operational mode.
 func shouldApplyMount(mount locustv2.TargetedVolumeMount, mode OperationalMode) bool {
-	target := mount.Target
-	if target == "" {
-		target = TargetBoth
-	}
-
-	switch target {
-	case TargetBoth:
-		return true
-	case TargetMaster:
-		return mode == Master
-	case TargetWorker:
-		return mode == Worker
-	default:
-		return false
-	}
+	return mount.Target == "" || mount.Target == TargetBoth || mount.Target == string(mode)
 }
 
 // shouldIncludeVolume checks if a volume has any mounts for the given mode.
 func shouldIncludeVolume(volumeName string, mounts []locustv2.TargetedVolumeMount, mode OperationalMode) bool {
-	for _, mount := range mounts {
-		if mount.Name == volumeName && shouldApplyMount(mount, mode) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(mounts, func(mount locustv2.TargetedVolumeMount) bool {
+		return mount.Name == volumeName && shouldApplyMount(mount, mode)
+	})
 }

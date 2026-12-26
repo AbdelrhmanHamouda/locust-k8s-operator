@@ -18,10 +18,12 @@ package v2
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
 
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -30,16 +32,18 @@ import (
 // log is for logging in this package.
 var locusttestlog = logf.Log.WithName("locusttest-resource")
 
-// Default reserved paths that cannot be used for secret mounts
+// Default mount paths of the test files. They cannot be used for secret mounts.
 const (
 	DefaultSrcMountPath = "/lotest/src"
 	DefaultLibMountPath = "/opt/locust/lib"
 )
 
-// Reserved volume name constants
+// Names of the volumes that the operator adds to the pods. Users cannot use them.
 const (
-	reservedVolumeNamePrefix = "secret-"
-	libVolumeName            = "locust-lib"
+	// SecretVolumePrefix starts the names of the volumes for env.secretMounts.
+	SecretVolumePrefix = "secret-"
+	// LibVolumeName is the volume for testFiles.libConfigMapRef.
+	LibVolumeName = "locust-lib"
 )
 
 // LocustTestCustomValidator handles validation for LocustTest resources.
@@ -86,7 +90,7 @@ func (v *LocustTestCustomValidator) ValidateDelete(ctx context.Context, lt *Locu
 
 // validateSecretMounts checks that secret mount paths don't conflict with reserved paths.
 func validateSecretMounts(lt *LocustTest) error {
-	if lt.Spec.Env == nil || len(lt.Spec.Env.SecretMounts) == 0 {
+	if lt.Spec.Env == nil {
 		return nil
 	}
 
@@ -109,34 +113,20 @@ func validateSecretMounts(lt *LocustTest) error {
 // getReservedPaths returns the paths that are reserved by the operator.
 // It dynamically calculates based on testFiles configuration.
 func getReservedPaths(lt *LocustTest) []string {
+	files := ptr.Deref(lt.Spec.TestFiles, TestFilesConfig{})
+	srcPath, libPath := files.MountPaths()
+
 	var paths []string
-
-	srcPath := DefaultSrcMountPath
-	libPath := DefaultLibMountPath
-
-	if lt.Spec.TestFiles != nil {
-		if lt.Spec.TestFiles.SrcMountPath != "" {
-			srcPath = lt.Spec.TestFiles.SrcMountPath
-		}
-		if lt.Spec.TestFiles.LibMountPath != "" {
-			libPath = lt.Spec.TestFiles.LibMountPath
-		}
-	}
-
-	// Only add paths that are actually in use
-	if lt.Spec.TestFiles != nil && lt.Spec.TestFiles.ConfigMapRef != "" {
+	if files.ConfigMapRef != "" {
 		paths = append(paths, srcPath)
 	}
-	if lt.Spec.TestFiles != nil && lt.Spec.TestFiles.LibConfigMapRef != "" {
+	if files.LibConfigMapRef != "" {
 		paths = append(paths, libPath)
 	}
-
-	// If no testFiles are configured, still protect default paths
-	// since users might add them later
 	if len(paths) == 0 {
-		paths = []string{srcPath, libPath}
+		// Without test files, still protect the default paths: users might add them later
+		return []string{srcPath, libPath}
 	}
-
 	return paths
 }
 
@@ -155,36 +145,18 @@ func PathConflicts(path1, path2 string) bool {
 
 // validateLocustTest runs all validation checks.
 func validateLocustTest(lt *LocustTest) (admission.Warnings, error) {
-	// Validate CR name length
-	if err := validateCRName(lt); err != nil {
-		return nil, err
+	for _, validate := range []func(*LocustTest) error{
+		validateCRName,
+		validateSecretMounts,
+		validateVolumes,
+		validateOTelConfig,
+		ValidateThresholds,
+		ValidateWorkerStartup,
+	} {
+		if err := validate(lt); err != nil {
+			return nil, err
+		}
 	}
-
-	// Validate secret mounts
-	if err := validateSecretMounts(lt); err != nil {
-		return nil, err
-	}
-
-	// Validate user volumes
-	if err := validateVolumes(lt); err != nil {
-		return nil, err
-	}
-
-	// Validate OTel configuration
-	if err := validateOTelConfig(lt); err != nil {
-		return nil, err
-	}
-
-	// Validate what thresholds need from the rest of the spec
-	if err := ValidateThresholds(lt); err != nil {
-		return nil, err
-	}
-
-	// Validate when the workers start
-	if err := ValidateWorkerStartup(lt); err != nil {
-		return nil, err
-	}
-
 	return nil, nil
 }
 
@@ -208,57 +180,48 @@ func validateCRName(lt *LocustTest) error {
 
 // validateOTelConfig validates OpenTelemetry configuration.
 func validateOTelConfig(lt *LocustTest) error {
-	if lt.Spec.Observability == nil {
-		return nil
+	if otelCfg := lt.EnabledOTel(); otelCfg != nil && otelCfg.Endpoint == "" {
+		return errors.New("observability.openTelemetry.endpoint is required when OpenTelemetry is enabled")
 	}
-
-	otelCfg := lt.Spec.Observability.OpenTelemetry
-	if otelCfg == nil {
-		return nil
-	}
-
-	// If OTel is enabled, endpoint is required
-	if otelCfg.Enabled && otelCfg.Endpoint == "" {
-		return fmt.Errorf("observability.openTelemetry.endpoint is required when OpenTelemetry is enabled")
-	}
-
 	return nil
 }
 
 // validateVolumes checks for volume name and mount path conflicts.
 func validateVolumes(lt *LocustTest) error {
-	// Check volume names
+	volumeNames := map[string]bool{}
 	for _, vol := range lt.Spec.Volumes {
 		if err := validateVolumeName(lt, vol.Name); err != nil {
 			return err
 		}
+		volumeNames[vol.Name] = true
 	}
 
-	// Check mount paths
 	reservedPaths := getReservedPaths(lt)
 	for _, mount := range lt.Spec.VolumeMounts {
-		if err := validateMountPath(mount.MountPath, reservedPaths); err != nil {
-			return err
+		for _, reserved := range reservedPaths {
+			if PathConflicts(mount.MountPath, reserved) {
+				return fmt.Errorf("volumeMount path %q conflicts with reserved path %q", mount.MountPath, reserved)
+			}
 		}
 	}
 
-	// Validate that all mounts reference defined volumes
-	if err := validateMountReferences(lt); err != nil {
-		return err
+	for _, mount := range lt.Spec.VolumeMounts {
+		if !volumeNames[mount.Name] {
+			return fmt.Errorf("volumeMount %q references undefined volume", mount.Name)
+		}
 	}
-
 	return nil
 }
 
 // validateVolumeName checks if a volume name conflicts with operator-managed names.
 func validateVolumeName(lt *LocustTest, name string) error {
 	// Check for reserved prefix
-	if strings.HasPrefix(name, reservedVolumeNamePrefix) {
-		return fmt.Errorf("volume name %q uses reserved prefix %q", name, reservedVolumeNamePrefix)
+	if strings.HasPrefix(name, SecretVolumePrefix) {
+		return fmt.Errorf("volume name %q uses reserved prefix %q", name, SecretVolumePrefix)
 	}
 
 	// Check for lib volume name
-	if name == libVolumeName {
+	if name == LibVolumeName {
 		return fmt.Errorf("volume name %q is reserved by the operator", name)
 	}
 
@@ -269,32 +232,6 @@ func validateVolumeName(lt *LocustTest, name string) error {
 	workerName := GeneratedNodeName(lt.Name, NodeModeWorker)
 	if name == masterName || name == workerName {
 		return fmt.Errorf("volume name %q conflicts with operator-generated name", name)
-	}
-
-	return nil
-}
-
-// validateMountPath checks if a mount path conflicts with reserved paths.
-func validateMountPath(mountPath string, reservedPaths []string) error {
-	for _, reserved := range reservedPaths {
-		if PathConflicts(mountPath, reserved) {
-			return fmt.Errorf("volumeMount path %q conflicts with reserved path %q", mountPath, reserved)
-		}
-	}
-	return nil
-}
-
-// validateMountReferences ensures all mounts reference defined volumes.
-func validateMountReferences(lt *LocustTest) error {
-	volumeNames := make(map[string]bool)
-	for _, vol := range lt.Spec.Volumes {
-		volumeNames[vol.Name] = true
-	}
-
-	for _, mount := range lt.Spec.VolumeMounts {
-		if !volumeNames[mount.Name] {
-			return fmt.Errorf("volumeMount %q references undefined volume", mount.Name)
-		}
 	}
 
 	return nil

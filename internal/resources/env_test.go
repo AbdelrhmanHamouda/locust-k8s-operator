@@ -23,6 +23,7 @@ import (
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -35,7 +36,7 @@ func TestBuildEnvFrom_NilEnvConfig(t *testing.T) {
 		},
 	}
 
-	result := BuildEnvFrom(lt)
+	result := buildEnvFrom(lt)
 	assert.Nil(t, result)
 }
 
@@ -46,7 +47,7 @@ func TestBuildEnvFrom_EmptyEnvConfig(t *testing.T) {
 		},
 	}
 
-	result := BuildEnvFrom(lt)
+	result := buildEnvFrom(lt)
 	assert.Nil(t, result)
 }
 
@@ -61,7 +62,7 @@ func TestBuildEnvFrom_ConfigMapRefs(t *testing.T) {
 		},
 	}
 
-	result := BuildEnvFrom(lt)
+	result := buildEnvFrom(lt)
 
 	assert.Len(t, result, 1)
 	assert.NotNil(t, result[0].ConfigMapRef)
@@ -81,7 +82,7 @@ func TestBuildEnvFrom_ConfigMapRefs_WithPrefix(t *testing.T) {
 		},
 	}
 
-	result := BuildEnvFrom(lt)
+	result := buildEnvFrom(lt)
 
 	assert.Len(t, result, 1)
 	assert.Equal(t, "APP_", result[0].Prefix)
@@ -99,7 +100,7 @@ func TestBuildEnvFrom_SecretRefs(t *testing.T) {
 		},
 	}
 
-	result := BuildEnvFrom(lt)
+	result := buildEnvFrom(lt)
 
 	assert.Len(t, result, 1)
 	assert.Nil(t, result[0].ConfigMapRef)
@@ -119,7 +120,7 @@ func TestBuildEnvFrom_SecretRefs_WithPrefix(t *testing.T) {
 		},
 	}
 
-	result := BuildEnvFrom(lt)
+	result := buildEnvFrom(lt)
 
 	assert.Len(t, result, 1)
 	assert.Equal(t, "SECRET_", result[0].Prefix)
@@ -142,7 +143,7 @@ func TestBuildEnvFrom_Multiple(t *testing.T) {
 		},
 	}
 
-	result := BuildEnvFrom(lt)
+	result := buildEnvFrom(lt)
 
 	assert.Len(t, result, 4)
 
@@ -159,18 +160,11 @@ func TestBuildEnvFrom_Multiple(t *testing.T) {
 	assert.Equal(t, "SEC_", result[3].Prefix)
 }
 
-func TestBuildUserEnvVars_Nil(t *testing.T) {
-	lt := &locustv2.LocustTest{
-		Spec: locustv2.LocustTestSpec{
-			Env: nil,
-		},
-	}
+// kafkaEnvVars is the number of variables that every Locust container has. The ones
+// of the user come after them.
+const kafkaEnvVars = 7
 
-	result := BuildUserEnvVars(lt)
-	assert.Nil(t, result)
-}
-
-func TestBuildUserEnvVars_Empty(t *testing.T) {
+func TestBuildEnvVars_EmptyVariables(t *testing.T) {
 	lt := &locustv2.LocustTest{
 		Spec: locustv2.LocustTestSpec{
 			Env: &locustv2.EnvConfig{
@@ -179,11 +173,11 @@ func TestBuildUserEnvVars_Empty(t *testing.T) {
 		},
 	}
 
-	result := BuildUserEnvVars(lt)
-	assert.Nil(t, result)
+	result := buildEnvVars(lt, &config.OperatorConfig{})
+	assert.Len(t, result, kafkaEnvVars)
 }
 
-func TestBuildUserEnvVars_DirectValues(t *testing.T) {
+func TestBuildEnvVars_DirectValues(t *testing.T) {
 	lt := &locustv2.LocustTest{
 		Spec: locustv2.LocustTestSpec{
 			Env: &locustv2.EnvConfig{
@@ -195,7 +189,7 @@ func TestBuildUserEnvVars_DirectValues(t *testing.T) {
 		},
 	}
 
-	result := BuildUserEnvVars(lt)
+	result := buildEnvVars(lt, &config.OperatorConfig{})[kafkaEnvVars:]
 
 	assert.Len(t, result, 2)
 	assert.Equal(t, "TARGET_HOST", result[0].Name)
@@ -204,7 +198,7 @@ func TestBuildUserEnvVars_DirectValues(t *testing.T) {
 	assert.Equal(t, "DEBUG", result[1].Value)
 }
 
-func TestBuildUserEnvVars_ValueFrom(t *testing.T) {
+func TestBuildEnvVars_ValueFrom(t *testing.T) {
 	lt := &locustv2.LocustTest{
 		Spec: locustv2.LocustTestSpec{
 			Env: &locustv2.EnvConfig{
@@ -225,7 +219,7 @@ func TestBuildUserEnvVars_ValueFrom(t *testing.T) {
 		},
 	}
 
-	result := BuildUserEnvVars(lt)
+	result := buildEnvVars(lt, &config.OperatorConfig{})[kafkaEnvVars:]
 
 	assert.Len(t, result, 1)
 	assert.Equal(t, "API_KEY", result[0].Name)
@@ -235,7 +229,7 @@ func TestBuildUserEnvVars_ValueFrom(t *testing.T) {
 	assert.Equal(t, "key", result[0].ValueFrom.SecretKeyRef.Key)
 }
 
-func TestBuildUserEnvVars_ReturnsCopy(t *testing.T) {
+func TestBuildEnvVars_CopiesVariables(t *testing.T) {
 	original := []corev1.EnvVar{
 		{Name: "KEY", Value: "value"},
 	}
@@ -247,10 +241,11 @@ func TestBuildUserEnvVars_ReturnsCopy(t *testing.T) {
 		},
 	}
 
-	result := BuildUserEnvVars(lt)
+	result := buildEnvVars(lt, &config.OperatorConfig{})
 
 	// Modify the result
-	result[0].Value = "modified"
+	require.Equal(t, "KEY", result[kafkaEnvVars].Name)
+	result[kafkaEnvVars].Value = "modified"
 
 	// Original should be unchanged
 	assert.Equal(t, "value", original[0].Value)
@@ -267,7 +262,7 @@ func TestBuildEnvVars_OnlyKafka(t *testing.T) {
 		KafkaSecurityEnabled:  false,
 	}
 
-	result := BuildEnvVars(lt, cfg)
+	result := buildEnvVars(lt, cfg)
 
 	// Should have 7 Kafka env vars
 	assert.Len(t, result, 7)
@@ -289,7 +284,7 @@ func TestBuildEnvVars_Combined(t *testing.T) {
 		KafkaBootstrapServers: "kafka:9092",
 	}
 
-	result := BuildEnvVars(lt, cfg)
+	result := buildEnvVars(lt, cfg)
 
 	// 7 Kafka vars + 1 user var
 	assert.Len(t, result, 8)
@@ -309,7 +304,7 @@ func TestBuildSecretVolumes_Nil(t *testing.T) {
 		},
 	}
 
-	result := BuildSecretVolumes(lt)
+	result := buildSecretVolumes(lt)
 	assert.Nil(t, result)
 }
 
@@ -322,7 +317,7 @@ func TestBuildSecretVolumes_Empty(t *testing.T) {
 		},
 	}
 
-	result := BuildSecretVolumes(lt)
+	result := buildSecretVolumes(lt)
 	assert.Nil(t, result)
 }
 
@@ -337,7 +332,7 @@ func TestBuildSecretVolumes_Single(t *testing.T) {
 		},
 	}
 
-	result := BuildSecretVolumes(lt)
+	result := buildSecretVolumes(lt)
 
 	assert.Len(t, result, 1)
 	assert.Equal(t, "secret-tls-certs", result[0].Name)
@@ -357,7 +352,7 @@ func TestBuildSecretVolumes_Multiple(t *testing.T) {
 		},
 	}
 
-	result := BuildSecretVolumes(lt)
+	result := buildSecretVolumes(lt)
 
 	assert.Len(t, result, 2)
 	assert.Equal(t, "secret-tls-certs", result[0].Name)
@@ -373,7 +368,7 @@ func TestBuildSecretVolumeMounts_Nil(t *testing.T) {
 		},
 	}
 
-	result := BuildSecretVolumeMounts(lt)
+	result := buildSecretVolumeMounts(lt)
 	assert.Nil(t, result)
 }
 
@@ -386,7 +381,7 @@ func TestBuildSecretVolumeMounts_Empty(t *testing.T) {
 		},
 	}
 
-	result := BuildSecretVolumeMounts(lt)
+	result := buildSecretVolumeMounts(lt)
 	assert.Nil(t, result)
 }
 
@@ -401,7 +396,7 @@ func TestBuildSecretVolumeMounts_Single(t *testing.T) {
 		},
 	}
 
-	result := BuildSecretVolumeMounts(lt)
+	result := buildSecretVolumeMounts(lt)
 
 	assert.Len(t, result, 1)
 	assert.Equal(t, "secret-tls-certs", result[0].Name)
@@ -421,7 +416,7 @@ func TestBuildSecretVolumeMounts_ReadOnly(t *testing.T) {
 		},
 	}
 
-	result := BuildSecretVolumeMounts(lt)
+	result := buildSecretVolumeMounts(lt)
 
 	assert.Len(t, result, 2)
 	assert.True(t, result[0].ReadOnly)
@@ -446,7 +441,7 @@ func TestSecretVolumeName(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := SecretVolumeName(tt.secretName)
+			result := secretVolumeName(tt.secretName)
 			assert.Equal(t, tt.expected, result)
 			assert.Empty(t, validation.IsDNS1123Label(result))
 		})
@@ -459,7 +454,7 @@ func TestSecretVolumeName_NoCollisions(t *testing.T) {
 
 	seen := map[string]string{}
 	for _, name := range names {
-		volume := SecretVolumeName(name)
+		volume := secretVolumeName(name)
 		assert.NotContains(t, seen, volume, "Secrets %q and %q share a volume name", seen[volume], name)
 		seen[volume] = name
 	}
@@ -478,12 +473,12 @@ func TestBuildSecretVolumes_SameSecretAtTwoPaths(t *testing.T) {
 		},
 	}
 
-	volumes := BuildSecretVolumes(lt)
+	volumes := buildSecretVolumes(lt)
 	assert.Len(t, volumes, 2)
 	assert.Equal(t, "secret-tls-certs", volumes[0].Name)
 	assert.Equal(t, "secret-ssh-keys", volumes[1].Name)
 
-	mounts := BuildSecretVolumeMounts(lt)
+	mounts := buildSecretVolumeMounts(lt)
 	assert.Equal(t, []corev1.VolumeMount{
 		{Name: "secret-tls-certs", MountPath: "/etc/locust/certs"},
 		{Name: "secret-ssh-keys", MountPath: "/etc/locust/ssh"},
@@ -524,16 +519,16 @@ func TestBuildEnvFrom_IntegrationWithFullSpec(t *testing.T) {
 	}
 
 	// Test all builders work together
-	envFrom := BuildEnvFrom(lt)
+	envFrom := buildEnvFrom(lt)
 	assert.Len(t, envFrom, 2)
 
-	userVars := BuildUserEnvVars(lt)
-	assert.Len(t, userVars, 1)
+	envVars := buildEnvVars(lt, &config.OperatorConfig{})
+	assert.Len(t, envVars, kafkaEnvVars+1)
 
-	volumes := BuildSecretVolumes(lt)
+	volumes := buildSecretVolumes(lt)
 	assert.Len(t, volumes, 1)
 
-	mounts := BuildSecretVolumeMounts(lt)
+	mounts := buildSecretVolumeMounts(lt)
 	assert.Len(t, mounts, 1)
 }
 
@@ -578,7 +573,7 @@ func TestBuildEnvVars_WithOTel_Enabled(t *testing.T) {
 		KafkaSecurityEnabled:  false,
 	}
 
-	result := BuildEnvVars(lt, cfg)
+	result := buildEnvVars(lt, cfg)
 
 	// Should have: 7 Kafka + 5 OTel (traces, metrics, endpoint, protocol, insecure) + 1 extra OTel + 1 user = 14
 	assert.Len(t, result, 14)
@@ -624,7 +619,7 @@ func TestBuildEnvVars_WithOTel_Disabled(t *testing.T) {
 		KafkaBootstrapServers: "kafka:9092",
 	}
 
-	result := BuildEnvVars(lt, cfg)
+	result := buildEnvVars(lt, cfg)
 
 	// Should have: 7 Kafka + 1 user = 8 (no OTel vars)
 	assert.Len(t, result, 8)
@@ -665,7 +660,7 @@ func TestBuildEnvVars_WithOTel_NoObservabilityConfig(t *testing.T) {
 		KafkaBootstrapServers: "kafka:9092",
 	}
 
-	result := BuildEnvVars(lt, cfg)
+	result := buildEnvVars(lt, cfg)
 
 	// Should have: 7 Kafka + 1 user = 8 (no OTel vars)
 	assert.Len(t, result, 8)
@@ -698,7 +693,7 @@ func TestBuildEnvVars_OTel_HTTPProtocol(t *testing.T) {
 		KafkaBootstrapServers: "kafka:9092",
 	}
 
-	result := BuildEnvVars(lt, cfg)
+	result := buildEnvVars(lt, cfg)
 
 	// Find the protocol env var
 	envMap := make(map[string]string)
@@ -732,7 +727,7 @@ func TestBuildEnvVars_OTel_EnvVarOrder(t *testing.T) {
 		KafkaBootstrapServers: "kafka:9092",
 	}
 
-	result := BuildEnvVars(lt, cfg)
+	result := buildEnvVars(lt, cfg)
 
 	// Verify order: Kafka vars first, then OTel vars, then user vars last
 	// First 7 should be Kafka

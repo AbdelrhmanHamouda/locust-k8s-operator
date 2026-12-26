@@ -45,13 +45,13 @@ func newOTelTestLocustTest() *locustv2.LocustTest {
 	}
 }
 
-// ===== IsOTelEnabled Tests =====
+// ===== isOTelEnabled Tests =====
 
 func TestIsOTelEnabled_NilObservability(t *testing.T) {
 	lt := newOTelTestLocustTest()
 	lt.Spec.Observability = nil
 
-	assert.False(t, IsOTelEnabled(lt))
+	assert.False(t, isOTelEnabled(lt))
 }
 
 func TestIsOTelEnabled_NilOpenTelemetry(t *testing.T) {
@@ -60,7 +60,7 @@ func TestIsOTelEnabled_NilOpenTelemetry(t *testing.T) {
 		OpenTelemetry: nil,
 	}
 
-	assert.False(t, IsOTelEnabled(lt))
+	assert.False(t, isOTelEnabled(lt))
 }
 
 func TestIsOTelEnabled_Disabled(t *testing.T) {
@@ -71,7 +71,7 @@ func TestIsOTelEnabled_Disabled(t *testing.T) {
 		},
 	}
 
-	assert.False(t, IsOTelEnabled(lt))
+	assert.False(t, isOTelEnabled(lt))
 }
 
 func TestIsOTelEnabled_Enabled(t *testing.T) {
@@ -83,44 +83,10 @@ func TestIsOTelEnabled_Enabled(t *testing.T) {
 		},
 	}
 
-	assert.True(t, IsOTelEnabled(lt))
+	assert.True(t, isOTelEnabled(lt))
 }
 
-// ===== GetOTelConfig Tests =====
-
-func TestGetOTelConfig_NilObservability(t *testing.T) {
-	lt := newOTelTestLocustTest()
-	lt.Spec.Observability = nil
-
-	assert.Nil(t, GetOTelConfig(lt))
-}
-
-func TestGetOTelConfig_NilOpenTelemetry(t *testing.T) {
-	lt := newOTelTestLocustTest()
-	lt.Spec.Observability = &locustv2.ObservabilityConfig{
-		OpenTelemetry: nil,
-	}
-
-	assert.Nil(t, GetOTelConfig(lt))
-}
-
-func TestGetOTelConfig_HasConfig(t *testing.T) {
-	lt := newOTelTestLocustTest()
-	expectedConfig := &locustv2.OpenTelemetryConfig{
-		Enabled:  true,
-		Endpoint: "otel-collector:4317",
-		Protocol: "grpc",
-	}
-	lt.Spec.Observability = &locustv2.ObservabilityConfig{
-		OpenTelemetry: expectedConfig,
-	}
-
-	result := GetOTelConfig(lt)
-	assert.NotNil(t, result)
-	assert.Equal(t, expectedConfig, result)
-}
-
-// ===== BuildOTelEnvVars Tests =====
+// ===== buildOTelEnvVars Tests =====
 
 func TestBuildOTelEnvVars_Disabled(t *testing.T) {
 	lt := newOTelTestLocustTest()
@@ -130,7 +96,7 @@ func TestBuildOTelEnvVars_Disabled(t *testing.T) {
 		},
 	}
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 	assert.Nil(t, envVars)
 }
 
@@ -138,7 +104,7 @@ func TestBuildOTelEnvVars_NilObservability(t *testing.T) {
 	lt := newOTelTestLocustTest()
 	lt.Spec.Observability = nil
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 	assert.Nil(t, envVars)
 }
 
@@ -151,7 +117,7 @@ func TestBuildOTelEnvVars_EnabledMinimal(t *testing.T) {
 		},
 	}
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 	assert.NotNil(t, envVars)
 
 	// Should have: traces exporter, metrics exporter, endpoint, protocol (default grpc)
@@ -175,7 +141,7 @@ func TestBuildOTelEnvVars_FullConfig(t *testing.T) {
 		},
 	}
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 	assert.NotNil(t, envVars)
 
 	// Should have: traces exporter, metrics exporter, endpoint, protocol, insecure
@@ -203,7 +169,7 @@ func TestBuildOTelEnvVars_ExtraEnvVars(t *testing.T) {
 		},
 	}
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 	assert.NotNil(t, envVars)
 
 	// Should have: traces exporter, metrics exporter, endpoint, protocol (default) + 3 extra
@@ -225,7 +191,7 @@ func TestBuildOTelEnvVars_DefaultProtocol(t *testing.T) {
 		},
 	}
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 	envMap := envVarsToMap(envVars)
 	assert.Equal(t, "grpc", envMap[EnvOTelExporterProtocol])
 }
@@ -240,7 +206,7 @@ func TestBuildOTelEnvVars_HTTPProtocol(t *testing.T) {
 		},
 	}
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 	envMap := envVarsToMap(envVars)
 	assert.Equal(t, "http/protobuf", envMap[EnvOTelExporterProtocol])
 }
@@ -255,7 +221,7 @@ func TestBuildOTelEnvVars_InsecureFalse(t *testing.T) {
 		},
 	}
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 	envMap := envVarsToMap(envVars)
 
 	// Insecure env var should NOT be present when false
@@ -277,7 +243,7 @@ func TestBuildOTelEnvVars_ExtraEnvVarsSortedOrder(t *testing.T) {
 		},
 	}
 
-	envVars := BuildOTelEnvVars(lt)
+	envVars := buildOTelEnvVars(lt)
 
 	// Extra env vars should appear after the core ones, in sorted order
 	// Core: OTEL_TRACES_EXPORTER, OTEL_METRICS_EXPORTER, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL

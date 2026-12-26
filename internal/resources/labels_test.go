@@ -84,7 +84,7 @@ func TestBuildLabels(t *testing.T) {
 		},
 	}
 
-	labels := BuildLabels(lt, Master)
+	labels := buildLabels(lt, Master)
 
 	assert.Equal(t, "my-test", labels[LabelApp])
 	assert.Equal(t, "my-test-master", labels[LabelPodName])
@@ -117,11 +117,11 @@ func TestBuildLabels_WithUserLabels(t *testing.T) {
 		},
 	}
 
-	masterLabels := BuildLabels(lt, Master)
+	masterLabels := buildLabels(lt, Master)
 	assert.Equal(t, "master-value", masterLabels["custom-label"])
 	assert.Equal(t, "platform", masterLabels["team"])
 
-	workerLabels := BuildLabels(lt, Worker)
+	workerLabels := buildLabels(lt, Worker)
 	assert.Equal(t, "worker-value", workerLabels["custom-label"])
 	assert.Empty(t, workerLabels["team"])
 }
@@ -141,7 +141,7 @@ func TestBuildLabels_ProtectsOperatorLabels(t *testing.T) {
 	}
 
 	for _, mode := range []OperationalMode{Master, Worker} {
-		labels := BuildLabels(lt, mode)
+		labels := buildLabels(lt, mode)
 		assert.Equal(t, "my-test", labels[LabelTestName])
 		assert.Equal(t, NodeName("my-test", mode), labels[LabelPodName])
 		assert.Equal(t, ManagedByValue, labels[LabelManagedBy])
@@ -170,7 +170,7 @@ func TestBuildAnnotations_Master_PrometheusWhenOTelDisabled(t *testing.T) {
 		MetricsExporterPort: 9646,
 	}
 
-	annotations := BuildAnnotations(lt, Master, cfg)
+	annotations := buildAnnotations(lt, Master, cfg)
 
 	assert.Equal(t, "true", annotations[AnnotationPrometheusScrape])
 	assert.Equal(t, MetricsEndpointPath, annotations[AnnotationPrometheusPath])
@@ -205,7 +205,7 @@ func TestBuildAnnotations_Master_NoPrometheusWhenOTelEnabled(t *testing.T) {
 		MetricsExporterPort: 9646,
 	}
 
-	annotations := BuildAnnotations(lt, Master, cfg)
+	annotations := buildAnnotations(lt, Master, cfg)
 
 	// When OTel is enabled, Prometheus annotations should NOT be present
 	assert.Empty(t, annotations[AnnotationPrometheusScrape])
@@ -235,7 +235,7 @@ func TestBuildAnnotations_Worker(t *testing.T) {
 		MetricsExporterPort: 9646,
 	}
 
-	annotations := BuildAnnotations(lt, Worker, cfg)
+	annotations := buildAnnotations(lt, Worker, cfg)
 
 	// Worker should NOT have Prometheus annotations
 	assert.Empty(t, annotations[AnnotationPrometheusScrape])
@@ -271,12 +271,12 @@ func TestBuildAnnotations_WithUserAnnotations(t *testing.T) {
 		MetricsExporterPort: 9646,
 	}
 
-	masterAnnotations := BuildAnnotations(lt, Master, cfg)
+	masterAnnotations := buildAnnotations(lt, Master, cfg)
 	assert.Equal(t, "master-value", masterAnnotations["custom-annotation"])
 	// Should still have Prometheus annotations
 	assert.Equal(t, "true", masterAnnotations[AnnotationPrometheusScrape])
 
-	workerAnnotations := BuildAnnotations(lt, Worker, cfg)
+	workerAnnotations := buildAnnotations(lt, Worker, cfg)
 	assert.Equal(t, "worker-value", workerAnnotations["custom-annotation"])
 }
 
@@ -299,7 +299,7 @@ func TestBuildLabels_NilLabelsSpec(t *testing.T) {
 		},
 	}
 
-	labels := BuildLabels(lt, Master)
+	labels := buildLabels(lt, Master)
 
 	// Should have base labels even when user labels are nil
 	assert.Equal(t, "my-test", labels[LabelApp])
@@ -329,17 +329,8 @@ func TestBuildAnnotations_NilAnnotationsSpec(t *testing.T) {
 		MetricsExporterPort: 9646,
 	}
 
-	annotations := BuildAnnotations(lt, Master, cfg)
+	annotations := buildAnnotations(lt, Master, cfg)
 
 	// Should still have Prometheus annotations for master
 	assert.Equal(t, "true", annotations[AnnotationPrometheusScrape])
-}
-
-func TestMasterPortInts(t *testing.T) {
-	ports := MasterPortInts()
-
-	assert.Contains(t, ports, int32(MasterPort))
-	assert.Contains(t, ports, int32(MasterBindPort))
-	assert.Contains(t, ports, int32(WebUIPort))
-	assert.Len(t, ports, 3)
 }

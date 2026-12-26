@@ -33,44 +33,47 @@ const (
 	flagOnlySummary = "--only-summary"
 )
 
-// operatorManagedFlags is the registry of flags managed by the operator.
-// Users should not override these in extraArgs, but if they do, their value takes precedence.
-var operatorManagedFlags = map[string]bool{
-	"--master":             true,
-	flagWorker:             true,
-	"--master-port":        true,
-	"--master-host":        true,
-	"--expect-workers":     true,
-	flagAutostart:          true,
-	"--autoquit":           true,
-	flagOtel:               true,
-	"--enable-rebalancing": true,
-	flagOnlySummary:        true,
+// operatorManagedFlags are the flags that the operator sets itself. Users should not
+// repeat them in extraArgs, but if they do, their value takes precedence.
+var operatorManagedFlags = []string{
+	"--master",
+	flagWorker,
+	"--master-port",
+	"--master-host",
+	"--expect-workers",
+	flagAutostart,
+	"--autoquit",
+	flagOtel,
+	"--enable-rebalancing",
+	flagOnlySummary,
 }
 
-// detectFlagConflicts checks if extraArgs contain operator-managed flags.
-// Returns a slice of conflicting arguments.
+// detectFlagConflicts returns the extraArgs that override a flag of the operator.
 func detectFlagConflicts(extraArgs []string) []string {
 	var conflicts []string
 	for _, arg := range extraArgs {
-		// Check if arg matches a known operator-managed flag
-		// Handle both "--flag=value" and "--flag value" forms
-		for flag := range operatorManagedFlags {
-			if arg == flag || strings.HasPrefix(arg, flag+"=") {
-				conflicts = append(conflicts, arg)
-				break
-			}
+		if flag, _, _ := strings.Cut(arg, "="); slices.Contains(operatorManagedFlags, flag) {
+			conflicts = append(conflicts, arg)
 		}
 	}
 	return conflicts
 }
 
-// BuildMasterCommand constructs the command arguments for the master node.
+// appendExtraArgs puts the arguments of the user last, because Locust uses the last
+// occurrence of a flag.
+func appendExtraArgs(args, extraArgs []string, logger logr.Logger) []string {
+	if conflicts := detectFlagConflicts(extraArgs); len(conflicts) > 0 {
+		logger.Info("User-provided extraArgs override operator-managed flags",
+			"conflicts", conflicts,
+			"behavior", "user value takes precedence")
+	}
+	return append(args, extraArgs...)
+}
+
+// buildMasterCommand constructs the command arguments for the master node.
 // Uses MasterSpec configuration and appends extraArgs after operator-managed flags.
-func BuildMasterCommand(masterSpec *locustv2.MasterSpec, workerReplicas int32, otelEnabled bool, logger logr.Logger) []string {
-	var cmdParts []string
-	// Split command seed into individual args at append time
-	cmdParts = append(cmdParts, locustargs.Split(masterSpec.Command)...)
+func buildMasterCommand(masterSpec *locustv2.MasterSpec, workerReplicas int32, otelEnabled bool, logger logr.Logger) []string {
+	cmdParts := locustargs.Split(masterSpec.Command)
 
 	// Add --otel flag if enabled (must come before other flags)
 	if otelEnabled {
@@ -105,26 +108,13 @@ func BuildMasterCommand(masterSpec *locustv2.MasterSpec, workerReplicas int32, o
 		flagOnlySummary,
 	)
 
-	// Append extraArgs after operator-managed flags (user flags take precedence via POSIX last-occurrence-wins)
-	if len(masterSpec.ExtraArgs) > 0 {
-		conflicts := detectFlagConflicts(masterSpec.ExtraArgs)
-		if len(conflicts) > 0 {
-			logger.Info("User-provided extraArgs override operator-managed flags",
-				"conflicts", conflicts,
-				"behavior", "user value takes precedence")
-		}
-		cmdParts = append(cmdParts, masterSpec.ExtraArgs...)
-	}
-
-	return cmdParts
+	return appendExtraArgs(cmdParts, masterSpec.ExtraArgs, logger)
 }
 
-// BuildWorkerCommand constructs the command arguments for worker nodes.
+// buildWorkerCommand constructs the command arguments for worker nodes.
 // Template: "{seed} [--otel] --worker --master-port=5557 --master-host={master-name} [extraArgs...]"
-func BuildWorkerCommand(commandSeed string, masterHost string, otelEnabled bool, extraArgs []string, logger logr.Logger) []string {
-	var cmdParts []string
-	// Split command seed into individual args at append time
-	cmdParts = append(cmdParts, locustargs.Split(commandSeed)...)
+func buildWorkerCommand(commandSeed string, masterHost string, otelEnabled bool, extraArgs []string, logger logr.Logger) []string {
+	cmdParts := locustargs.Split(commandSeed)
 
 	// Add --otel flag if enabled (must come before other flags)
 	if otelEnabled {
@@ -137,17 +127,5 @@ func BuildWorkerCommand(commandSeed string, masterHost string, otelEnabled bool,
 		fmt.Sprintf("--master-host=%s", masterHost),
 	)
 
-	// Append extraArgs after operator-managed flags (user flags take precedence via POSIX last-occurrence-wins)
-	if len(extraArgs) > 0 {
-		conflicts := detectFlagConflicts(extraArgs)
-		if len(conflicts) > 0 {
-			logger.Info("User-provided extraArgs override operator-managed flags",
-				"mode", "worker",
-				"conflicts", conflicts,
-				"behavior", "user value takes precedence")
-		}
-		cmdParts = append(cmdParts, extraArgs...)
-	}
-
-	return cmdParts
+	return appendExtraArgs(cmdParts, extraArgs, logger.WithValues("mode", "worker"))
 }

@@ -32,16 +32,8 @@ import (
 func BuildMasterService(lt *locustv2.LocustTest, cfg *config.OperatorConfig) *corev1.Service {
 	nodeName := NodeName(lt.Name, Master)
 
-	// Build service ports - exclude WebUIPort (8089)
-	// Pre-allocate: 2 master ports (excluding WebUI) + 1 metrics port = 3
-	servicePorts := make([]corev1.ServicePort, 0, 3)
-
-	for _, port := range MasterPortInts() {
-		// Skip WebUI port - it's not exposed via service
-		if port == WebUIPort {
-			continue
-		}
-
+	var servicePorts []corev1.ServicePort
+	for _, port := range []int32{MasterPort, MasterBindPort} {
 		servicePorts = append(servicePorts, corev1.ServicePort{
 			Name:     fmt.Sprintf("%s%d", PortNamePrefix, port),
 			Protocol: corev1.ProtocolTCP,
@@ -50,7 +42,7 @@ func BuildMasterService(lt *locustv2.LocustTest, cfg *config.OperatorConfig) *co
 	}
 
 	// Add metrics port ONLY if OTel is disabled (sidecar will be deployed)
-	if !IsOTelEnabled(lt) {
+	if !isOTelEnabled(lt) {
 		servicePorts = append(servicePorts, corev1.ServicePort{
 			Name:     MetricsPortName,
 			Protocol: corev1.ProtocolTCP,

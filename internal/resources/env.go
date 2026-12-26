@@ -28,21 +28,17 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-const (
-	secretVolumePrefix = "secret-"
-	// secretVolumeHashLength is the number of hex characters of the Secret
-	// name's hash used in volume names that cannot carry the name as it is.
-	secretVolumeHashLength = 10
-)
+// secretVolumeHashLength is the number of hex characters of the Secret name's hash
+// used in volume names that cannot carry the name as it is.
+const secretVolumeHashLength = 10
 
-// BuildEnvFrom creates EnvFromSource entries from ConfigMap and Secret refs.
+// buildEnvFrom creates EnvFromSource entries from ConfigMap and Secret refs.
 // Returns envFrom slice for container spec.
-func BuildEnvFrom(lt *locustv2.LocustTest) []corev1.EnvFromSource {
+func buildEnvFrom(lt *locustv2.LocustTest) []corev1.EnvFromSource {
 	if lt.Spec.Env == nil {
 		return nil
 	}
 
-	// Return nil if there are no refs to process
 	if len(lt.Spec.Env.ConfigMapRefs) == 0 && len(lt.Spec.Env.SecretRefs) == 0 {
 		return nil
 	}
@@ -76,21 +72,8 @@ func BuildEnvFrom(lt *locustv2.LocustTest) []corev1.EnvFromSource {
 	return envFrom
 }
 
-// BuildUserEnvVars creates EnvVar entries from the variables list.
-// These are appended to the existing Kafka env vars.
-func BuildUserEnvVars(lt *locustv2.LocustTest) []corev1.EnvVar {
-	if lt.Spec.Env == nil || len(lt.Spec.Env.Variables) == 0 {
-		return nil
-	}
-
-	// Return a copy to avoid mutating the original
-	result := make([]corev1.EnvVar, len(lt.Spec.Env.Variables))
-	copy(result, lt.Spec.Env.Variables)
-	return result
-}
-
-// BuildKafkaEnvVars creates the Kafka environment variables for the Locust container.
-func BuildKafkaEnvVars(cfg *config.OperatorConfig) []corev1.EnvVar {
+// buildKafkaEnvVars creates the Kafka environment variables for the Locust container.
+func buildKafkaEnvVars(cfg *config.OperatorConfig) []corev1.EnvVar {
 	return []corev1.EnvVar{
 		{Name: EnvKafkaBootstrapServers, Value: cfg.KafkaBootstrapServers},
 		{Name: EnvKafkaSecurityEnabled, Value: strconv.FormatBool(cfg.KafkaSecurityEnabled)},
@@ -102,28 +85,17 @@ func BuildKafkaEnvVars(cfg *config.OperatorConfig) []corev1.EnvVar {
 	}
 }
 
-// BuildEnvVars combines Kafka env vars, OTel env vars, and user-defined env vars.
-func BuildEnvVars(lt *locustv2.LocustTest, cfg *config.OperatorConfig) []corev1.EnvVar {
-	// Start with Kafka env vars (existing behavior)
-	envVars := BuildKafkaEnvVars(cfg)
-
-	// Add OTel environment variables if enabled
-	otelEnvVars := BuildOTelEnvVars(lt)
-	if len(otelEnvVars) > 0 {
-		envVars = append(envVars, otelEnvVars...)
+// buildEnvVars combines Kafka env vars, OTel env vars, and user-defined env vars.
+func buildEnvVars(lt *locustv2.LocustTest, cfg *config.OperatorConfig) []corev1.EnvVar {
+	envVars := append(buildKafkaEnvVars(cfg), buildOTelEnvVars(lt)...)
+	if lt.Spec.Env != nil {
+		envVars = append(envVars, lt.Spec.Env.Variables...)
 	}
-
-	// Append user-defined variables
-	userVars := BuildUserEnvVars(lt)
-	if len(userVars) > 0 {
-		envVars = append(envVars, userVars...)
-	}
-
 	return envVars
 }
 
-// BuildSecretVolumes creates one Volume per distinct Secret in the secret mounts.
-func BuildSecretVolumes(lt *locustv2.LocustTest) []corev1.Volume {
+// buildSecretVolumes creates one Volume per distinct Secret in the secret mounts.
+func buildSecretVolumes(lt *locustv2.LocustTest) []corev1.Volume {
 	if lt.Spec.Env == nil || len(lt.Spec.Env.SecretMounts) == 0 {
 		return nil
 	}
@@ -136,7 +108,7 @@ func BuildSecretVolumes(lt *locustv2.LocustTest) []corev1.Volume {
 		}
 		seen[sm.Name] = true
 		volumes = append(volumes, corev1.Volume{
-			Name: SecretVolumeName(sm.Name),
+			Name: secretVolumeName(sm.Name),
 			VolumeSource: corev1.VolumeSource{
 				Secret: &corev1.SecretVolumeSource{
 					SecretName: sm.Name,
@@ -147,8 +119,8 @@ func BuildSecretVolumes(lt *locustv2.LocustTest) []corev1.Volume {
 	return volumes
 }
 
-// BuildSecretVolumeMounts creates VolumeMount entries for secret mounts.
-func BuildSecretVolumeMounts(lt *locustv2.LocustTest) []corev1.VolumeMount {
+// buildSecretVolumeMounts creates VolumeMount entries for secret mounts.
+func buildSecretVolumeMounts(lt *locustv2.LocustTest) []corev1.VolumeMount {
 	if lt.Spec.Env == nil || len(lt.Spec.Env.SecretMounts) == 0 {
 		return nil
 	}
@@ -156,7 +128,7 @@ func BuildSecretVolumeMounts(lt *locustv2.LocustTest) []corev1.VolumeMount {
 	mounts := make([]corev1.VolumeMount, 0, len(lt.Spec.Env.SecretMounts))
 	for _, sm := range lt.Spec.Env.SecretMounts {
 		mounts = append(mounts, corev1.VolumeMount{
-			Name:      SecretVolumeName(sm.Name),
+			Name:      secretVolumeName(sm.Name),
 			MountPath: sm.MountPath,
 			ReadOnly:  sm.ReadOnly,
 		})
@@ -164,12 +136,12 @@ func BuildSecretVolumeMounts(lt *locustv2.LocustTest) []corev1.VolumeMount {
 	return mounts
 }
 
-// SecretVolumeName generates a unique volume name for a secret mount.
+// secretVolumeName generates a unique volume name for a secret mount.
 // A volume name must be a DNS label, but a Secret name may contain dots and be
 // longer. Names that do not fit are sanitised, truncated and given a hash of
 // the full Secret name, so that "a.b" and "a-b" stay apart.
-func SecretVolumeName(secretName string) string {
-	name := secretVolumePrefix + secretName
+func secretVolumeName(secretName string) string {
+	name := locustv2.SecretVolumePrefix + secretName
 	if len(validation.IsDNS1123Label(name)) == 0 {
 		return name
 	}

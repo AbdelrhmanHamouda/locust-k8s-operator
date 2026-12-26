@@ -119,17 +119,6 @@ func main() {
 		HealthProbeBindAddress: flags.probeAddr,
 		LeaderElection:         flags.enableLeaderElection,
 		LeaderElectionID:       "locust-k8s-operator.locust.io",
-		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
-		// when the Manager ends. This requires the binary to immediately end when the
-		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
-		// speeds up voluntary leader transitions as the new leader don't have to wait
-		// LeaseDuration time first.
-		//
-		// In the default scaffold provided, the program ends immediately after
-		// the manager stops, so would be fine to enable this option. However,
-		// if you are doing or is intended to do any operation such as perform cleanups
-		// after the manager stops then its usage might be unsafe.
-		// LeaderElectionReleaseOnCancel: true,
 	})
 	if err != nil {
 		setupLog.Error(err, "unable to start manager")
@@ -261,8 +250,8 @@ func applyEnableWebhooksEnv(
 	flagWasSet bool,
 	logf func(msg string, keysAndValues ...any),
 ) {
-	logf("ENABLE_WEBHOOKS env var is deprecated, use --enable-webhooks=true|false",
-		"removalRelease", "v2.3.0")
+	logf("ENABLE_WEBHOOKS env var is deprecated and will be removed in a future release, " +
+		"use --enable-webhooks=true|false")
 	if flagWasSet {
 		return
 	}
@@ -288,11 +277,9 @@ func cacheOptions(watchNamespace string) (cache.Options, error) {
 
 // configureTLS creates TLS options based on HTTP/2 setting
 func configureTLS(enableHTTP2 bool) []func(*tls.Config) {
-	var tlsOpts []func(*tls.Config)
-
-	tlsOpts = append(tlsOpts, func(c *tls.Config) {
-		c.MinVersion = tls.VersionTLS12
-	})
+	tlsOpts := []func(*tls.Config){
+		func(c *tls.Config) { c.MinVersion = tls.VersionTLS12 },
+	}
 
 	// if the enable-http2 flag is false (the default), http/2 should be disabled
 	// due to its vulnerabilities. More specifically, disabling http/2 will
@@ -381,10 +368,6 @@ func waitForWebhookCerts(certFile, keyFile string, timeout time.Duration) error 
 
 // setupMetricsServer creates metrics server options with optional certificate watcher
 func setupMetricsServer(flags *flagConfig, tlsOpts []func(*tls.Config)) (metricsserver.Options, *certwatcher.CertWatcher) { //nolint:lll
-	// Metrics endpoint is enabled in 'config/default/kustomization.yaml'. The Metrics options configure the server.
-	// More info:
-	// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.2/pkg/metrics/server
-	// - https://book.kubebuilder.io/reference/metrics.html
 	metricsServerOptions := metricsserver.Options{
 		BindAddress:   flags.metricsAddr,
 		SecureServing: flags.secureMetrics,
@@ -392,18 +375,12 @@ func setupMetricsServer(flags *flagConfig, tlsOpts []func(*tls.Config)) (metrics
 	}
 
 	if flags.secureMetrics {
-		// FilterProvider is used to protect the metrics endpoint with authn/authz.
-		// These configurations ensure that only authorized users and service accounts
-		// can access the metrics endpoint. The RBAC are configured in 'config/rbac/kustomization.yaml'. More info:
-		// https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.2/pkg/metrics/filters#WithAuthenticationAndAuthorization
 		metricsServerOptions.FilterProvider = filters.WithAuthenticationAndAuthorization
 	}
 
 	var metricsCertWatcher *certwatcher.CertWatcher
 
-	// If the certificate is not specified, controller-runtime will automatically
-	// generate self-signed certificates for the metrics server. While convenient for development and testing,
-	// this setup is not recommended for production.
+	// Without a certificate, controller-runtime generates a self-signed one
 	if len(flags.metricsCertPath) > 0 {
 		setupLog.Info("Initializing metrics certificate watcher using provided certificates",
 			"metrics-cert-path", flags.metricsCertPath,
@@ -454,9 +431,9 @@ func registerControllersAndWebhooks(mgr ctrl.Manager, enableWebhooks bool) error
 		// controller-runtime v0.24 deprecated GetEventRecorderFor in favour of
 		// GetEventRecorder. That is not a drop-in swap: it returns the
 		// events.k8s.io/v1 recorder, whose interface has no Event method and
-		// requires an action verb on every call, so switching would rewrite all
-		// eight r.Recorder.Event sites and change the API the operator writes
-		// events to. Left for its own change.
+		// requires an action verb on every call, so switching would rewrite every
+		// r.Recorder.Event call and change the API the operator writes events
+		// to. Left for its own change.
 		//nolint:staticcheck // SA1019: deliberate, see above
 		Recorder: mgr.GetEventRecorderFor("locusttest-controller"),
 	}).SetupWithManager(mgr); err != nil {

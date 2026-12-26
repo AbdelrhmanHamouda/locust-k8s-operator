@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/yaml"
 )
 
@@ -38,6 +39,15 @@ func captureLogOutput(t *testing.T, fn func()) string {
 	defer log.SetOutput(os.Stderr)
 	fn()
 	return buf.String()
+}
+
+// quantities lists the CPU, memory and ephemeral storage requests, then the limits.
+func quantities(r corev1.ResourceRequirements) []string {
+	q := make([]string, 0, 6)
+	for _, list := range []corev1.ResourceList{r.Requests, r.Limits} {
+		q = append(q, list.Cpu().String(), list.Memory().String(), list.StorageEphemeral().String())
+	}
+	return q
 }
 
 func TestLoadConfig_DefaultValues(t *testing.T) {
@@ -81,23 +91,15 @@ func TestLoadConfig_DefaultValues(t *testing.T) {
 	assert.Nil(t, cfg.TTLSecondsAfterFinished, "TTL should be nil when not set")
 
 	// Pod resources - match the Helm chart and OLM defaults
-	assert.Equal(t, "250m", cfg.PodCPURequest)
-	assert.Equal(t, "128Mi", cfg.PodMemRequest)
-	assert.Equal(t, "30M", cfg.PodEphemeralStorageRequest)
-	assert.Equal(t, "1000m", cfg.PodCPULimit)
-	assert.Equal(t, "1024Mi", cfg.PodMemLimit)
-	assert.Equal(t, "50M", cfg.PodEphemeralStorageLimit)
+	defaults := []string{"250m", "128Mi", "30M", "1", "1Gi", "50M"}
+	assert.Equal(t, defaults, quantities(cfg.MasterResources))
+	assert.Equal(t, defaults, quantities(cfg.WorkerResources))
 
 	// Metrics exporter - match the Helm chart and OLM defaults
 	assert.Equal(t, "containersol/locust_exporter:v0.5.2", cfg.MetricsExporterImage)
 	assert.Equal(t, int32(9646), cfg.MetricsExporterPort)
 	assert.Equal(t, "IfNotPresent", cfg.MetricsExporterPullPolicy)
-	assert.Equal(t, "100m", cfg.MetricsExporterCPURequest)
-	assert.Equal(t, "64Mi", cfg.MetricsExporterMemRequest)
-	assert.Equal(t, "30M", cfg.MetricsExporterEphemeralStorageRequest)
-	assert.Equal(t, "250m", cfg.MetricsExporterCPULimit)
-	assert.Equal(t, "128Mi", cfg.MetricsExporterMemLimit)
-	assert.Equal(t, "50M", cfg.MetricsExporterEphemeralStorageLimit)
+	assert.Equal(t, []string{"100m", "64Mi", "30M", "250m", "128Mi", "50M"}, quantities(cfg.MetricsExporterResources))
 
 	// Kafka configuration - match Java application.yml defaults
 	assert.Equal(t, "localhost:9092", cfg.KafkaBootstrapServers)
@@ -168,12 +170,9 @@ func TestLoadConfig_EnvironmentOverrides(t *testing.T) {
 	// Verify overrides
 	require.NotNil(t, cfg.TTLSecondsAfterFinished)
 	assert.Equal(t, int32(300), *cfg.TTLSecondsAfterFinished)
-	assert.Equal(t, "500m", cfg.PodCPURequest)
-	assert.Equal(t, "256Mi", cfg.PodMemRequest)
-	assert.Equal(t, "100M", cfg.PodEphemeralStorageRequest)
-	assert.Equal(t, "2000m", cfg.PodCPULimit)
-	assert.Equal(t, "2048Mi", cfg.PodMemLimit)
-	assert.Equal(t, "200M", cfg.PodEphemeralStorageLimit)
+	pod := []string{"500m", "256Mi", "100M", "2", "2Gi", "200M"}
+	assert.Equal(t, pod, quantities(cfg.MasterResources))
+	assert.Equal(t, pod, quantities(cfg.WorkerResources))
 	assert.Equal(t, "custom/exporter:v1.0.0", cfg.MetricsExporterImage)
 	assert.Equal(t, int32(9000), cfg.MetricsExporterPort)
 	assert.Equal(t, "Always", cfg.MetricsExporterPullPolicy)
@@ -262,12 +261,7 @@ func TestLoadConfig_MetricsExporterConfiguration(t *testing.T) {
 	assert.Equal(t, "myregistry/locust-exporter:v2.0.0", cfg.MetricsExporterImage)
 	assert.Equal(t, int32(8080), cfg.MetricsExporterPort)
 	assert.Equal(t, "Never", cfg.MetricsExporterPullPolicy)
-	assert.Equal(t, "100m", cfg.MetricsExporterCPURequest)
-	assert.Equal(t, "64Mi", cfg.MetricsExporterMemRequest)
-	assert.Equal(t, "10M", cfg.MetricsExporterEphemeralStorageRequest)
-	assert.Equal(t, "500m", cfg.MetricsExporterCPULimit)
-	assert.Equal(t, "512Mi", cfg.MetricsExporterMemLimit)
-	assert.Equal(t, "100M", cfg.MetricsExporterEphemeralStorageLimit)
+	assert.Equal(t, []string{"100m", "64Mi", "10M", "500m", "512Mi", "100M"}, quantities(cfg.MetricsExporterResources))
 }
 
 func TestGetEnv(t *testing.T) {
@@ -393,9 +387,9 @@ func TestLoadConfig_ValidResourceQuantities(t *testing.T) {
 	cfg, err := LoadConfig()
 
 	require.NoError(t, err)
-	assert.Equal(t, "500m", cfg.PodCPURequest)
-	assert.Equal(t, "256Mi", cfg.PodMemRequest)
-	assert.Equal(t, "2000m", cfg.PodCPULimit)
+	pod := []string{"500m", "256Mi", "30M", "2", "1Gi", "50M"}
+	assert.Equal(t, pod, quantities(cfg.MasterResources))
+	assert.Equal(t, pod, quantities(cfg.WorkerResources))
 }
 
 // TestLoadConfig_InvalidResourceQuantity tests that invalid resource quantities return error
@@ -420,12 +414,14 @@ func TestLoadConfig_MultipleInvalidResources(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.Nil(t, cfg)
-	assert.Contains(t, err.Error(), "POD_CPU_REQUEST")
-	assert.Contains(t, err.Error(), "POD_MEM_LIMIT")
-	assert.Contains(t, err.Error(), "METRICS_EXPORTER_CPU_REQUEST")
+	// The POD_* values are also the fallback for the roles, but are reported once
+	assert.EqualError(t, err, `invalid operator configuration: resource validation failed:
+invalid value for POD_CPU_REQUEST: "invalid-cpu" is not a valid Kubernetes quantity
+invalid value for POD_MEM_LIMIT: "bad-memory" is not a valid Kubernetes quantity
+invalid value for METRICS_EXPORTER_CPU_REQUEST: "wrong" is not a valid Kubernetes quantity`)
 }
 
-// TestLoadConfig_EmptyResourceStrings tests that empty strings are treated as optional (not validated)
+// TestLoadConfig_EmptyResourceStrings tests that empty strings count as not set
 func TestLoadConfig_EmptyResourceStrings(t *testing.T) {
 	// Clear all resource env vars to get empty defaults if any
 	envVars := []string{
@@ -455,7 +451,7 @@ func TestLoadConfig_EmptyResourceStrings(t *testing.T) {
 	require.NotNil(t, cfg)
 }
 
-// TestLoadConfig_RoleSpecificResourceDefaults tests that role-specific resource fields default to empty
+// TestLoadConfig_RoleSpecificResourceDefaults tests that both roles use the POD_* values by default
 func TestLoadConfig_RoleSpecificResourceDefaults(t *testing.T) {
 	// Clear all MASTER_POD_* and WORKER_POD_* env vars
 	envVars := []string{
@@ -475,25 +471,21 @@ func TestLoadConfig_RoleSpecificResourceDefaults(t *testing.T) {
 	for _, env := range envVars {
 		_ = os.Unsetenv(env)
 	}
+	t.Setenv("POD_CPU_REQUEST", "300m")
+	t.Setenv("POD_MEM_REQUEST", "200Mi")
+	t.Setenv("POD_EPHEMERAL_REQUEST", "31M")
+	t.Setenv("POD_CPU_LIMIT", "1100m")
+	t.Setenv("POD_MEM_LIMIT", "1025Mi")
+	t.Setenv("POD_EPHEMERAL_LIMIT", "51M")
 
 	cfg, err := LoadConfig()
 
 	require.NoError(t, err)
 	require.NotNil(t, cfg)
 
-	// Assert all 12 role-specific fields default to empty string
-	assert.Equal(t, "", cfg.MasterCPURequest)
-	assert.Equal(t, "", cfg.MasterMemRequest)
-	assert.Equal(t, "", cfg.MasterEphemeralStorageRequest)
-	assert.Equal(t, "", cfg.MasterCPULimit)
-	assert.Equal(t, "", cfg.MasterMemLimit)
-	assert.Equal(t, "", cfg.MasterEphemeralStorageLimit)
-	assert.Equal(t, "", cfg.WorkerCPURequest)
-	assert.Equal(t, "", cfg.WorkerMemRequest)
-	assert.Equal(t, "", cfg.WorkerEphemeralStorageRequest)
-	assert.Equal(t, "", cfg.WorkerCPULimit)
-	assert.Equal(t, "", cfg.WorkerMemLimit)
-	assert.Equal(t, "", cfg.WorkerEphemeralStorageLimit)
+	pod := []string{"300m", "200Mi", "31M", "1100m", "1025Mi", "51M"}
+	assert.Equal(t, pod, quantities(cfg.MasterResources))
+	assert.Equal(t, pod, quantities(cfg.WorkerResources))
 }
 
 // TestLoadConfig_RoleSpecificResourceOverrides tests that role-specific env vars are loaded correctly
@@ -508,15 +500,9 @@ func TestLoadConfig_RoleSpecificResourceOverrides(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cfg)
 
-	// Assert fields populated correctly
-	assert.Equal(t, "500m", cfg.MasterCPURequest)
-	assert.Equal(t, "512Mi", cfg.MasterMemRequest)
-	assert.Equal(t, "2000m", cfg.WorkerCPULimit)
-
-	// Assert unset fields remain empty string
-	assert.Equal(t, "", cfg.MasterEphemeralStorageRequest)
-	assert.Equal(t, "", cfg.MasterCPULimit)
-	assert.Equal(t, "", cfg.WorkerCPURequest)
+	// A field that is not set for the role keeps the POD_* value
+	assert.Equal(t, []string{"500m", "512Mi", "30M", "1", "1Gi", "50M"}, quantities(cfg.MasterResources))
+	assert.Equal(t, []string{"250m", "128Mi", "30M", "2", "1Gi", "50M"}, quantities(cfg.WorkerResources))
 }
 
 // TestLoadConfig_InvalidRoleSpecificResource tests that invalid role-specific quantities return error

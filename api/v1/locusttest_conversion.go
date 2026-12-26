@@ -40,9 +40,7 @@ func (src *LocustTest) ConvertTo(dstRaw conversion.Hub) error {
 
 	// Image configuration
 	dst.Spec.Image = src.Spec.Image
-	if src.Spec.ImagePullPolicy != "" {
-		dst.Spec.ImagePullPolicy = corev1.PullPolicy(src.Spec.ImagePullPolicy)
-	}
+	dst.Spec.ImagePullPolicy = corev1.PullPolicy(src.Spec.ImagePullPolicy)
 	dst.Spec.ImagePullSecrets = convertImagePullSecretsToV2(src.Spec.ImagePullSecrets)
 
 	// Master configuration (grouped)
@@ -51,22 +49,19 @@ func (src *LocustTest) ConvertTo(dstRaw conversion.Hub) error {
 		Autostart: ptr.To(true),
 		Autoquit:  &v2.AutoquitConfig{Enabled: true, Timeout: 60},
 	}
-	if src.Spec.Labels != nil && src.Spec.Labels.Master != nil {
-		dst.Spec.Master.Labels = src.Spec.Labels.Master
-	}
-	if src.Spec.Annotations != nil && src.Spec.Annotations.Master != nil {
-		dst.Spec.Master.Annotations = src.Spec.Annotations.Master
-	}
 
 	// Worker configuration (grouped)
 	dst.Spec.Worker = v2.WorkerSpec{
 		Command:  src.Spec.WorkerCommandSeed,
 		Replicas: src.Spec.WorkerReplicas,
 	}
-	if src.Spec.Labels != nil && src.Spec.Labels.Worker != nil {
+
+	if src.Spec.Labels != nil {
+		dst.Spec.Master.Labels = src.Spec.Labels.Master
 		dst.Spec.Worker.Labels = src.Spec.Labels.Worker
 	}
-	if src.Spec.Annotations != nil && src.Spec.Annotations.Worker != nil {
+	if src.Spec.Annotations != nil {
+		dst.Spec.Master.Annotations = src.Spec.Annotations.Master
 		dst.Spec.Worker.Annotations = src.Spec.Annotations.Worker
 	}
 
@@ -80,12 +75,9 @@ func (src *LocustTest) ConvertTo(dstRaw conversion.Hub) error {
 
 	// Scheduling configuration
 	if src.Spec.Affinity != nil || len(src.Spec.Tolerations) > 0 {
-		dst.Spec.Scheduling = &v2.SchedulingConfig{}
-		if src.Spec.Affinity != nil {
-			dst.Spec.Scheduling.Affinity = convertAffinityToV2(src.Spec.Affinity)
-		}
-		if len(src.Spec.Tolerations) > 0 {
-			dst.Spec.Scheduling.Tolerations = convertTolerationsToV2(src.Spec.Tolerations)
+		dst.Spec.Scheduling = &v2.SchedulingConfig{
+			Affinity:    convertAffinityToV2(src.Spec.Affinity),
+			Tolerations: convertTolerationsToV2(src.Spec.Tolerations),
 		}
 	}
 
@@ -117,24 +109,12 @@ func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 
 	// Labels from grouped structure
 	if len(src.Spec.Master.Labels) > 0 || len(src.Spec.Worker.Labels) > 0 {
-		dst.Spec.Labels = &PodLabels{}
-		if len(src.Spec.Master.Labels) > 0 {
-			dst.Spec.Labels.Master = src.Spec.Master.Labels
-		}
-		if len(src.Spec.Worker.Labels) > 0 {
-			dst.Spec.Labels.Worker = src.Spec.Worker.Labels
-		}
+		dst.Spec.Labels = &PodLabels{Master: src.Spec.Master.Labels, Worker: src.Spec.Worker.Labels}
 	}
 
 	// Annotations from grouped structure
 	if len(src.Spec.Master.Annotations) > 0 || len(src.Spec.Worker.Annotations) > 0 {
-		dst.Spec.Annotations = &PodAnnotations{}
-		if len(src.Spec.Master.Annotations) > 0 {
-			dst.Spec.Annotations.Master = src.Spec.Master.Annotations
-		}
-		if len(src.Spec.Worker.Annotations) > 0 {
-			dst.Spec.Annotations.Worker = src.Spec.Worker.Annotations
-		}
+		dst.Spec.Annotations = &PodAnnotations{Master: src.Spec.Master.Annotations, Worker: src.Spec.Worker.Annotations}
 	}
 
 	// Test files configuration → flat fields
@@ -145,14 +125,8 @@ func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 
 	// Scheduling → flat fields
 	if src.Spec.Scheduling != nil {
-		if src.Spec.Scheduling.Affinity != nil {
-			dst.Spec.Affinity = convertAffinityToV1(src.Spec.Scheduling.Affinity)
-		}
-		if len(src.Spec.Scheduling.Tolerations) > 0 {
-			dst.Spec.Tolerations = convertTolerationsToV1(src.Spec.Scheduling.Tolerations)
-		}
-		// Note: nodeSelector is lost (v2-only field)
-		// Note: runtimeClassName is lost (v2-only field)
+		dst.Spec.Affinity = convertAffinityToV1(src.Spec.Scheduling.Affinity)
+		dst.Spec.Tolerations = convertTolerationsToV1(src.Spec.Scheduling.Tolerations)
 	}
 
 	// The following v2-only fields are NOT preserved in v1:
@@ -169,10 +143,6 @@ func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 
 	return nil
 }
-
-// =============================================================================
-// Helper Functions
-// =============================================================================
 
 func convertImagePullSecretsToV2(secrets []string) []corev1.LocalObjectReference {
 	if len(secrets) == 0 {

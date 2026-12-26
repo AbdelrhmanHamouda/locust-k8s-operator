@@ -17,13 +17,11 @@ limitations under the License.
 package v2
 
 import (
+	"cmp"
+
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
-
-// ============================================
-// MASTER CONFIGURATION
-// ============================================
 
 // MasterSpec defines master node configuration.
 type MasterSpec struct {
@@ -70,10 +68,6 @@ type AutoquitConfig struct {
 	// +kubebuilder:default=60
 	Timeout int32 `json:"timeout,omitempty"`
 }
-
-// ============================================
-// WORKER CONFIGURATION
-// ============================================
 
 // WorkerSpec defines worker node configuration.
 type WorkerSpec struct {
@@ -144,10 +138,6 @@ type WorkerStartupConfig struct {
 	Timeout *metav1.Duration `json:"timeout,omitempty"`
 }
 
-// ============================================
-// TEST FILES CONFIGURATION
-// ============================================
-
 // TestFilesConfig defines test file mounting configuration.
 type TestFilesConfig struct {
 	// ConfigMapRef is the name of the ConfigMap containing locustfile(s).
@@ -169,9 +159,10 @@ type TestFilesConfig struct {
 	LibMountPath string `json:"libMountPath,omitempty"`
 }
 
-// ============================================
-// SCHEDULING CONFIGURATION
-// ============================================
+// MountPaths returns where the test files and the library files are mounted.
+func (t *TestFilesConfig) MountPaths() (src, lib string) {
+	return cmp.Or(t.SrcMountPath, DefaultSrcMountPath), cmp.Or(t.LibMountPath, DefaultLibMountPath)
+}
 
 // SchedulingConfig defines pod scheduling configuration.
 type SchedulingConfig struct {
@@ -195,10 +186,6 @@ type SchedulingConfig struct {
 	// +kubebuilder:validation:Pattern=`^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
 	RuntimeClassName *string `json:"runtimeClassName,omitempty"`
 }
-
-// ============================================
-// ENVIRONMENT INJECTION (Issue #149)
-// ============================================
 
 // EnvConfig defines environment variable injection configuration.
 type EnvConfig struct {
@@ -257,10 +244,6 @@ type SecretMount struct {
 	ReadOnly bool `json:"readOnly,omitempty"`
 }
 
-// ============================================
-// VOLUME MOUNTING (Issue #252)
-// ============================================
-
 // TargetedVolumeMount extends VolumeMount with target pod selection.
 type TargetedVolumeMount struct {
 	corev1.VolumeMount `json:",inline"`
@@ -271,10 +254,6 @@ type TargetedVolumeMount struct {
 	// +kubebuilder:default=both
 	Target string `json:"target,omitempty"`
 }
-
-// ============================================
-// SECURITY CONFIGURATION (Issue #300)
-// ============================================
 
 // SecurityConfig defines security context configuration for managed pods.
 type SecurityConfig struct {
@@ -290,10 +269,6 @@ type SecurityConfig struct {
 	// +optional
 	ContainerSecurityContext *corev1.SecurityContext `json:"containerSecurityContext,omitempty"`
 }
-
-// ============================================
-// OBSERVABILITY (Issue #72)
-// ============================================
 
 // ObservabilityConfig defines observability settings.
 type ObservabilityConfig struct {
@@ -330,9 +305,13 @@ type OpenTelemetryConfig struct {
 	ExtraEnvVars map[string]string `json:"extraEnvVars,omitempty"`
 }
 
-// ============================================
-// THRESHOLDS
-// ============================================
+// EnabledOTel returns the OpenTelemetry configuration, or nil if it is not enabled.
+func (lt *LocustTest) EnabledOTel() *OpenTelemetryConfig {
+	if o := lt.Spec.Observability; o != nil && o.OpenTelemetry != nil && o.OpenTelemetry.Enabled {
+		return o.OpenTelemetry
+	}
+	return nil
+}
 
 // ThresholdsConfig defines the limits that the results of a test have to stay
 // within. They apply to all requests of the test together. A value that is equal
@@ -385,10 +364,6 @@ type DurationLimit struct {
 func (t *ThresholdsConfig) Durations() []DurationLimit {
 	return []DurationLimit{{"p50", t.P50}, {"p95", t.P95}, {"p99", t.P99}}
 }
-
-// ============================================
-// STATUS
-// ============================================
 
 // TestResults are the figures of a finished test, over all of its requests.
 type TestResults struct {
@@ -472,10 +447,6 @@ type LocustTestStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty" patchStrategy:"merge" patchMergeKey:"type"`
 }
 
-// ============================================
-// SPEC
-// ============================================
-
 // LocustTestSpec defines the desired state of LocustTest.
 type LocustTestSpec struct {
 	// Image is the container image for Locust pods.
@@ -548,10 +519,6 @@ type LocustTestSpec struct {
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Thresholds"
 	Thresholds *ThresholdsConfig `json:"thresholds,omitempty"`
 }
-
-// ============================================
-// ROOT TYPES
-// ============================================
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status

@@ -100,8 +100,8 @@ func masterBindPort(lt *LocustTest) (name, value, places string) {
 			}
 		}
 	}
-	if o := lt.Spec.Observability; o != nil && o.OpenTelemetry != nil && o.OpenTelemetry.Enabled {
-		return envMasterBindPort, o.OpenTelemetry.ExtraEnvVars[envMasterBindPort], "observability.openTelemetry.extraEnvVars"
+	if otelCfg := lt.EnabledOTel(); otelCfg != nil {
+		return envMasterBindPort, otelCfg.ExtraEnvVars[envMasterBindPort], "observability.openTelemetry.extraEnvVars"
 	}
 	return "", "", ""
 }
