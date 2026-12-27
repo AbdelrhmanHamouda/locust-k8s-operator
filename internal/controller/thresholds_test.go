@@ -36,6 +36,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 // resultOf returns a termination message of the operator's script. Changes come
@@ -236,7 +237,7 @@ func TestNextStatus_Thresholds(t *testing.T) {
 			job, err := resources.BuildMasterJob(lt, newTestOperatorConfig(), logr.Discard())
 			require.NoError(t, err)
 			if tt.limits != "" {
-				job.Annotations[locustv2.AnnotationThresholds] = tt.limits
+				job.Annotations[thresholds.AnnotationLimits] = tt.limits
 			}
 			// The spec does not count any more once the Job exists
 			lt.Spec.Thresholds = nil
@@ -396,7 +397,7 @@ func TestReconcile_ThresholdsInvalid(t *testing.T) {
 func TestReconcile_ThresholdsInvalid_LongMessage(t *testing.T) {
 	lt := withThresholds()
 	lt.Spec.VolumeMounts = []locustv2.TargetedVolumeMount{{VolumeMount: corev1.VolumeMount{
-		Name: "data", MountPath: locustv2.ThresholdsMountPath + "/" + strings.Repeat("x", 40000)}}}
+		Name: "data", MountPath: thresholds.MountPath + "/" + strings.Repeat("x", 40000)}}}
 
 	_, current, _ := createdJobs(t, lt)
 	assert.Equal(t, locustv2.PhaseFailed, current.Status.Phase)

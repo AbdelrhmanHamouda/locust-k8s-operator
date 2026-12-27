@@ -25,6 +25,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 )
 
 func TestPathConflicts(t *testing.T) {
@@ -160,7 +161,7 @@ func checkValidation(t *testing.T, lt *locustv2.LocustTest, want string) {
 }
 
 func TestValidateDelete(t *testing.T) {
-	invalid := &locustv2.LocustTest{Spec: locustv2.LocustTestSpec{Volumes: []corev1.Volume{{Name: locustv2.LibVolumeName}}}}
+	invalid := &locustv2.LocustTest{Spec: locustv2.LocustTestSpec{Volumes: []corev1.Volume{{Name: resources.LibVolumeName}}}}
 
 	warnings, err := (&locustTestCustomValidator{}).ValidateDelete(t.Context(), invalid)
 

@@ -19,19 +19,35 @@ package resources
 import (
 	"fmt"
 	"maps"
+	"strings"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
 )
 
+// OperationalMode represents the mode of operation for a Locust node.
+type OperationalMode string
+
+const (
+	// Master represents the master node mode.
+	Master OperationalMode = "master"
+	// Worker represents the worker node mode.
+	Worker OperationalMode = "worker"
+)
+
+// String returns the string representation of the OperationalMode.
+func (m OperationalMode) String() string {
+	return string(m)
+}
+
 // NodeName constructs the node name from the CR name and operational mode.
-// Format: "{cr-name}-{mode}" with dots replaced by dashes.
+// Format: "{cr-name}-{mode}" with dots replaced by dashes, because the names
+// of Services and volumes must not contain dots.
 // Example: "team-a.load-test" -> "team-a-load-test-master"
 //
-// Delegates to locustv2.GeneratedNodeName so that name generation, lookup and
-// webhook validation all derive names from one implementation.
+// Anything that creates, looks up or validates these names must use this function.
 func NodeName(crName string, mode OperationalMode) string {
-	return locustv2.GeneratedNodeName(crName, mode.String())
+	return strings.ReplaceAll(crName+"-"+mode.String(), ".", "-")
 }
 
 // buildLabels constructs the labels for a pod based on the LocustTest CR and mode.

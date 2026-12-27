@@ -29,7 +29,7 @@ const (
 	msgResultsNotAvailable = "The results are not available because the master pod could not be read"
 	msgNotEvaluated        = "The thresholds could not be evaluated"
 	msgTerminated          = "Locust was told to stop (SIGTERM) before it ended by itself"
-	msgLimitsDamaged       = msgNotEvaluated + ": the annotation " + locustv2.AnnotationThresholds + " of the Job was changed and is not valid"
+	msgLimitsDamaged       = msgNotEvaluated + ": the annotation " + thresholds.AnnotationLimits + " of the Job was changed and is not valid"
 	msgPodGone             = msgNotEvaluated + ": the master pod was gone before its results could be read"
 	msgCreatedWithout      = msgNotEvaluated + ": the Job was created without them, probably by an older version of the operator"
 )

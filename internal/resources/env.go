@@ -172,7 +172,7 @@ func buildSecretVolumeMounts(lt *locustv2.LocustTest) []corev1.VolumeMount {
 // longer. Names that do not fit are sanitised, truncated and given a hash of
 // the full Secret name, so that "a.b" and "a-b" stay apart.
 func secretVolumeName(secretName string) string {
-	name := locustv2.SecretVolumePrefix + secretName
+	name := SecretVolumePrefix + secretName
 	if len(validation.IsDNS1123Label(name)) == 0 {
 		return name
 	}
@@ -180,7 +180,7 @@ func secretVolumeName(secretName string) string {
 	sum := sha256.Sum256([]byte(secretName))
 	hash := hex.EncodeToString(sum[:])[:secretVolumeHashLength]
 
-	name = locustv2.SanitizeResourceName(name)
+	name = strings.ReplaceAll(name, ".", "-")
 	if maxLength := validation.DNS1123LabelMaxLength - len(hash) - 1; len(name) > maxLength {
 		name = name[:maxLength]
 	}

@@ -30,6 +30,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 var update = flag.Bool("update", false, "write the expected objects of TestBuild_Golden")
@@ -79,8 +80,8 @@ func TestBuild_Golden(t *testing.T) {
 		master := buildMaster(t, lt, &goldenConfig)
 		if lt.Spec.Thresholds != nil {
 			annotations := master.Spec.Template.Annotations
-			require.NotEmpty(t, annotations[locustv2.AnnotationThresholdsScript])
-			annotations[locustv2.AnnotationThresholdsScript] = "(the script)"
+			require.NotEmpty(t, annotations[thresholds.AnnotationScript])
+			annotations[thresholds.AnnotationScript] = "(the script)"
 		}
 
 		for name, object := range map[string]any{

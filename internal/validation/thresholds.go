@@ -24,6 +24,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/locustargs"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 // ValidateThresholds returns an error if the thresholds of a test cannot be
@@ -84,13 +85,13 @@ func masterArgs(master *locustv2.MasterSpec) []string {
 }
 
 func validateThresholdNames(lt *locustv2.LocustTest) error {
-	for _, name := range []string{locustv2.AnnotationThresholds, locustv2.AnnotationThresholdsScript} {
+	for _, name := range []string{thresholds.AnnotationLimits, thresholds.AnnotationScript} {
 		if _, taken := lt.Spec.Master.Annotations[name]; taken {
 			return fmt.Errorf("annotation %q in master.annotations is reserved for thresholds", name)
 		}
 	}
 	for _, vol := range lt.Spec.Volumes {
-		if vol.Name == locustv2.ThresholdsVolumeName {
+		if vol.Name == thresholds.VolumeName {
 			return fmt.Errorf("volume name %q is reserved for thresholds", vol.Name)
 		}
 	}
@@ -113,9 +114,9 @@ func validateThresholdPaths(lt *locustv2.LocustTest) error {
 
 	for _, kind := range []string{"testFiles", "secretMount", "volumeMount"} {
 		for _, path := range paths[kind] {
-			if path != "" && pathConflicts(path, locustv2.ThresholdsMountPath) {
+			if path != "" && pathConflicts(path, thresholds.MountPath) {
 				return fmt.Errorf("%s path %q conflicts with %q, which is reserved for thresholds",
-					kind, path, locustv2.ThresholdsMountPath)
+					kind, path, thresholds.MountPath)
 			}
 		}
 	}

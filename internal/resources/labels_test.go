@@ -28,6 +28,7 @@ import (
 func TestNodeName(t *testing.T) {
 	assert.Equal(t, "my-test-master", NodeName("my-test", Master))
 	assert.Equal(t, "my-test-worker", NodeName("my-test", Worker))
+	assert.Equal(t, "team-a-load-test-master", NodeName("team-a.load.test", Master))
 	assert.Equal(t, "a-b-c-test-worker", NodeName("a.b.c.test", Worker))
 }
 

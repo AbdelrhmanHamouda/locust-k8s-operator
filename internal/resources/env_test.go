@@ -149,6 +149,7 @@ func TestSecretVolumeName(t *testing.T) {
 		{"valid name", "tls-certs", "secret-tls-certs"},
 		{"longest valid name", longest, "secret-" + longest},
 		{"dotted name", "my.secret", "secret-my-secret-ba2d73fb69"},
+		{"two dots", "a.b.c", "secret-a-b-c-845e304488"},
 		{"one character too long", longest + "a", "secret-" + strings.Repeat("a", 45) + "-f13b2d7246"},
 		{"truncated at a separator", strings.Repeat("a", 44) + "." + strings.Repeat("b", 20), "secret-" + strings.Repeat("a", 44) + "-c2f847a775"},
 	}
