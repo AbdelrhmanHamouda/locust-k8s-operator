@@ -84,7 +84,7 @@ make vet
 # Install the CRD into the cluster of your current kubeconfig
 make install
 
-# Run the operator against it. There is no webhook, so use v2 tests
+# Run the operator against it. There is no webhook, so v1 tests are refused
 make run
 
 # Uninstall CRDs from the cluster
