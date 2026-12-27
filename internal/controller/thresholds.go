@@ -106,7 +106,7 @@ func applyThresholds(end outcome, limits thresholds.Limits, exit *containerExit)
 
 // crashed reports whether something other than Locust itself ended the container.
 func (e containerExit) crashed() bool {
-	return e.explanation() != "" || e.podFailure != ""
+	return e.explanation() != "" || e.disrupted()
 }
 
 // withText adds what the test script had to say.

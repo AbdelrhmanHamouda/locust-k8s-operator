@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,7 +30,36 @@ import (
 // They include pods that are being deleted.
 type testPods struct {
 	master, worker []corev1.Pod
+	masterGone     bool  // master is the last state of a pod that no longer exists
 	err            error // why they could not be listed
+}
+
+// stopTimeout is how long to wait for the end of a master pod after its grace
+// period. The kubelet needs a moment, and it never answers if the node is lost.
+const stopTimeout = time.Minute
+
+// masterStop says that the master pod is being deleted, and that nobody knows yet
+// how Locust ended.
+type masterStop struct {
+	why  string        // a sentence
+	left time.Duration // how long to wait for the end of Locust, 0 if there is no point
+}
+
+// masterStop returns nil if the master pod is not being deleted or Locust has ended.
+// Only a deletion cannot be undone: the condition DisruptionTarget comes just before
+// it, and Kubernetes takes it back if the deletion does not happen.
+func (p testPods) masterStop(now metav1.Time) *masterStop {
+	for _, pod := range p.master {
+		if pod.DeletionTimestamp == nil || locustStatus(&pod).State.Terminated != nil {
+			continue
+		}
+		stop := &masterStop{why: newUnknownExit(&pod).describeStop()}
+		if !p.masterGone && pod.Status.Phase != corev1.PodFailed && pod.Status.Phase != corev1.PodSucceeded {
+			stop.left = max(0, pod.DeletionTimestamp.Add(stopTimeout).Sub(now.Time))
+		}
+		return stop
+	}
+	return nil
 }
 
 // listPods returns the listed pods that the Jobs of the test control. The labels

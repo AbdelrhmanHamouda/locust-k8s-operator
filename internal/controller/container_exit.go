@@ -19,12 +19,14 @@ package controller
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"unicode"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -49,6 +51,12 @@ const (
 	reasonContainerCannotRun = "ContainerCannotRun"
 )
 
+// errPodEventPending means that the deletion event of the master pod, which has its
+// last state, is still to come.
+var errPodEventPending = errors.New("the deletion event of the master pod has not arrived yet")
+
+const msgPodDeleted = "The pod was deleted before Locust ended"
+
 // Exit codes of a process that was ended by a signal: 128 plus its number.
 const (
 	exitCodeSIGKILL = 137
@@ -57,11 +65,12 @@ const (
 
 // containerExit is how a container ended, as far as the status may show it.
 type containerExit struct {
-	unknown    bool // only podFailure is set
+	unknown    bool // there is no exit code, only podFailure or stopped
 	code       int32
 	reason     string
 	message    string // the termination message, sanitised
 	podFailure string // why Kubernetes ended the whole pod, such as an eviction
+	stopped    string // if podFailure is empty: a sentence that says why the pod was stopped
 
 	// Only for the Locust container of a test with thresholds
 	report      *thresholds.Report // what the operator's script found out
@@ -89,11 +98,32 @@ func newContainerExit(pod *corev1.Pod, name string, state *corev1.ContainerState
 // nil. The kubelet can refuse a pod before any container exists. When a node is
 // lost, the containers stay Running in the status.
 func newUnknownExit(pod *corev1.Pod) *containerExit {
-	failure := podFailure(pod, metav1.Time{})
-	if failure == "" {
-		return nil
+	if failure := podFailure(pod, metav1.Time{}); failure != "" {
+		return &containerExit{unknown: true, podFailure: failure}
 	}
-	return &containerExit{unknown: true, podFailure: failure}
+	if pod.DeletionTimestamp != nil {
+		return &containerExit{unknown: true, stopped: msgPodDeleted}
+	}
+	return nil
+}
+
+// disrupted reports whether the pod was stopped before Locust ended by itself.
+func (e *containerExit) disrupted() bool {
+	return e != nil && (e.podFailure != "" || e.stopped != "")
+}
+
+// withStop adds why the pod was stopped, if it was, unless the exit says more. The
+// pod may have disappeared since.
+func (e *containerExit) withStop(why string) *containerExit {
+	switch {
+	case why == "" || e.disrupted():
+		return e
+	case e == nil:
+		return &containerExit{unknown: true, stopped: why}
+	}
+	exit := *e
+	exit.stopped = why
+	return &exit
 }
 
 // podFailure returns why Kubernetes ended the pod of a container that ended at the
@@ -152,10 +182,17 @@ func (e containerExit) describe(subject string) string {
 }
 
 func (e containerExit) describePodFailure() string {
-	if e.podFailure == "" {
-		return ""
+	if stop := e.describeStop(); stop != "" {
+		return ". " + stop
 	}
-	return ". The pod failed with reason " + e.podFailure
+	return ""
+}
+
+func (e containerExit) describeStop() string {
+	if e.podFailure == "" {
+		return e.stopped
+	}
+	return "The pod failed with reason " + e.podFailure
 }
 
 func (e containerExit) explanation() string {
@@ -177,10 +214,10 @@ func (e containerExit) explanation() string {
 //
 // The Job can be seen to finish before the cache has the final state of its pod,
 // and the phase that follows is final. So if the cache does not have the state,
-// the API server is asked, once. The state can be missing there too: the pod may
-// be gone, or count as failed because it is being deleted while it still runs.
-// Nothing waits for that. If the API server could not be asked, the error is
-// returned as well, and the caller decides whether to try again.
+// the API server is asked, once. The state can be missing there too, because the pod
+// may be gone. If the API server could not be asked, the error is returned as well,
+// and the caller decides whether to try again. If only the cache still has the pod,
+// the error is errPodEventPending.
 func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.LocustTest, obs observation, cached testPods) (*containerExit, error) {
 	if obs.master.job == nil {
 		return nil, nil
@@ -191,6 +228,19 @@ func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.
 	}
 	current := obs.listPods(ctx, r.APIReader, client.InNamespace(lt.Namespace),
 		client.MatchingLabels{resources.LabelPodName: obs.master.name})
+	if current.err == nil && len(current.master) == 0 && len(cached.master) > 0 && !cached.masterGone {
+		// The pod is gone, or it lost the label. The cache finds it by another one.
+		pod := &corev1.Pod{}
+		err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(&cached.master[0]), pod)
+		switch {
+		case err == nil:
+			current.master = []corev1.Pod{*pod}
+		case !apierrors.IsNotFound(err):
+			current.err = err
+		case exit == nil:
+			return nil, errPodEventPending
+		}
+	}
 	return cmp.Or(current.masterExit(), exit), current.err
 }
 

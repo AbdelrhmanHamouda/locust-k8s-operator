@@ -158,6 +158,13 @@ func TestFindMasterExit(t *testing.T) {
 	running := podOf(master, stillRunning)
 	want := &containerExit{code: 1, reason: "Error", message: testReason}
 
+	// The API server is asked for the pods with a label that this one lost
+	unlabelled := func(pod *corev1.Pod) *corev1.Pod {
+		pod = pod.DeepCopy()
+		delete(pod.Labels, resources.LabelPodName)
+		return pod
+	}
+
 	refused := podOf(master, corev1.ContainerState{})
 	refused.Status = corev1.PodStatus{Phase: corev1.PodFailed, Reason: "OutOfcpu", Message: "Node didn't have enough\nresource: cpu"}
 	disruption := func(pod *corev1.Pod, status corev1.ConditionStatus) *corev1.Pod {
@@ -195,6 +202,9 @@ func TestFindMasterExit(t *testing.T) {
 		{name: "cache behind, no pod there", api: []client.Object{done}, want: want, wantAPIRead: 1},
 		{name: "cache fails", cacheErr: errors.New("no"), api: []client.Object{done}, want: want, wantAPIRead: 1},
 		{name: "pod gone", wantAPIRead: 1},
+		{name: "pod gone, but still in the cache", cache: []client.Object{running}, wantAPIRead: 1, wantErr: true},
+		{name: "label removed", cache: []client.Object{unlabelled(running)}, api: []client.Object{unlabelled(done)}, want: want, wantAPIRead: 1},
+		{name: "label removed, still running", cache: []client.Object{unlabelled(running)}, api: []client.Object{unlabelled(running)}, wantAPIRead: 1},
 		{name: "API server fails", apiErr: errors.New("no"), wantAPIRead: 1, wantErr: true},
 		{name: "API server fails, but the cache has the state", cache: []client.Object{done}, apiErr: errors.New("no"), want: want},
 		{name: "cache fails, pod gone", cacheErr: errors.New("no"), wantAPIRead: 1},
