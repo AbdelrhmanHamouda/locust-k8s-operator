@@ -223,8 +223,8 @@ spec:
   description: |
     The Locust Kubernetes Operator runs distributed [Locust](https://locust.io) load tests on Kubernetes.
     You describe a test as a `LocustTest` custom resource; the operator creates the Locust master and worker
-    pods, wires the workers to the master, reports progress in the resource's status, and cleans up when the
-    run finishes. Full documentation lives at https://abdelrhmanhamouda.github.io/locust-k8s-operator/.
+    pods, wires the workers to the master, reports the run's phase and conditions, and cleans up when the
+    test is deleted. Full documentation lives at https://abdelrhmanhamouda.github.io/locust-k8s-operator/.
 
     ### Features
 

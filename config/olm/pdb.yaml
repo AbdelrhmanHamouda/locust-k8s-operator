@@ -11,6 +11,8 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
 spec:
   minAvailable: 1
+  # Pods that aren't ready protect nothing, so they must not block a drain
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       control-plane: controller-manager

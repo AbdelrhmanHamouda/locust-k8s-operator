@@ -8,5 +8,7 @@ spec:
   - port: 443
     protocol: TCP
     targetPort: 9443
+  # control-plane alone also matches other operators in a shared namespace
   selector:
     control-plane: controller-manager
+    app.kubernetes.io/name: locust-k8s-operator

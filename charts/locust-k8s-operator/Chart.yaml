@@ -106,5 +106,7 @@ annotations:
       description: Tests with autostart set to false start
     - kind: fixed
       description: Secrets with a dot or a long name, quoted arguments, and values of the v1 chart work
+    - kind: fixed
+      description: The PodDisruptionBudget ignores the OpenTelemetry collector, and unready operator pods no longer block a node drain
     - kind: security
       description: Updated Go, grpc and other dependencies, which clears all vulnerabilities that Trivy reported for the operator image of 2.3.1

@@ -39,10 +39,6 @@ spec:
       role: master
       component: load-test-orchestrator
 
-    annotations:
-      prometheus.io/scrape: "true"
-      prometheus.io/port: "8089"
-
   worker:
     command: "--locustfile /lotest/src/locustfile.py"
 
@@ -61,10 +57,6 @@ spec:
     labels:
       role: worker
       component: load-generator
-
-    annotations:
-      # Workers don't expose metrics individually (master aggregates)
-      prometheus.io/scrape: "false"
 
   # kubectl create configmap my-locust-tests --from-file=locustfile.py
   testFiles:

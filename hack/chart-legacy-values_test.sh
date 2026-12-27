@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Renders the Helm chart and checks that the deprecated v1 values (config.*) end
-# up in the operator's env vars, and that the new values win over them.
+# up in the operator's env vars, and that the new values win over them. Also
+# checks which pods the PodDisruptionBudget covers.
 # Needs only helm. Usage: hack/chart-legacy-values_test.sh
 set -euo pipefail
 
@@ -373,6 +374,16 @@ compare_defaults --set kafka.enabled=true,kafka.security.enabled=true
 # one in _helpers.tpl. These two must be empty there as well.
 expect_unset KAFKA_SASL_JAAS_CONFIG KAFKA_USERNAME
 compare_defaults --set kafka.enabled=true,kafka.security.enabled=true,kafka.credentials.secretName=s
+
+echo "--- the PodDisruptionBudget covers the operator pods only"
+got=$(helm template test "$chart" --show-only templates/pdb.yaml | sed -n '/^spec:/,$p' | grep -v '^ *#' | tr -s ' \n' ' ')
+want="spec: maxUnavailable: 1 unhealthyPodEvictionPolicy: AlwaysAllow selector:"
+want+=" matchLabels: app.kubernetes.io/name: locust-k8s-operator app.kubernetes.io/instance: test"
+want+=" matchExpressions: - key: app.kubernetes.io/component operator: NotIn values: [otel-collector] "
+if [ "$got" != "$want" ]; then
+  printf 'FAIL: got  %s\n      want %s\n' "$got" "$want"
+  failures=$((failures + 1))
+fi
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
