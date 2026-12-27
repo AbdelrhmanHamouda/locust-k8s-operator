@@ -24,7 +24,7 @@ Running tests carry on. Before you upgrade, check whether one of these applies t
 
 A test now also fails if a worker fails or its master pod is evicted. Everything that is new is in the [release notes](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases).
 
-To go back to 2.3, run `helm rollback` with the revision you had, which `helm history` lists. Running tests carry on. First wait for tests with a short TTL, or their load can run again, and for tests whose workers [wait for the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master), or those workers never start.
+To go back to 2.3, first wait for tests with a short TTL, or their load can run again, and for tests whose workers [wait for the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master), or those workers never start. Then run `helm rollback` with the revision you had, which `helm history` lists. Other running tests carry on.
 
 ______________________________________________________________________
 
