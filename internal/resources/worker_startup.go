@@ -17,7 +17,6 @@ limitations under the License.
 package resources
 
 import (
-	"slices"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -96,13 +95,4 @@ func masterReadinessProbe() *corev1.Probe {
 		ProbeHandler:  corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(locustv2.MasterPort)}},
 		PeriodSeconds: masterProbePeriodSeconds,
 	}
-}
-
-// hasMasterProbe reports whether the Locust container of a master Job has a
-// readiness probe.
-func hasMasterProbe(job *batchv1.Job) bool {
-	return slices.ContainsFunc(job.Spec.Template.Spec.Containers, func(c corev1.Container) bool {
-		// The Locust container has the same name as the Job
-		return c.Name == job.Name && c.ReadinessProbe != nil
-	})
 }

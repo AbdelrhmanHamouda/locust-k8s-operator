@@ -584,7 +584,7 @@ var _ = Describe("LocustTest Lifecycle", func() {
 				expectReady(expectPhase(test.Name, locustv2.PhaseRunning), metav1.ConditionTrue, locustv2.ReasonResourcesCreated)
 				service := &corev1.Service{}
 				Expect(k8sClient.Get(ctx, key(test.Name+"-master"), service)).To(Succeed())
-				Expect(service.Spec.PublishNotReadyAddresses).To(BeFalse())
+				Expect(service.Spec.PublishNotReadyAddresses).To(BeTrue())
 				Expect(getJob(Default, test.Name+"-master").Spec.Template.Spec.Containers[0].ReadinessProbe).To(BeNil())
 				worker := getJob(Default, test.Name+"-worker")
 				Expect(worker.Spec.Suspend).To(HaveValue(BeFalse()))

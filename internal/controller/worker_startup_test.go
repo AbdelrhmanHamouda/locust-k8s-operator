@@ -555,7 +555,6 @@ func TestReconcile_SpecEditedWhileWorkersWait(t *testing.T) {
 	assert.InDelta(t, time.Minute, result.RequeueAfter, float64(5*time.Second), "the timeout of the original spec counts")
 	assert.NotNil(t, findCondition(lt.Status.Conditions, locustv2.ConditionTypeSpecDrifted))
 	require.NoError(t, r.Get(context.Background(), keyOf(service), service))
-	assert.True(t, service.Spec.PublishNotReadyAddresses, "the new Service has to fit the existing master")
 	eventsOf(r)
 
 	setMasterPod(t, r, runningSince(4*time.Minute), true)

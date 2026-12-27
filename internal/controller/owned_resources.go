@@ -156,7 +156,7 @@ func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.L
 		}
 	}
 
-	service := resources.BuildMasterService(lt, master, r.Config)
+	service := resources.BuildMasterService(lt, r.Config)
 	if obs.problem, err = r.ensureMasterService(ctx, lt, service, obs.master.created && obs.worker.created); obs.problem != nil || err != nil {
 		return err
 	}

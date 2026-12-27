@@ -178,7 +178,7 @@ func TestBuild_EmptySections(t *testing.T) {
 			lt := &locustv2.LocustTest{Spec: spec}
 			assert.Equal(t, buildMaster(t, none, cfg), buildMaster(t, lt, cfg))
 			assert.Equal(t, BuildWorkerJob(none, cfg, logr.Discard()), BuildWorkerJob(lt, cfg, logr.Discard()))
-			assert.Equal(t, BuildMasterService(none, buildMaster(t, none, cfg), cfg), BuildMasterService(lt, buildMaster(t, lt, cfg), cfg))
+			assert.Equal(t, BuildMasterService(none, cfg), BuildMasterService(lt, cfg))
 		})
 	}
 }
