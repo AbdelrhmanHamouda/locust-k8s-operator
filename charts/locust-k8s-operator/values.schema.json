@@ -233,8 +233,8 @@
         },
         "ttlSecondsAfterFinished": {
           "oneOf": [
-            {"type": "string"},
-            {"type": "integer"}
+            {"type": "string", "pattern": "^[0-9]*$"},
+            {"type": "integer", "minimum": 0, "maximum": 2147483647}
           ],
           "description": "TTL for completed Jobs"
         },

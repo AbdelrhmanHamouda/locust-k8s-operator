@@ -65,8 +65,8 @@ values.yaml always fills the new paths, so a new path that was set to its
 default can't be told apart from one that was not set. An old key set to null
 or "" counts as not set.
 
-The defaults below must match values.yaml. hack/chart-legacy-values_test.sh
-checks that.
+The defaults below must match values.yaml. hack/manifests_test.sh checks
+that.
 */}}
 
 {{/*

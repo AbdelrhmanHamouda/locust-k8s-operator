@@ -1,3 +1,25 @@
+# Everything the webhooks need, for an overlay to take or leave. It is a
+# component, because it also patches the CRD and the Deployment of the overlay.
+# v1 tests need its conversion webhook, so ../crd turns v1 off without it.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
 resources:
 - manifests.yaml
 - service.yaml
+
+patches:
+- path: crd_conversion_patch.yaml
+- target:
+    kind: CustomResourceDefinition
+  patch: |-
+    - op: replace
+      path: /spec/versions/0/served
+      value: true
+- path: manager_args_patch.yaml
+  target:
+    kind: Deployment
+    name: controller-manager
+
+configurations:
+- kustomizeconfig.yaml

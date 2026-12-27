@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Renders the Helm chart and checks that the deprecated v1 values (config.*) end
-# up in the operator's env vars, and that the new values win over them. Also
-# checks which pods the PodDisruptionBudget covers.
-# Needs only helm. Usage: hack/chart-legacy-values_test.sh
+# Checks the manifests that users install, without a cluster:
+# - Helm chart: the deprecated v1 values (config.*) end up in the operator's env
+#   vars, the new values win over them, and the PodDisruptionBudget covers the
+#   right pods
+# - chart against config/: the same permissions, and the same env in OLM installs
+# - config/: nothing calls a webhook that isn't there
+# Needs helm, kubectl and yq (https://github.com/mikefarah/yq).
+# Usage: hack/manifests_test.sh
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -180,6 +184,14 @@ expect POD_CPU_LIMIT=1000m METRICS_EXPORTER_PORT=9646 \
   ENABLE_AFFINITY_CR_INJECTION=true ENABLE_TAINT_TOLERATIONS_CR_INJECTION=true
 expect_unset JOB_TTL_SECONDS_AFTER_FINISHED KAFKA_BOOTSTRAP_SERVERS KAFKA_SECURITY_ENABLED
 
+# config/olm carries a copy of this env. It spells out docker.io/ for registries
+# that don't default to it.
+test_case "the env of OLM installs (-) matches the chart's defaults (+)"
+yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] |
+  .name + "=" + (.value | sub("^docker\.io/"; ""))' \
+  config/manager/manager.yaml config/olm/manager_olm_patch.yaml > "$tmp/olm-env"
+expect_exactly < "$tmp/olm-env"
+
 test_case "complete v1 values file" -f "$v1_values"
 expect_exactly <<'EOF'
 POD_CPU_REQUEST=250m
@@ -297,6 +309,8 @@ expect KAFKA_CREDENTIALS_SECRET=new-secret KAFKA_USERNAME_KEY=new-user KAFKA_PAS
   KAFKA_SASL_JAAS_CONFIG=new-jaas
 expect_unset KAFKA_USERNAME KAFKA_PASSWORD
 
+expect_refused "TTL that is not a number" "ttlSecondsAfterFinished" \
+  --set locustPods.ttlSecondsAfterFinished=soon
 expect_refused "Kafka Secret in the namespace of the test without a name" \
   "useTestNamespaceSecret=true needs kafka.credentials.secretName" \
   --set kafka.credentials.useTestNamespaceSecret=true
@@ -384,6 +398,35 @@ if [ "$got" != "$want" ]; then
   printf 'FAIL: got  %s\n      want %s\n' "$got" "$want"
   failures=$((failures + 1))
 fi
+
+echo "--- the chart's permissions (+) match config/rbac (-)"
+# shellcheck disable=SC2016 # variables of yq
+rules='select(.kind == "ClusterRole" or .kind == "Role") | .kind as $kind | .rules[] | .verbs[] as $verb | .resources[] as $resource |
+  .apiGroups[] as $group | $kind + " " + $group + "/" + $resource + " " + $verb'
+yq -N "$rules" config/rbac/{role,metrics_auth_role,leader_election_role}.yaml | sort -u > "$tmp/want"
+helm template test "$chart" --set metrics.enabled=true,metrics.secure=true | yq -N "$rules" | sort -u > "$tmp/got"
+if [ ! -s "$tmp/want" ] || ! diff -u "$tmp/want" "$tmp/got"; then
+  echo "FAIL: update templates/serviceaccount-and-roles.yaml, or the markers for config/rbac/role.yaml"
+  failures=$((failures + 1))
+fi
+
+# The API server fails every v1 request if the CRD names a webhook without a Service.
+# Without a conversion webhook, v1 tests would lose their commands.
+for overlay in crd default default-webhook olm; do
+  echo "--- config/$overlay: every webhook has its Service, and v1 its webhook"
+  kubectl kustomize "config/$overlay" > "$tmp/config.yaml"
+  yq -N 'select(.kind == "Service") | .metadata.name' "$tmp/config.yaml" > "$tmp/services"
+  yq -N '.. | select(has("clientConfig")) | .clientConfig.service.name' "$tmp/config.yaml" > "$tmp/called"
+  if grep -vxFf "$tmp/services" "$tmp/called"; then
+    echo "FAIL: config/$overlay has no such Service"
+    failures=$((failures + 1))
+  fi
+  if [ "$(yq 'select(.kind == "CustomResourceDefinition") | (.spec.versions[] | select(.name == "v1") | .served) ==
+    (.spec.conversion.strategy == "Webhook")' "$tmp/config.yaml")" != true ]; then
+    echo "FAIL: config/$overlay must serve v1 only with the conversion webhook"
+    failures=$((failures + 1))
+  fi
+done
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
