@@ -1,0 +1,21 @@
+# The test adds security from an example in the docs
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-restricted
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1 --run-time 5s"
+    autoquit:
+      enabled: true
+      timeout: 0
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load

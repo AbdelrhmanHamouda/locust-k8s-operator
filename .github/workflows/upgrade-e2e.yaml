@@ -21,6 +21,9 @@ on:
       - 'hack/tools.Dockerfile'
       - '.github/actions/**'
       - '.github/workflows/upgrade-e2e.yaml'
+  schedule:
+    # Run weekly on Monday at 05:37 UTC, in case the last release or a tool changed
+    - cron: '37 5 * * 1'
   workflow_dispatch:
 
 # A new push cancels the run for the last one, but only in a pull request.
