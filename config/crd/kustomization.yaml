@@ -1,12 +1,16 @@
-# Not meant to be built by itself: the overlays that use it set the name prefix
-# and namespace of the webhook service.
 resources:
 - bases/locust.io_locusttests.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
+# Without the conversion webhook, a v1 test would lose its commands and still start.
+# So the API server refuses v1, unless ../webhook turns it on again.
 patches:
-- path: patches/webhook_in_locusttests.yaml
-# +kubebuilder:scaffold:crdkustomizewebhookpatch
-
-configurations:
-- kustomizeconfig.yaml
+- target:
+    kind: CustomResourceDefinition
+  patch: |-
+    - op: test
+      path: /spec/versions/0/name
+      value: v1
+    - op: replace
+      path: /spec/versions/0/served
+      value: false

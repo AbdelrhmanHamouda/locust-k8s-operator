@@ -83,11 +83,11 @@ make vet
 ### Running Locally
 
 ```bash
-# Run the operator locally against your current kubeconfig cluster
-make run
-
-# Install CRDs into the cluster
+# Install the CRD into the cluster of your current kubeconfig
 make install
+
+# Run the operator against it. There is no webhook, so v1 tests are refused
+make run
 
 # Uninstall CRDs from the cluster
 make uninstall

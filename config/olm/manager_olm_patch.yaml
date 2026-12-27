@@ -1,6 +1,6 @@
 # Manager settings for OLM installs, merged into config/manager/manager.yaml.
-# The extra args are in manager_args_patch.yaml. OLM adds the webhook cert
-# volume and mount itself.
+# The webhook args come from ../webhook. OLM adds the webhook cert volume and
+# mount itself.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -18,23 +18,9 @@ spec:
         # Without this, an image set in config/manager (make deploy IMG=...,
         # make test-e2e) would end up in the bundle.
         image: controller
-        # Read-only root filesystem, as in the Helm chart. /tmp stays writable
-        # for the webhook server; OLM mounts the serving cert below it.
-        securityContext:
-          readOnlyRootFilesystem: true
-        volumeMounts:
-        - name: tmp
-          mountPath: /tmp
-        ports:
-        - containerPort: 8443
-          name: metrics
-          protocol: TCP
-        - containerPort: 9443
-          name: webhook-server
-          protocol: TCP
         # The env the Helm chart sets with its default values (see the
-        # locust-k8s-operator.envVars helper in charts/.../_helpers.tpl). CI
-        # checks the two stay the same. Users can override any of these
+        # locust-k8s-operator.envVars helper in charts/.../_helpers.tpl).
+        # hack/manifests_test.sh checks the two stay the same. Users can override any of these
         # through the Subscription's spec.config.env.
         env:
         - name: POD_CPU_REQUEST
@@ -71,6 +57,3 @@ spec:
           value: 128Mi
         - name: METRICS_EXPORTER_EPHEMERAL_LIMIT
           value: 50M
-      volumes:
-      - name: tmp
-        emptyDir: {}
