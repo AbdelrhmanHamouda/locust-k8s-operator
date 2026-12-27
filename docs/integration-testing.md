@@ -17,7 +17,7 @@ Unit and integration tests live next to the code they cover, in the `*_test.go` 
 
 ## Running Tests
 
-You need Go, and for the end-to-end tests also Docker and Kind. See [Local Development](local-development.md#prerequisites).
+You need Go, and for the end-to-end tests also Docker and Kind. Those of the chart need Helm too. See [Local Development](local-development.md#prerequisites).
 
 ### Unit & Integration Tests (envtest)
 
@@ -46,6 +46,9 @@ go tool cover -html=cover.out -o coverage.html
 ```bash
 # Create a Kind cluster, run the E2E tests and delete the cluster
 make test-e2e
+
+# The same for the Helm chart with its default values
+make test-e2e-helm
 
 # Delete the cluster yourself if the tests failed
 make cleanup-test-e2e

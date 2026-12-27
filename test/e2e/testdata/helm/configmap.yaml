@@ -1,0 +1,29 @@
+# Sends one request per second and user to the API server, which answers /readyz
+# without a login.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: e2e-load
+data:
+  locustfile.py: |
+    import os
+
+    import urllib3
+    from locust import HttpUser, constant, task
+
+    urllib3.disable_warnings()
+
+    class TestUser(HttpUser):
+        host = "https://kubernetes.default.svc"
+        wait_time = constant(1)
+
+        def on_start(self):
+            self.client.verify = False
+
+        @task
+        def get(self):
+            self.client.get(os.environ.get("E2E_PATH", "/readyz"))
+            print("request sent", flush=True)
+            # Only this worker ends, the others go on
+            if os.environ.get("E2E_CRASH_WORKER") == str(self.environment.runner.worker_index):
+                os._exit(3)

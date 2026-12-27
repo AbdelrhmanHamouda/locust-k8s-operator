@@ -19,6 +19,7 @@ limitations under the License.
 package e2e
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
@@ -40,34 +41,55 @@ var (
 	// re-installation and conflicts.
 	skipCertManagerInstall = os.Getenv("CERT_MANAGER_INSTALL_SKIP") == "true"
 
-	// projectImage is the name of the image which will be build and loaded
-	// with the code source changes to be tested.
-	projectImage = "example.com/locust-k8s-operator:v0.0.1"
+	// projectImage is the name of the image with the code source changes to be tested.
+	// - E2E_IMAGE: an image that the nodes of the cluster already have. Without it, the
+	//   suite builds one and loads it.
+	projectImage = cmp.Or(os.Getenv("E2E_IMAGE"), "example.com/locust-k8s-operator:v0.0.1")
+
+	// E2E_INSTALL=helm installs the operator with the Helm chart and its default values,
+	// and runs the specs with the label "helm". Otherwise it comes from the Kustomize
+	// overlay with the webhook, and all other specs run.
+	installWithHelm = os.Getenv("E2E_INSTALL") == "helm"
 )
+
+const labelHelm = "helm"
 
 // TestE2E runs the end-to-end (e2e) test suite for the project. These tests execute in an isolated,
 // temporary environment to validate project changes with the purposed to be used in CI jobs.
 // The default setup requires Kind, builds/loads the Manager Docker image locally, and installs
-// CertManager.
+// CertManager. With E2E_INSTALL=helm, it needs Helm instead of CertManager.
 //
-// Nothing is removed afterwards: "make test-e2e" deletes the cluster when the tests
+// Nothing is removed afterwards: the make target deletes the cluster when the tests
 // pass. After a failure it stays, so that you can look at it.
 func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
 	_, _ = fmt.Fprintf(GinkgoWriter, "Starting locust-k8s-operator integration test suite\n")
-	RunSpecs(t, "e2e suite")
+	suiteConfig, reporterConfig := GinkgoConfiguration()
+	suiteConfig.LabelFilter = "!" + labelHelm
+	if installWithHelm {
+		suiteConfig.LabelFilter = labelHelm
+	}
+	suiteConfig.FailOnEmpty = true
+	RunSpecs(t, "e2e suite", suiteConfig, reporterConfig)
 }
 
 var _ = BeforeSuite(func() {
-	By("building the manager(Operator) image")
-	//nolint:gosec,lll // Test code with known safe projectImage
-	cmd := exec.Command("make", "docker-build", fmt.Sprintf("IMG=%s", projectImage))
-	_, err := utils.Run(cmd)
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to build the manager(Operator) image")
+	if os.Getenv("E2E_IMAGE") == "" {
+		By("building the manager(Operator) image")
+		//nolint:gosec,lll // Test code with known safe projectImage
+		cmd := exec.Command("make", "docker-build", fmt.Sprintf("IMG=%s", projectImage))
+		_, err := utils.Run(cmd)
+		ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to build the manager(Operator) image")
 
-	By("loading the manager(Operator) image on Kind")
-	err = utils.LoadImageToKindClusterWithName(projectImage)
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the manager(Operator) image into Kind")
+		By("loading the manager(Operator) image on Kind")
+		err = utils.LoadImageToKindClusterWithName(projectImage)
+		ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the manager(Operator) image into Kind")
+	}
+
+	if installWithHelm {
+		installChart()
+		return
+	}
 
 	if !skipCertManagerInstall {
 		By("checking if cert manager is installed already")
@@ -81,9 +103,9 @@ var _ = BeforeSuite(func() {
 
 	// The image tag never changes, so the pod of an earlier run would stay
 	By("removing the operator of an earlier run")
-	cmd = exec.Command("kubectl", "delete", "deployment", "locust-k8s-operator-controller-manager",
+	cmd := exec.Command("kubectl", "delete", "deployment", "locust-k8s-operator-controller-manager",
 		"-n", namespace, "--ignore-not-found", "--cascade=foreground")
-	_, err = utils.Run(cmd)
+	_, err := utils.Run(cmd)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to remove the old operator")
 
 	By("deploying the operator (kustomize, webhook-enabled overlay)")
@@ -117,6 +139,11 @@ var _ = BeforeSuite(func() {
 // printOnFailure prints the state of the cluster if the current spec failed.
 // The kubectl commands in more are run in the namespace of the operator.
 func printOnFailure(more ...string) {
+	printOnFailureIn(namespace, more...)
+}
+
+// printOnFailureIn does the same for another namespace.
+func printOnFailureIn(namespace string, more ...string) {
 	if !CurrentSpecReport().Failed() {
 		return
 	}

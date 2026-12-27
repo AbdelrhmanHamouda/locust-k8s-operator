@@ -30,9 +30,10 @@ These jobs run on every pull request:
 | Job | Workflow | What it runs |
 | --- | --- | --- |
 | `build-go` | `ci.yaml` | Tests of the release scripts, linter, `make build` with a check that the generated files and the chart's copy of the CRD are up to date, `make test` |
-| `lint-test-helm` | `ci.yaml` | `ct lint`, `hack/manifests_test.sh` (the chart's deprecated v1 values, its permissions and env against `config/`, and the webhook set-up in `config/`), and `ct install` on Kind with each values file in `charts/locust-k8s-operator/ci/`: defaults, namespaced role, webhook with cert-manager. Then it runs a `LocustTest` with the namespaced role |
+| `lint-test-helm` | `ci.yaml` | `ct lint`, `hack/manifests_test.sh` (the chart's deprecated v1 values, its permissions and env against `config/`, and the webhook set-up in `config/`), and `ct install` on Kind with each values file in `charts/locust-k8s-operator/ci/`: defaults, namespaced role, webhook with cert-manager. Then `hack/chart-e2e.sh` runs tests with the namespaced role and with the webhook |
 | `docs-test` | `ci.yaml` | `mkdocs build --strict` |
-| `test-e2e` | `go-test-e2e.yml` | `go mod tidy` check, then `make test-e2e` on Kind. The suite deploys with `make deploy-with-webhook`, not with Helm |
+| `test-e2e` | `go-test-e2e.yml` | `go mod tidy` check, then `make test-e2e` on Kind. The suite deploys with `make deploy-with-webhook` |
+| `test-e2e-helm` | `go-test-e2e.yml` | `make test-e2e-helm` on Kind: load tests with the default values of the chart, including the quickstart |
 
 Other workflows only run if you change files they depend on: `olm-e2e.yaml`, `locust-versions.yaml`, `docs-preview.yml` and `security-scan-scheduled.yaml`.
 
