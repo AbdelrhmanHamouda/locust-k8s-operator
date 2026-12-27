@@ -133,7 +133,7 @@ Such a test doesn't end by itself. **Stop** in the web UI, or a run time that is
   kubectl exec job/<test-name>-master -- sh -c 'kill 1'
   ```
 
-  If the test has [thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md), use `kill -INT 1`, because `kill 1` fails it. Locust can miss this signal. If the test is still `Running` after a few seconds, repeat the command.
+  If the test has [thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) or writes a report with `--html`, use `kill -INT 1`, because `kill 1` fails the first and skips the second. Locust can miss `kill -INT 1`, so repeat it if the test is still `Running` after a minute.
 
 ### ConfigMap not found error
 
