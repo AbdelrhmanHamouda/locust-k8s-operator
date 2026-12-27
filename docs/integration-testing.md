@@ -17,7 +17,7 @@ Unit and integration tests live next to the code they cover, in the `*_test.go` 
 
 ## Running Tests
 
-You need Go, and for the end-to-end tests also Docker and Kind. See [Local Development](local-development.md#prerequisites).
+You need Go, and for the end-to-end tests also Docker, Kind and Helm. See [Local Development](local-development.md#prerequisites).
 
 ### Unit & Integration Tests (envtest)
 
@@ -46,6 +46,15 @@ go tool cover -html=cover.out -o coverage.html
 ```bash
 # Create a Kind cluster, run the E2E tests and delete the cluster
 make test-e2e
+
+# The same for the Helm chart with its default values
+make test-e2e-helm
+
+# Install nothing, and test the operator in the current cluster. It needs its webhook
+E2E_INSTALL=any-install go test -tags e2e ./test/e2e/ -v -ginkgo.v
+
+# One of the scenarios that CI runs every week: migration, webhook, prometheus or settings
+make test-e2e-weekly SCENARIO=webhook
 
 # Delete the cluster yourself if the tests failed
 make cleanup-test-e2e

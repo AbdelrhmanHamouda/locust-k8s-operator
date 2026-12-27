@@ -25,11 +25,32 @@ updates:
       - "dependencies"
       - "go"
 
-  # Docker base images
+  # Images in the samples and in the manifests of the e2e tests. One pull request for
+  # each image, so that all manifests keep the same version.
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/config/samples"
+      - "/test/e2e/testdata/*"
     schedule:
       interval: "weekly"
+    groups:
+      image:
+        group-by: dependency-name
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  # Versions of the tools, in tools.Dockerfile
+  - package-ecosystem: "docker"
+    directory: "/hack"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # The chart and its docs are for Helm 3
+      - dependency-name: "alpine/helm"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "docker"
@@ -48,9 +69,16 @@ updates:
       - "documentation"
 
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/" # .github/workflows
+      - "/.github/actions/*"
     schedule:
       interval: "weekly"
+    groups:
+      action:
+        group-by: dependency-name
+        patterns:
+          - "*"
     labels:
       - "dependencies"
       - "github-actions"

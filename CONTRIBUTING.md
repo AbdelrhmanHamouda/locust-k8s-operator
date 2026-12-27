@@ -29,12 +29,32 @@ These jobs run on every pull request:
 
 | Job | Workflow | What it runs |
 | --- | --- | --- |
-| `build-go` | `ci.yaml` | Tests of the release scripts, linter, `make build` with a check that the generated files and the chart's copy of the CRD are up to date, `make test` |
-| `lint-test-helm` | `ci.yaml` | `ct lint`, a test of the deprecated v1 values and the disruption budget, and `ct install` on Kind with each values file in `charts/locust-k8s-operator/ci/`: defaults, namespaced role, webhook with cert-manager. Then it runs a `LocustTest` with the namespaced role |
+| `build-go` | `ci.yaml` | Tests of the release scripts, linter, `make tidy build` with a check that `go.mod`, the generated files and the chart's copy of the CRD are up to date, `make test` |
+| `lint-test-helm` | `ci.yaml` | `ct lint`, and `hack/manifests_test.sh` (the chart's deprecated v1 values, its permissions and env against `config/`, and the webhook set-up in `config/`). Then `hack/chart-e2e.sh` installs the chart with each values file in `charts/locust-k8s-operator/ci/` on the oldest Kubernetes version that the chart allows, and runs tests with the namespaced role and with the webhook |
 | `docs-test` | `ci.yaml` | `mkdocs build --strict` |
-| `test-e2e` | `go-test-e2e.yml` | `go mod tidy` check, then `make test-e2e` on Kind. The suite deploys with `make deploy-with-webhook`, not with Helm |
+| `test-e2e` | `go-test-e2e.yml` | `make test-e2e` on Kind. The suite deploys with `make deploy-with-webhook` |
+| `test-e2e-helm` | `go-test-e2e.yml` | `make test-e2e-helm` on Kind: load tests with the default values of the chart, including the quickstart and the pipeline of the CI tutorial |
 
-Other workflows only run if you change files they depend on: `olm-bundle.yaml`, `olm-e2e.yaml`, `locust-versions.yaml`, `docs-preview.yml` and `security-scan-scheduled.yaml`.
+The specs in `test/e2e` with the label `any-install` hold for every install that has the webhook. `test-e2e`, `lint-test-helm` and `olm-e2e.yaml` run them.
 
+Other workflows only run if you change files they depend on: `olm-e2e.yaml`, `upgrade-e2e.yaml`, `locust-versions.yaml`, `docs-preview.yml` and `security-scan-scheduled.yaml`.
+
+- `olm-e2e.yaml` installs your build through OLM.
+- `upgrade-e2e.yaml` upgrades the latest release to your build with Helm.
 - `docs-preview.yml` links a preview of the docs in a comment. It doesn't run for forks.
 - `security-scan-scheduled.yaml` scans the operator image with Trivy if you change its dependencies or base image. It can fail because of a vulnerability that became known today and has nothing to do with your change, so it doesn't block a pull request.
+
+`weekly-e2e.yaml` runs every Monday and by hand, with `make test-e2e-weekly SCENARIO=<label>`: the upgrade from the last 1.x chart, the webhook with your own certificate, the Prometheus Operator, OpenTelemetry, Kafka settings, and tests that can't work. `upgrade-e2e.yaml` and `locust-versions.yaml` run every Monday too. If a scheduled run fails, GitHub sends a mail to the person who last changed its schedule.
+
+## Versions of tools and images
+
+Each version is in one place, and Dependabot updates it:
+
+| What | Where |
+| --- | --- |
+| Helm, ko, golangci-lint, cert-manager | `hack/tools.Dockerfile` |
+| Kind, kubectl and the Kubernetes version of the tests | The defaults of `helm/kind-action` |
+| kube-prometheus-stack | The newest one, in the weekly run only |
+| Images of the samples and the end-to-end tests | Their manifests. Scripts read the Locust image from the quickstart sample |
+
+The tools that only the `Makefile` uses have their version there. Update them by hand.

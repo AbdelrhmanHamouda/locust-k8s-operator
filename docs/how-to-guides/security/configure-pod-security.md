@@ -65,12 +65,7 @@ spec:
 The defaults meet the **baseline** profile. For the **restricted** profile, add the settings that are missing:
 
 ```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: my-test
 spec:
-  # ...
   security:
     podSecurityContext:
       runAsNonRoot: true
@@ -103,10 +98,10 @@ See [User RBAC for Test Creators](../../security.md#user-rbac-for-test-creators)
 
 ```bash
 # Check if user can create LocustTest
-kubectl auth can-i create locusttests --as jane.doe
+kubectl auth can-i create locusttests -n performance-testing --as jane.doe
 
 # Check if user can read secrets (should be "no")
-kubectl auth can-i get secrets --as jane.doe
+kubectl auth can-i get secrets -n performance-testing --as jane.doe
 ```
 
 ## Network isolation
@@ -182,10 +177,10 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: monitoring
+              kubernetes.io/metadata.name: monitoring    # Namespace of your collector
           podSelector:
             matchLabels:
-              app: otel-collector
+              app: otel-collector    # The chart's collector has app.kubernetes.io/component: otel-collector
       ports:
         - port: 4317                    # OTLP gRPC
           protocol: TCP

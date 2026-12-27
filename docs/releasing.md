@@ -67,7 +67,7 @@ curl -s https://abdelrhmanhamouda.github.io/locust-k8s-operator/artifacthub-repo
 
 ## Cut a release candidate
 
-Wait until CI on `master` is green for the commit you want to tag. The release workflow doesn't run the tests again. Then tag it by hand:
+Wait until CI on `master` is green for the commit you want to tag. The release workflow doesn't run the tests again. Start the workflow [Weekly tests](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/weekly-e2e.yaml) by hand and wait for it too. Then tag the commit:
 
 ```bash
 git switch master && git pull

@@ -28,7 +28,7 @@ import (
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/test/utils"
 )
 
-var _ = Describe("Thresholds", Ordered, func() {
+var _ = Describe("Thresholds", Label(labelAnyInstall), Ordered, func() {
 	const (
 		// Both tests run for 5 seconds at the same time. The rest is for the
 		// images, which may not be on the node yet.

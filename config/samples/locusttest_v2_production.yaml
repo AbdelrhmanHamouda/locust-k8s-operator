@@ -13,7 +13,7 @@ metadata:
     description: "Production-ready load test with resource limits and anti-affinity"
 
 spec:
-  image: locustio/locust:2.43.1
+  image: locustio/locust:2.48.0
   imagePullPolicy: IfNotPresent
 
   master:

@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -31,6 +32,7 @@ import (
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -584,7 +586,7 @@ var _ = Describe("LocustTest Lifecycle", func() {
 				expectReady(expectPhase(test.Name, locustv2.PhaseRunning), metav1.ConditionTrue, locustv2.ReasonResourcesCreated)
 				service := &corev1.Service{}
 				Expect(k8sClient.Get(ctx, key(test.Name+"-master"), service)).To(Succeed())
-				Expect(service.Spec.PublishNotReadyAddresses).To(BeFalse())
+				Expect(service.Spec.PublishNotReadyAddresses).To(BeTrue())
 				Expect(getJob(Default, test.Name+"-master").Spec.Template.Spec.Containers[0].ReadinessProbe).To(BeNil())
 				worker := getJob(Default, test.Name+"-worker")
 				Expect(worker.Spec.Suspend).To(HaveValue(BeFalse()))
@@ -615,6 +617,92 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			Entry("too long for a duration", map[string]any{"timeout": "9999999999999h"}, "spec.worker.startup.timeout"),
 		)
 	})
+
+	// The order of events in a cluster with Kubernetes 1.31 or later. The Job is
+	// marked as failed only when the pod is gone.
+	DescribeTable("says that the master was disrupted",
+		func(name string, limits map[string]any, evict, restart bool, code int32, message, want string) {
+			lt := newTestWith(name, map[string]any{}, "scheduling")
+			if limits != nil {
+				lt = newTestWith(name, limits, "thresholds")
+			}
+			Expect(k8sClient.Create(ctx, lt)).To(Succeed())
+			expectPhase(name, locustv2.PhaseRunning)
+			master := name + "-master"
+			patch := func(obj client.Object, change func(), write func(client.Object, client.Patch) error) {
+				GinkgoHelper()
+				original := obj.DeepCopyObject().(client.Object)
+				change()
+				Expect(write(obj, client.MergeFrom(original))).To(Succeed())
+			}
+			spec := func(obj client.Object, p client.Patch) error { return k8sClient.Patch(ctx, obj, p) }
+			status := func(obj client.Object, p client.Patch) error { return k8sClient.Status().Patch(ctx, obj, p) }
+
+			pod := livePodOf(getJob(Default, master), runningSince(0), true)
+			running := pod.Status
+			pod.Spec.NodeName = "node" // without a node there is no grace period
+			pod.Finalizers = []string{batchv1.JobTrackingFinalizer}
+			Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+			patch(pod, func() { pod.Status = running; pod.Status.Phase = corev1.PodRunning }, status)
+
+			By("stopping the pod")
+			if evict {
+				Expect(k8sClient.SubResource("eviction").Create(ctx, pod, &policyv1.Eviction{})).To(Succeed())
+			} else {
+				Expect(k8sClient.Delete(ctx, pod)).To(Succeed())
+			}
+			Expect(k8sClient.Get(ctx, key(pod.Name), pod)).To(Succeed())
+			Expect(pod.DeletionTimestamp).NotTo(BeNil())
+			start := func() {}
+			if restart {
+				Eventually(func(g Gomega) {
+					healthy := findCondition(getTest(g, name).Status.Conditions, locustv2.ConditionTypePodsHealthy)
+					g.Expect(healthy.Reason).To(Equal(locustv2.ReasonMasterDisrupted))
+				}, timeout, interval).Should(Succeed())
+				stopOperator()
+				start = sync.OnceFunc(startOperator)
+				defer start() // the other specs need it, even if this one fails
+			}
+
+			By("playing the Job controller, which lets go of the pod")
+			updateJob(master, func(job *batchv1.Job, now metav1.Time) {
+				job.Status.Active = 0
+				job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue, LastTransitionTime: now}}
+			})
+			patch(pod, func() { pod.Finalizers = nil }, spec)
+
+			By("playing the kubelet, which writes the final state and deletes the pod")
+			patch(pod, func() {
+				end := exited(code, "Error", message)
+				end.Terminated.FinishedAt = metav1.Now()
+				pod.Status.ContainerStatuses[0].State = end
+				pod.Status.Phase = corev1.PodFailed
+			}, status)
+			Expect(k8sClient.Delete(ctx, pod, client.GracePeriodSeconds(0))).To(Succeed())
+			Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key(pod.Name), pod))).To(BeTrue())
+
+			By("playing the Job controller, which marks the Job as failed")
+			fail(master)
+			start()
+
+			ended := expectPhase(name, locustv2.PhaseFailed)
+			expectCompleted(ended, locustv2.ReasonMasterDisrupted, want)
+			expectReady(ended, metav1.ConditionFalse, locustv2.ReasonMasterDisrupted, want)
+			if limits != nil {
+				Expect(ended.Status.Results).To(HaveField("Requests", BeEquivalentTo(48210)))
+			}
+		},
+		Entry("when its pod is evicted", "evicted", nil, true, false, int32(0), "",
+			"Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: Eviction API: evicting"),
+		Entry("when its pod is evicted, with the results", "evicted-limits", map[string]any{"p95": "500ms"}, true, false,
+			int32(1), resultOf("1", `"terminated":false`, `"terminated":true`),
+			"Locust was told to stop (SIGTERM) before it ended by itself. "+
+				"The pod failed with reason EvictionByEvictionAPI: Eviction API: evicting. "+msgRunAgain),
+		Entry("when its pod is deleted", "deleted-pod", nil, false, false, int32(1), "",
+			"Locust exited with code 1. The pod was deleted before Locust ended"),
+		Entry("when the operator is restarted while the pod stops", "evicted-restart", nil, true, true, int32(0), "",
+			"Test failed. The pod failed with reason EvictionByEvictionAPI: Eviction API: evicting"),
+	)
 
 	It("does not wait for the pod of a finished Job that is gone", func() {
 		Expect(k8sClient.Create(ctx, newTest("no-pod"))).To(Succeed())

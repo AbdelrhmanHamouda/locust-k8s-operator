@@ -15,8 +15,10 @@ resources:
   - ../crd
   - ../rbac
   - ../manager
-  - ../webhook
   - ../certmanager
+
+components:
+  - ../webhook
 
 patches:
   - path: manager_webhook_patch.yaml

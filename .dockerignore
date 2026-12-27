@@ -1,9 +1,4 @@
-# Only what a Dockerfile copies: bundle/ is for the generated bundle.Dockerfile,
-# the rest for Dockerfile.
+# Only what the generated bundle.Dockerfile copies. ko builds the operator image, without
+# a Dockerfile.
 *
-!go.mod
-!go.sum
-!cmd/
-!api/
-!internal/
 !bundle/

@@ -41,12 +41,14 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/yaml"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/validation"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/test/utils"
 )
 
 // Set LOCUST_BIN to the path of a locust command to run the script in a real
@@ -77,6 +79,14 @@ def check(environment, **kwargs):
 
 func limit(d time.Duration) *metav1.Duration { return &metav1.Duration{Duration: d} }
 
+// docsBlock returns the code block of a page in the docs that contains a text.
+func docsBlock(t *testing.T, page, contains string) string {
+	t.Helper()
+	text, err := utils.FindCodeBlock(filepath.Join("..", "..", "docs", page), contains)
+	require.NoError(t, err)
+	return text
+}
+
 func TestScript_WithLocust(t *testing.T) {
 	locust := os.Getenv(envLocust)
 	if locust == "" {
@@ -87,6 +97,11 @@ func TestScript_WithLocust(t *testing.T) {
 	version := strings.Fields(string(output))[1]
 	minor, err := strconv.Atoi(strings.Split(version, ".")[1])
 	require.NoError(t, err)
+
+	// The rules that the docs show for one endpoint, with a limit that is exceeded
+	paymentRule := strings.ReplaceAll(docsBlock(t, "how-to-guides/configuration/set-thresholds.md", "def check_payment("), "1500", "1")
+	productsRule := strings.ReplaceAll(docsBlock(t, "tutorials/ci-cd-integration.md", "def check_products("), "MS = 400", "MS = 1")
+	_, shop, _ := strings.Cut(docsBlock(t, "tutorials/first-load-test.md", "class ShopperUser("), "<< 'EOF'\n")
 
 	generous := locustv2.ThresholdsConfig{P50: limit(time.Minute), P95: limit(time.Minute), P99: limit(time.Minute), FailureRatio: "50%"}
 	tests := []struct {
@@ -139,6 +154,11 @@ def show(environment, **kwargs):
 				"    if environment.runner.__class__.__name__ == 'MasterRunner':\n"+
 				"        open('RESULT', 'w').write('checkout is \"too slow\"\\n')"),
 			exitCode: 3, problems: []string{"the test script set exit code 3"}, message: `checkout is "too slow"`},
+		{name: "rule in set-thresholds.md", thresholds: generous,
+			script:   strings.Replace(userScript, `get("/")`, `post("/payment")`, 1) + paymentRule,
+			exitCode: 1, problems: []string{"the test script set exit code 1"}, message: "payment: p95 "},
+		{name: "rule in ci-cd-integration.md", thresholds: generous, script: strings.TrimSuffix(shop, "EOF\n") + productsRule,
+			exitCode: 1, problems: []string{"the test script set exit code 1"}, message: "GET /products: p95 "},
 		{name: "the user says 0", thresholds: locustv2.ThresholdsConfig{P95: limit(time.Millisecond)},
 			script:   userScript + fmt.Sprintf(hook, "environment.process_exit_code = 0"),
 			exitCode: 1, exceeded: []string{"p95 "}},
@@ -206,7 +226,7 @@ def show(environment, **kwargs):
 				// The kubelet creates an empty file
 				result = write(tmp, "termination-log", "")
 			}
-			file := write(src, "shop.py", strings.NewReplacer("RESULT", result, "SERVER", server.URL).Replace(tt.script))
+			file := write(src, "shop.py", strings.NewReplacer("RESULT", result, "/dev/termination-log", result, "SERVER", server.URL).Replace(tt.script))
 
 			port, webPort := freePort(t), freePort(t)
 			command, worker := tt.command, tt.worker
@@ -342,6 +362,34 @@ def show(environment, **kwargs):
 			assert.NotContains(t, workerLog.String(), "Result of the thresholds")
 		})
 	}
+}
+
+// If the workers never join, the option in the docs ends the test.
+func TestScript_WithLocust_ExpectWorkersMaxWait(t *testing.T) {
+	locust := os.Getenv(envLocust)
+	if locust == "" {
+		t.Skip(envLocust + " is not set")
+	}
+	script := filepath.Join(t.TempDir(), "test.py")
+	require.NoError(t, os.WriteFile(script, []byte(userScript+fmt.Sprintf(hook, `print("quitting")`)), 0o600))
+	example := docsBlock(t, "how-to-guides/scaling/scale-workers.md", "--expect-workers-max-wait=300")
+	example = strings.NewReplacer("max-wait=300", "max-wait=3", "/lotest/src/test.py", script).Replace(example)
+	lt := &locustv2.LocustTest{}
+	require.NoError(t, yaml.UnmarshalStrict([]byte(example), lt))
+	lt.Spec.Worker.Replicas = 2
+	lt.Spec.Master.ExtraArgs = append(lt.Spec.Master.ExtraArgs,
+		fmt.Sprintf("--master-bind-port=%d", freePort(t)), fmt.Sprintf("--web-port=%d", freePort(t)))
+	master, err := resources.BuildMasterJob(lt, &config.OperatorConfig{}, logr.Discard())
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, locust, master.Spec.Template.Spec.Containers[0].Args...) //nolint:gosec // G204: chosen by whoever runs the test
+	log, err := cmd.CombinedOutput()
+	require.Error(t, err)
+	assert.Equal(t, 1, cmd.ProcessState.ExitCode(), "Locust must give up after 3 seconds. Its output:\n%s", log)
+	assert.Contains(t, string(log), "Gave up waiting for workers to connect")
+	assert.NotContains(t, string(log), "quitting")
 }
 
 func assertPrefixes(t *testing.T, want, got []string) {

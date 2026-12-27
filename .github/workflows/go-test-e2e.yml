@@ -13,13 +13,19 @@ on:
       - 'internal/**'
       - 'test/**'
       - 'config/**'
+      - 'charts/**'
+      # test-e2e-helm runs the commands of these pages
+      - 'docs/getting_started/index.md'
+      - 'docs/faq.md'
+      - 'docs/how-to-guides/**'
+      - 'docs/tutorials/**'
       - 'go.mod'
       - 'go.sum'
       - 'Makefile'
-      - 'Dockerfile'
-      - '.dockerignore'
+      - '.ko.yaml'
+      - 'hack/tools.Dockerfile'
+      - '.github/actions/**'
       - '.github/workflows/**'
-      - '.github/kind-config.yaml'
   # Deliberately NOT path-filtered. '🎯 Run E2E Tests' is a required status
   # check on master, and GitHub blocks a pull request whose required check is
   # expected but never reported. A filtered trigger therefore makes every
@@ -28,40 +34,47 @@ on:
   # Dependabot action bump. A required check has to run on everything it gates.
   pull_request:
 
+# A new push cancels the run for the last one, but only in a pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions: read-all
 
 jobs:
   test-e2e:
     name: 🎯 Run E2E Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: 📥 Clone the code
         uses: actions/checkout@v7
 
-      - name: 🔧 Setup Go
-        uses: actions/setup-go@v7
+      - name: ☸️ Create Kind cluster with the operator image
+        uses: ./.github/actions/kind-cluster
         with:
-          go-version-file: go.mod
-
-      - name: ☸️ Create Kind cluster
-        uses: helm/kind-action@v1.15.2
-        with:
-          cluster_name: locust-k8s-operator-test-e2e
-          # The node image (Kubernetes version) is pinned in this file, not
-          # left to kind-action's default.
-          config: .github/kind-config.yaml
-          wait: 120s
-
-      - name: 🔎 Show cluster version
-        run: |
-          kubectl version
-          kubectl get nodes -o wide
-
-      - name: 🔍 Verify go mod tidy
-        run: |
-          go mod tidy
-          git diff --exit-code -- go.mod go.sum
+          cert-manager: true
 
       - name: 🎯 Run E2E tests
         run: make test-e2e
+
+  test-e2e-helm:
+    name: 🌊 Run E2E Tests with the Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 📥 Clone the code
+        uses: actions/checkout@v7
+
+      - name: ☸️ Create Kind cluster with the operator image
+        uses: ./.github/actions/kind-cluster
+
+      - name: 🎯 Run E2E tests with the Helm chart
+        run: make test-e2e-helm
+
+      # The specs print the state themselves, but not if the install fails
+      - name: 🩺 Show the operator pods
+        if: failure()
+        run: |
+          kubectl describe pods -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
+          kubectl logs -n locust-system -l app.kubernetes.io/name=locust-k8s-operator --prefix --tail=100

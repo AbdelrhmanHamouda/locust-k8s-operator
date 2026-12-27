@@ -12,6 +12,7 @@ on:
       - go.sum
       - .ko.yaml
       - .trivyignore
+      - .github/actions/build-image/action.yml
       - hack/scan-issue*.sh
       - .github/workflows/security-scan-scheduled.yaml
   push:
@@ -47,20 +48,10 @@ jobs:
       - name: 🧪 Test the script that reports findings
         run: hack/scan-issue_test.sh
 
-      - name: 🔧 Setup Go
-        uses: actions/setup-go@v7
+      - name: 🐳 Build operator image
+        uses: ./.github/actions/build-image
         with:
-          go-version-file: go.mod
-
-      - name: 🛠️ Install ko
-        uses: ko-build/setup-ko@v0.10
-        with:
-          version: v0.19.2 # Keep in sync with release.yaml
-
-      - name: 🐳 Build operator image with ko
-        env:
-          KO_DOCKER_REPO: lotest/locust-k8s-operator
-        run: ko build ./cmd --local --bare --tags="${IMAGE##*:}"
+          image: ${{ env.IMAGE }}
 
       # Both jobs use this step and the two below. Pinned to a commit like in
       # release.yaml, Dependabot updates both.

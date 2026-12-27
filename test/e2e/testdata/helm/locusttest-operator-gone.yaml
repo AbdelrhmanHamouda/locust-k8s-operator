@@ -1,0 +1,22 @@
+# Long enough for a new leader, which needs up to 18 seconds, and for the operator to
+# be gone at the end
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-operator-gone
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1 --run-time 40s"
+    autoquit:
+      enabled: true
+      timeout: 0
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load

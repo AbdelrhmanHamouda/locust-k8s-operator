@@ -1,0 +1,141 @@
+---
+# Ends by itself
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-ttl
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1 --run-time 5s"
+    autoquit:
+      enabled: true
+      timeout: 0
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+---
+# Runs until its master Job is deleted
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-job-deleted
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1 --run-time 10m"
+    autoquit:
+      enabled: true
+      timeout: 0
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+---
+# Runs until its master pod is evicted
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-evicted
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1 --run-time 10m"
+    autoquit:
+      enabled: true
+      timeout: 0
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+---
+# Runs until Locust is told to quit
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-quit
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1 --run-time 10m"
+    autoquit:
+      enabled: true
+      timeout: 0
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+  thresholds:
+    p95: 10s
+    failureRatio: "0%"
+---
+# One of the workers exits with code 3. With the default autoquit, the master stays
+# long enough not to end the test first.
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-worker-crash
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 2 --spawn-rate 2 --run-time 10m"
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 2
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+  env:
+    variables:
+      - name: E2E_CRASH_WORKER
+        value: "1"
+---
+# The API server answers / with 403
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-requests-fail
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1 --run-time 5s"
+    autoquit:
+      enabled: true
+      timeout: 0
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+  env:
+    variables:
+      - name: E2E_PATH
+        value: "/"

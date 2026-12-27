@@ -1,0 +1,58 @@
+name: Kind cluster with the operator image
+description: >-
+  Creates a Kind cluster whose nodes have the operator image of this checkout, and
+  installs Helm. Sets E2E_IMAGE to the name of the image. The cluster has the name that
+  the Makefile uses, and the Kubernetes version that Kind has by default.
+inputs:
+  oldest-kubernetes:
+    description: Set to true for the oldest Kubernetes version that the chart allows.
+    default: 'false'
+  cert-manager:
+    description: Set to true to install cert-manager.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: 🔎 Find the oldest Kubernetes version
+      id: node
+      if: inputs.oldest-kubernetes == 'true'
+      shell: bash
+      run: |
+        image="$(hack/kind-oldest-node.sh)"
+        echo "image=$image" | tee -a "$GITHUB_OUTPUT"
+
+    - name: ☸️ Create Kind cluster
+      uses: helm/kind-action@v1.15.2
+      with:
+        cluster_name: locust-k8s-operator-test-e2e
+        node_image: ${{ steps.node.outputs.image }}
+        wait: 120s
+
+    - name: 🐳 Build operator image
+      uses: ./.github/actions/build-image
+      with:
+        image: example.com/locust-k8s-operator:e2e
+
+    - name: 📦 Load image into the cluster
+      shell: bash
+      env:
+        IMAGE: example.com/locust-k8s-operator:e2e
+      run: |
+        kind load docker-image "$IMAGE" --name locust-k8s-operator-test-e2e
+        echo "E2E_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+        kubectl get nodes -o wide
+
+    - name: 🔢 Read tool versions
+      id: versions
+      shell: bash
+      run: hack/tool-versions.sh >> "$GITHUB_OUTPUT"
+
+    - name: 🌊 Set up Helm
+      uses: azure/setup-helm@v5
+      with:
+        version: ${{ steps.versions.outputs.helm }}
+
+    - name: 🔐 Install cert-manager
+      if: inputs.cert-manager == 'true'
+      shell: bash
+      run: make cert-manager

@@ -9,7 +9,7 @@ kind: LocustTest
 metadata:
   name: locusttest-sample
 spec:
-  image: locustio/locust:2.43.1
+  image: locustio/locust:2.48.0
   master:
     command: "--locustfile /lotest/src/locustfile.py --users 10 --spawn-rate 2 --run-time 1m"
     autostart: true

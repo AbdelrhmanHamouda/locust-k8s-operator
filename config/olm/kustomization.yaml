@@ -15,7 +15,7 @@
 #     conversion webhook, OLM only allows the AllNamespaces install mode; the
 #     base CSV declares exactly that.
 #   - The manager env is the env the Helm chart renders with default values
-#     (the olm-bundle workflow checks they match), so Locust pods get the
+#     (hack/manifests_test.sh checks they match), so Locust pods get the
 #     same defaults either way.
 
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -28,15 +28,13 @@ resources:
 - ../crd
 - ../rbac
 - ../manager
-- ../webhook
 - pdb.yaml
+
+components:
+- ../webhook
 
 patches:
 - path: manager_olm_patch.yaml
-  target:
-    kind: Deployment
-    name: controller-manager
-- path: manager_args_patch.yaml
   target:
     kind: Deployment
     name: controller-manager

@@ -26,11 +26,6 @@ import (
 	. "github.com/onsi/ginkgo/v2" // nolint:revive,staticcheck
 )
 
-const (
-	certmanagerVersion = "v1.21.2"
-	certmanagerURLTmpl = "https://github.com/cert-manager/cert-manager/releases/download/%s/cert-manager.yaml"
-)
-
 // Run executes the provided command within this context
 func Run(cmd *exec.Cmd) (string, error) {
 	dir, _ := GetProjectDir()
@@ -45,54 +40,6 @@ func Run(cmd *exec.Cmd) (string, error) {
 	}
 
 	return string(output), nil
-}
-
-// InstallCertManager installs the cert manager bundle.
-func InstallCertManager() error {
-	url := fmt.Sprintf(certmanagerURLTmpl, certmanagerVersion)
-	cmd := exec.Command("kubectl", "apply", "-f", url) //nolint:gosec // Test code with known safe cert-manager URL
-	if _, err := Run(cmd); err != nil {
-		return err
-	}
-	// Wait for cert-manager-webhook to be ready, which can take time
-	cmd = exec.Command("kubectl", "wait", "deployment.apps/cert-manager-webhook",
-		"--for", "condition=Available",
-		"--namespace", "cert-manager",
-		"--timeout", "5m",
-	)
-
-	if _, err := Run(cmd); err != nil {
-		return err
-	}
-
-	// Wait for all cert-manager pods to be ready
-	cmd = exec.Command("kubectl", "wait", "pods",
-		"--all",
-		"--for", "condition=Ready",
-		"--namespace", "cert-manager",
-		"--timeout", "5m",
-	)
-	if _, err := Run(cmd); err != nil {
-		return err
-	}
-
-	// Wait for cert-manager's own webhook to have its CA bundle injected
-	// This ensures the webhook is fully functional before we try to create Certificate resources
-	maxRetries := 60 // 60 retries * 2 seconds = 2 minutes
-	for i := 0; i < maxRetries; i++ {
-		cmd = exec.Command("kubectl", "-n", "cert-manager", "get",
-			"validatingwebhookconfigurations", "cert-manager-webhook",
-			"-o", "jsonpath={.webhooks[0].clientConfig.caBundle}",
-		)
-		output, err := Run(cmd)
-		if err == nil && len(output) > 0 {
-			// CA bundle is present, webhook is ready
-			return nil
-		}
-		time.Sleep(2 * time.Second)
-	}
-
-	return fmt.Errorf("timed out waiting for cert-manager webhook CA bundle to be injected")
 }
 
 // IsCertManagerCRDsInstalled checks if any Cert Manager CRDs are installed
@@ -280,10 +227,11 @@ func WaitForWebhookReady(namespace, serviceName string, timeout string) error {
 // get an admission response from the webhook, as opposed to the webhook
 // answering with a rejection. These are transient during startup.
 var webhookUnavailableMarkers = []string{
-	"connection refused",       // TLS listener not accepting yet
-	"connection reset by peer", // listener came up mid-handshake
-	"no endpoints available",   // Service has no ready backend yet
-	"tls: internal error",      // serving cert not injected yet
+	"connection refused",                      // TLS listener not accepting yet
+	"connection reset by peer",                // listener came up mid-handshake
+	"no endpoints available",                  // Service has no ready backend yet
+	"tls: internal error",                     // serving cert not injected yet
+	"certificate signed by unknown authority", // CA not injected yet
 	"context deadline exceeded",
 	"i/o timeout",
 	"EOF",
@@ -306,7 +254,8 @@ func isWebhookUnavailable(err error) bool {
 	}
 	// Not a failure to reach the webhook.
 	if !strings.Contains(msg, "failed calling webhook") &&
-		!strings.Contains(msg, "failed to call webhook") {
+		!strings.Contains(msg, "failed to call webhook") &&
+		!strings.Contains(msg, "conversion webhook for") {
 		return false
 	}
 	for _, marker := range webhookUnavailableMarkers {

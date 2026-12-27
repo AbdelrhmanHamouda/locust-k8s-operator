@@ -1,0 +1,63 @@
+name: ⬆️ Upgrade test
+
+# Upgrades the operator with Helm from the latest release to the build under test,
+# while load tests exist. The steps are in hack/upgrade-e2e.sh.
+#
+# Not a required status check, so it can have a path filter (unlike the E2E job,
+# see go-test-e2e.yml).
+on:
+  pull_request:
+    paths:
+      - 'api/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'charts/**'
+      - 'config/crd/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.ko.yaml'
+      - 'hack/upgrade-e2e.sh'
+      - 'config/samples/locust_v2_locusttest_quickstart.yaml'
+      - 'hack/tools.Dockerfile'
+      - '.github/actions/**'
+      - '.github/workflows/upgrade-e2e.yaml'
+  schedule:
+    # Run weekly on Monday at 05:37 UTC, in case the last release or a tool changed
+    - cron: '37 5 * * 1'
+  workflow_dispatch:
+
+# A new push cancels the run for the last one, but only in a pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade-e2e:
+    name: ⬆️ Upgrade from the latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 📂 Checkout repo
+        uses: actions/checkout@v7
+
+      - name: ☸️ Create Kind cluster with the operator image
+        uses: ./.github/actions/kind-cluster
+
+      - name: ⬆️ Upgrade, roll back and upgrade again
+        run: hack/upgrade-e2e.sh "$E2E_IMAGE"
+
+      - name: 🩺 Dump cluster state
+        if: failure()
+        run: |
+          section() { echo "::group::$1"; shift; "$@" 2>&1 || true; echo "::endgroup::"; }
+          operator=app.kubernetes.io/instance=locust-operator
+          section "Helm history" helm history locust-operator -n locust-system
+          section "Jobs and pods" kubectl get jobs,pods -A -o wide
+          section "LocustTests" kubectl get locusttests -o yaml
+          section "Events" kubectl get events -A --sort-by=.lastTimestamp
+          section "Operator pods" kubectl describe pods -n locust-system -l "$operator"
+          section "Operator logs" kubectl logs -n locust-system -l "$operator" --prefix --tail=-1
+          section "Locust logs" kubectl logs -l managed-by=locust-k8s-operator --prefix --tail=100

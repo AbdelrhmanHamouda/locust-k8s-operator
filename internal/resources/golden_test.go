@@ -85,7 +85,7 @@ func TestBuild_Golden(t *testing.T) {
 		}
 
 		for name, object := range map[string]any{
-			"service.yaml": BuildMasterService(lt, master, &goldenConfig),
+			"service.yaml": BuildMasterService(lt, &goldenConfig),
 			"master.yaml":  master,
 			"worker.yaml":  BuildWorkerJob(lt, &goldenConfig, logr.Discard()),
 		} {

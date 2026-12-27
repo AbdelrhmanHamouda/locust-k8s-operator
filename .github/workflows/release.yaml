@@ -48,6 +48,8 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
       prerelease: ${{ steps.tag.outputs.prerelease }}
       olm_channel: ${{ steps.tag.outputs.olm_channel }}
+      helm: ${{ steps.tools.outputs.helm }}
+      ko: ${{ steps.tools.outputs.ko }}
       commit_date: ${{ steps.commit.outputs.date }}
     steps:
       - name: 📂 Checkout repo
@@ -71,10 +73,16 @@ jobs:
         id: commit
         run: echo "date=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
 
+      # The versions that CI tested with. Read here, so that a mistake stops the run
+      # before anything is published.
+      - name: 🔢 Read tool versions
+        id: tools
+        run: hack/tool-versions.sh >> "$GITHUB_OUTPUT"
+
       - name: 🌊 Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.22.0
+          version: ${{ steps.tools.outputs.helm }}
 
       - name: 📦 Package chart
         env:
@@ -124,12 +132,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # Keep the version in sync with ci.yaml and olm-e2e.yaml, so that they
-      # test what gets released.
       - name: 🔧 Setup ko
         uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
         with:
-          version: v0.19.2
+          version: ${{ needs.prepare.outputs.ko }}
 
       - name: 🔐 Login to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -407,7 +413,7 @@ jobs:
       - name: 🌊 Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.22.0
+          version: ${{ needs.prepare.outputs.helm }}
 
       # Artifact Hub marks a chart as signed when it finds cosign's own
       # signature on it; a provenance attestation doesn't count. cosign v3
