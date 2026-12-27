@@ -218,9 +218,10 @@ spec:
 Then name the synced Secret in `spec.env` of the LocustTest:
 
 ```yaml
-env:
-  secretRefs:
-    - name: load-test-credentials
+spec:
+  env:
+    secretRefs:
+      - name: load-test-credentials
 ```
 
 ## Pod Security
