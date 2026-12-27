@@ -248,7 +248,9 @@ See [Metrics & Dashboards](https://abdelrhmanhamouda.github.io/locust-k8s-operat
 
 ### OpenTelemetry Collector (Optional)
 
-Deploy an OTel Collector alongside the operator:
+Deploy an OTel Collector alongside the operator. Tests reach it at `http://<fullnameOverride>-otel-collector.<namespace>:4317`.
+
+By default it only logs the metrics it receives. To get metrics and traces into your backend, set `otelCollector.config` to a configuration with a pipeline and an exporter for each, and keep the `health_check` extension from values.yaml, because the probes of the pod need it.
 
 | Parameter                                 | Description                                  | Default                                        |
 | ----------------------------------------- | -------------------------------------------- | ---------------------------------------------- |

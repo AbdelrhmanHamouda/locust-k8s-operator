@@ -45,7 +45,7 @@ service:
       exporters: [otlphttp]
 ```
 
-The Helm chart can [deploy a collector](https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#opentelemetry-collector-optional) for you.
+The Helm chart can [deploy a collector](https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#opentelemetry-collector-optional) for you, but you have to configure where it sends the data.
 
 ______________________________________________________________________
 

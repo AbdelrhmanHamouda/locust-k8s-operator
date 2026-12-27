@@ -35,7 +35,7 @@ See [Helm Deploy → Webhook Configuration](https://abdelrhmanhamouda.github.io/
 | `pods`                   | get, list, watch                        | Monitor pod health for status reporting                                                                                                                                                                                                          |
 | `events`                 | create, patch                           | Report status changes and errors                                                                                                                                                                                                                 |
 | `jobs`                   | get, list, watch, create, patch, delete | Master and worker pods (immutable pattern). `patch` is only used to resume a worker Job that [waits for the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master) |
-| `leases`                 | get, create, update                     | Leader election (only when HA enabled)                                                                                                                                                                                                           |
+| `leases`                 | get, create, update                     | Leader election in the operator's own namespace (only when `leaderElection.enabled`)                                                                                                                                                             |
 | `tokenreviews`           | create                                  | Check who scrapes the metrics (only with `metrics.secure`)                                                                                                                                                                                       |
 | `subjectaccessreviews`   | create                                  | Check if the caller may read the metrics (only with `metrics.secure`)                                                                                                                                                                            |
 
@@ -218,9 +218,10 @@ spec:
 Then name the synced Secret in `spec.env` of the LocustTest:
 
 ```yaml
-env:
-  secretRefs:
-    - name: load-test-credentials
+spec:
+  env:
+    secretRefs:
+      - name: load-test-credentials
 ```
 
 ## Pod Security
