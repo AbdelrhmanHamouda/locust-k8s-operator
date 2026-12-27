@@ -64,7 +64,7 @@ The message names at most 5 pods, for example `[my-test-worker-abc12, ..., my-te
 
 **Example failure messages:**
 
-- `ImagePullError: 1 pod(s) affected [my-test-master-abc12]: Back-off pulling image "example/locust:typo"`
+- `ImagePullError: 1 pod(s) affected [my-test-master-abc12]: Back-off pulling image "example/locust:typo": ErrImagePull: ...`
 - `ConfigurationError: 3 pod(s) affected [my-test-worker-def34, my-test-worker-ghi56, my-test-worker-jkl78]: secret "api-creds" not found. Delete the LocustTest, create or correct the Secret, then create the LocustTest again.`
 - `SchedulingError: 2 pod(s) affected [my-test-worker-mno90, my-test-worker-pqr12]: 0/3 nodes available: insufficient cpu`
 - `CrashLoopBackOff: 1 pod(s) affected [my-test-worker-stu34]: Container my-test-worker exited with code 137 (OOMKilled, out of memory)`
