@@ -18,7 +18,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -37,7 +36,6 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
-	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 // resultOf returns a termination message of the operator's script. Changes come
@@ -235,8 +233,8 @@ func TestNextStatus_Thresholds(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			lt := withThresholds()
-			job := resources.BuildMasterJob(lt, newTestOperatorConfig(), logr.Discard())
-			require.NoError(t, thresholds.AddTo(job, lt.Spec.Thresholds))
+			job, err := resources.BuildMasterJob(lt, newTestOperatorConfig(), logr.Discard())
+			require.NoError(t, err)
 			if tt.limits != "" {
 				job.Annotations[locustv2.AnnotationThresholds] = tt.limits
 			}
@@ -340,17 +338,11 @@ func TestNextStatus_JobWithoutTheThresholds(t *testing.T) {
 // What looks like a result is only a message if the test has no thresholds.
 func TestNewContainerExit_WithoutThresholds(t *testing.T) {
 	lt := testInPhase(locustv2.PhaseRunning)
-	job := resources.BuildMasterJob(lt, newTestOperatorConfig(), logr.Discard())
+	job, err := resources.BuildMasterJob(lt, newTestOperatorConfig(), logr.Discard())
+	require.NoError(t, err)
 	state := exited(0, "Completed", resultOf("0"))
 	exit := newContainerExit(podOf(job, state), job.Name, state.Terminated)
 	assert.Equal(t, containerExit{reason: "Completed", message: resultOf("0")}, exit)
-}
-
-func asJSON(t *testing.T, value any) string {
-	t.Helper()
-	encoded, err := json.Marshal(value)
-	require.NoError(t, err)
-	return string(encoded)
 }
 
 func createdJobs(t *testing.T, lt *locustv2.LocustTest) (*LocustTestReconciler, *locustv2.LocustTest, map[string]batchv1.Job) {
@@ -366,27 +358,6 @@ func createdJobs(t *testing.T, lt *locustv2.LocustTest) (*LocustTestReconciler, 
 		jobs[job.Name] = job
 	}
 	return r, current, jobs
-}
-
-func TestReconcile_ThresholdsOnlyChangeTheMaster(t *testing.T) {
-	plain, lt := testInPhase(""), withThresholds()
-	master := resources.BuildMasterJob(plain, newTestOperatorConfig(), logr.Discard())
-	worker := resources.BuildWorkerJob(plain, newTestOperatorConfig(), logr.Discard())
-
-	_, current, jobs := createdJobs(t, plain)
-	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
-	require.Len(t, jobs, 2)
-	assert.JSONEq(t, asJSON(t, master.Spec), asJSON(t, jobs["my-test-master"].Spec), "without thresholds nothing must change")
-	assert.NotContains(t, jobs["my-test-master"].Annotations, "locust.io/thresholds")
-	assert.JSONEq(t, asJSON(t, worker.Spec), asJSON(t, jobs["my-test-worker"].Spec))
-
-	_, current, jobs = createdJobs(t, lt)
-	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
-	require.Len(t, jobs, 2)
-	withLimits := jobs["my-test-master"]
-	assert.Equal(t, thresholds.Limits{"p95": 500, "failureRatio": 0.01}, thresholds.LimitsOf(&withLimits))
-	assert.JSONEq(t, asJSON(t, worker.Spec), asJSON(t, jobs["my-test-worker"].Spec))
-	assert.Empty(t, jobs["my-test-worker"].Annotations)
 }
 
 // The webhook that rejects such a test is optional.
@@ -441,9 +412,6 @@ func TestReconcile_ResultsCannotBeReadAtFirst(t *testing.T) {
 	setup := func(t *testing.T, lt *locustv2.LocustTest) (*LocustTestReconciler, *countingReader) {
 		owned := ownedResources(t, lt)
 		master := owned[1].(*batchv1.Job)
-		if lt.Spec.Thresholds != nil {
-			require.NoError(t, thresholds.AddTo(master, lt.Spec.Thresholds))
-		}
 		master.Status = jobWith(0, batchv1.JobComplete).Status
 		pod := podOf(master, exited(0, "Completed", resultOf("1", `"p95":312`, `"p95":910`)))
 		r, _ := newTestReconciler(append(owned, lt, pod)...)

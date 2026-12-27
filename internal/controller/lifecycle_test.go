@@ -85,8 +85,9 @@ func keyOf(obj client.Object) types.NamespacedName { return client.ObjectKeyFrom
 func ownedResources(t *testing.T, lt *locustv2.LocustTest) []client.Object {
 	t.Helper()
 	cfg := newTestOperatorConfig()
-	service := resources.BuildMasterService(lt, cfg)
-	master := resources.BuildMasterJob(lt, cfg, logr.Discard())
+	master, err := resources.BuildMasterJob(lt, cfg, logr.Discard())
+	require.NoError(t, err)
+	service := resources.BuildMasterService(lt, master, cfg)
 	worker := resources.BuildWorkerJob(lt, cfg, logr.Discard())
 	master.UID, worker.UID = lt.UID+"-master", lt.UID+"-worker"
 	objs := []client.Object{service, master, worker}

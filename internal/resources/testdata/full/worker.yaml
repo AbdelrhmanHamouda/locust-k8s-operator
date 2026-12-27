@@ -1,9 +1,12 @@
 metadata:
+  annotations:
+    locust.io/worker-startup-timeout: 1m30s
   name: team-a-shop-worker
   namespace: load
 spec:
   backoffLimit: 0
   parallelism: 3
+  suspend: true
   template:
     metadata:
       annotations:

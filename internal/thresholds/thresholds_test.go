@@ -25,7 +25,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-logr/logr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	batchv1 "k8s.io/api/batch/v1"
@@ -34,32 +33,32 @@ import (
 	"k8s.io/utils/ptr"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
-	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
-	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 )
 
-func newTest() *locustv2.LocustTest {
-	return &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{Name: "my.test"},
-		Spec: locustv2.LocustTestSpec{
-			Image: "locustio/locust",
-			Master: locustv2.MasterSpec{
-				Command:     "-f /lotest/src/shop.py",
-				Annotations: map[string]string{"team": "shop"},
+func newMaster() *batchv1.Job {
+	mounts := []corev1.VolumeMount{{Name: "tests", MountPath: "/lotest/src"}}
+	return &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: "shop-master", Annotations: map[string]string{"locust.io/generation": "1"}},
+		Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{
+			ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{"team": "shop"}},
+			Spec: corev1.PodSpec{
+				Containers: []corev1.Container{
+					{Name: "shop-master", Args: []string{"-f", "/lotest/src/shop.py", "--master"}, VolumeMounts: mounts},
+					{Name: "other", Args: []string{"-f", "/other"}},
+				},
+				Volumes: []corev1.Volume{{Name: "tests"}},
 			},
-			TestFiles: &locustv2.TestFilesConfig{ConfigMapRef: "shop"},
-		},
+		}},
 	}
 }
 
-func buildMaster() *batchv1.Job {
-	return resources.BuildMasterJob(newTest(), &config.OperatorConfig{}, logr.Discard())
-}
-
 func TestAddTo(t *testing.T) {
-	job, plain := buildMaster(), buildMaster()
+	job, plain := newMaster(), newMaster()
 	require.NoError(t, AddTo(job, &locustv2.ThresholdsConfig{
-		P95: limit(500 * time.Millisecond), P99: limit(1500 * time.Microsecond), FailureRatio: "0.3%"}))
+		P95:          &metav1.Duration{Duration: 500 * time.Millisecond},
+		P99:          &metav1.Duration{Duration: 1500 * time.Microsecond},
+		FailureRatio: "0.3%",
+	}))
 
 	const limits = `{"version":1,"limits":{"failureRatio":0.003,"p95":500,"p99":1.5}}`
 	pod := job.Spec.Template
@@ -101,9 +100,9 @@ func TestAddTo(t *testing.T) {
 }
 
 func TestAddTo_Invalid(t *testing.T) {
-	assert.Error(t, AddTo(buildMaster(), &locustv2.ThresholdsConfig{FailureRatio: "1"}))
+	assert.Error(t, AddTo(newMaster(), &locustv2.ThresholdsConfig{FailureRatio: "1"}))
 
-	job := buildMaster()
+	job := newMaster()
 	job.Spec.Template.Spec.Containers[0].Args = []string{"--headless"}
 	assert.Error(t, AddTo(job, &locustv2.ThresholdsConfig{FailureRatio: "1%"}))
 }

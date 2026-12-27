@@ -22,6 +22,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 	"github.com/go-logr/logr"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -29,8 +30,9 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-// BuildMasterJob creates a Kubernetes Job for the Locust master node.
-func BuildMasterJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, logger logr.Logger) *batchv1.Job {
+// BuildMasterJob creates a Kubernetes Job for the Locust master node. It
+// fails if the thresholds of the test cannot be added.
+func BuildMasterJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, logger logr.Logger) (*batchv1.Job, error) {
 	nodeName := NodeName(lt.Name, Master)
 	otelEnabled := isOTelEnabled(lt)
 	command := buildMasterCommand(&lt.Spec.Master, lt.Spec.Worker.Replicas, otelEnabled, logger)
@@ -40,7 +42,12 @@ func BuildMasterJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, logger 
 	if lt.Spec.Worker.WaitsForMaster() {
 		job.Spec.Template.Spec.Containers[0].ReadinessProbe = masterReadinessProbe()
 	}
-	return job
+	if lt.Spec.Thresholds != nil {
+		if err := thresholds.AddTo(job, lt.Spec.Thresholds); err != nil {
+			return nil, err
+		}
+	}
+	return job, nil
 }
 
 // BuildWorkerJob creates a Kubernetes Job for the Locust worker nodes.
@@ -62,7 +69,7 @@ func buildJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, mode Operatio
 	parallelism := lt.Spec.Worker.Replicas
 	ports := workerPorts()
 	if mode == Master {
-		parallelism = MasterReplicaCount
+		parallelism = masterReplicaCount
 		ports = masterPorts()
 	}
 
@@ -87,7 +94,7 @@ func buildJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, mode Operatio
 		Spec: batchv1.JobSpec{
 			TTLSecondsAfterFinished: cfg.TTLSecondsAfterFinished,
 			Parallelism:             &parallelism,
-			BackoffLimit:            ptr.To[int32](BackoffLimit),
+			BackoffLimit:            ptr.To[int32](backoffLimit),
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels:      buildLabels(lt, mode),
@@ -152,16 +159,16 @@ func buildMetricsExporterSidecar(cfg *config.OperatorConfig) corev1.Container {
 		ImagePullPolicy: corev1.PullPolicy(cfg.MetricsExporterPullPolicy),
 		RestartPolicy:   ptr.To(corev1.ContainerRestartPolicyAlways),
 		Ports: []corev1.ContainerPort{
-			{Name: MetricsContainerPortName, ContainerPort: cfg.MetricsExporterPort},
+			{Name: metricsContainerPortName, ContainerPort: cfg.MetricsExporterPort},
 		},
 		Resources: *cfg.MetricsExporterResources.DeepCopy(),
 		Env: []corev1.EnvVar{
 			{
-				Name:  ExporterURIEnvVar,
-				Value: fmt.Sprintf("http://localhost:%d", WebUIPort),
+				Name:  exporterURIEnvVar,
+				Value: fmt.Sprintf("http://localhost:%d", webUIPort),
 			},
 			{
-				Name:  ExporterPortEnvVar,
+				Name:  exporterPortEnvVar,
 				Value: fmt.Sprintf(":%d", cfg.MetricsExporterPort),
 			},
 		},
@@ -196,7 +203,7 @@ func buildVolumes(lt *locustv2.LocustTest, nodeName string, mode OperationalMode
 			volumes = append(volumes, configMapVolume(nodeName, files.ConfigMapRef))
 		}
 		if files.LibConfigMapRef != "" {
-			volumes = append(volumes, configMapVolume(LibVolumeName, files.LibConfigMapRef))
+			volumes = append(volumes, configMapVolume(libVolumeName, files.LibConfigMapRef))
 		}
 	}
 	volumes = append(volumes, buildSecretVolumes(lt)...)
@@ -224,7 +231,7 @@ func buildVolumeMounts(lt *locustv2.LocustTest, nodeName string, mode Operationa
 			mounts = append(mounts, corev1.VolumeMount{Name: nodeName, MountPath: srcPath})
 		}
 		if files.LibConfigMapRef != "" {
-			mounts = append(mounts, corev1.VolumeMount{Name: LibVolumeName, MountPath: libPath})
+			mounts = append(mounts, corev1.VolumeMount{Name: libVolumeName, MountPath: libPath})
 		}
 	}
 	mounts = append(mounts, buildSecretVolumeMounts(lt)...)

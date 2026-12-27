@@ -24,9 +24,9 @@ import (
 // Ports: 5557 (master), 5558 (bind), 8089 (web UI)
 func masterPorts() []corev1.ContainerPort {
 	return []corev1.ContainerPort{
-		{ContainerPort: MasterPort},
-		{ContainerPort: MasterBindPort},
-		{ContainerPort: WebUIPort},
+		{ContainerPort: masterPort},
+		{ContainerPort: masterBindPort},
+		{ContainerPort: webUIPort},
 	}
 }
 
@@ -34,6 +34,6 @@ func masterPorts() []corev1.ContainerPort {
 // Ports: 8080 (worker)
 func workerPorts() []corev1.ContainerPort {
 	return []corev1.ContainerPort{
-		{ContainerPort: WorkerPort},
+		{ContainerPort: workerPort},
 	}
 }

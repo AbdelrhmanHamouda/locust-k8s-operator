@@ -637,6 +637,7 @@ func TestReconcile_WorkerStartupInvalid(t *testing.T) {
 		t.Run(want, func(t *testing.T) {
 			lt := masterReadyTest()
 			change(&lt.Spec)
+			lt.Spec.Thresholds = &locustv2.ThresholdsConfig{} // also invalid, but checked later
 
 			r, lt, jobs := createdJobs(t, lt)
 

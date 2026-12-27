@@ -23,8 +23,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
-// TargetBoth makes a volume mount apply to the master and the workers.
-const TargetBoth = "both"
+// targetBoth makes a volume mount apply to the master and the workers.
+const targetBoth = "both"
 
 // buildUserVolumes returns user-defined volumes filtered for the given mode.
 // Only volumes that have at least one mount targeting this mode are included.
@@ -52,7 +52,7 @@ func buildUserVolumeMounts(lt *locustv2.LocustTest, mode OperationalMode) []core
 
 // shouldApplyMount checks if a mount applies to the given operational mode.
 func shouldApplyMount(mount locustv2.TargetedVolumeMount, mode OperationalMode) bool {
-	return mount.Target == "" || mount.Target == TargetBoth || mount.Target == string(mode)
+	return mount.Target == "" || mount.Target == targetBoth || mount.Target == string(mode)
 }
 
 // shouldIncludeVolume checks if a volume has any mounts for the given mode.

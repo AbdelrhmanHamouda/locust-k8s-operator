@@ -37,15 +37,15 @@ func TestChartMonitorsMatchConstants(t *testing.T) {
 	}
 	// The number is how many of the two monitors use the line
 	for line, count := range map[string]int{
-		LabelAppManagedBy + ": " + ManagedByValue: 1,
-		LabelManagedBy + ": " + ManagedByValue:    1,
-		LabelRole + ": " + Master.String():        1,
-		"jobLabel: " + LabelAppManagedBy:          1,
-		"jobLabel: " + LabelManagedBy:             1,
+		labelAppManagedBy + ": " + managedByValue: 1,
+		labelManagedBy + ": " + managedByValue:    1,
+		labelRole + ": " + Master.String():        1,
+		"jobLabel: " + labelAppManagedBy:          1,
+		"jobLabel: " + labelManagedBy:             1,
 		"- " + LabelTestName:                      2,
-		"- port: " + MetricsPortName:              1,
-		"- port: " + MetricsContainerPortName:     1,
-		"path: " + MetricsEndpointPath:            2,
+		"- port: " + metricsPortName:              1,
+		"- port: " + metricsContainerPortName:     1,
+		"path: " + metricsEndpointPath:            2,
 	} {
 		assert.Equal(t, count, lines[line], line)
 	}

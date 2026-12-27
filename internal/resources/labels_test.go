@@ -37,7 +37,7 @@ func TestBuildLabels_ProtectsOperatorLabels(t *testing.T) {
 	userLabels := map[string]string{
 		LabelTestName:  "mine",
 		LabelPodName:   "mine",
-		LabelManagedBy: "mine",
+		labelManagedBy: "mine",
 	}
 	lt := &locustv2.LocustTest{
 		ObjectMeta: metav1.ObjectMeta{Name: "my-test"},
@@ -49,10 +49,10 @@ func TestBuildLabels_ProtectsOperatorLabels(t *testing.T) {
 
 	for _, mode := range []OperationalMode{Master, Worker} {
 		assert.Equal(t, map[string]string{
-			LabelApp:       "my-test",
+			labelApp:       "my-test",
 			LabelTestName:  "my-test",
 			LabelPodName:   NodeName("my-test", mode),
-			LabelManagedBy: ManagedByValue,
+			labelManagedBy: managedByValue,
 		}, buildLabels(lt, mode))
 	}
 }

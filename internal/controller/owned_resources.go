@@ -35,7 +35,6 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
-	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 // observeJobs finds out what happened to the two Jobs of a test. It returns an
@@ -139,26 +138,24 @@ func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.L
 	log := logf.FromContext(ctx)
 
 	// Before the Service, because an invalid test gets nothing. Once the Job exists,
-	// edits of the spec do not count.
+	// edits of the spec do not count. The webhook, which is optional, checks the same.
 	master := obs.master.job
+	var err error
 	if !obs.master.created {
-		if err := locustv2.ValidateWorkerStartup(lt); err != nil {
+		if err = locustv2.ValidateWorkerStartup(lt); err != nil {
 			obs.problem = invalidTest(locustv2.ReasonWorkerStartupInvalid, err)
 			return nil
 		}
-		master = resources.BuildMasterJob(lt, r.Config, log)
-		if err := addThresholds(lt, master); err != nil {
+		if err = locustv2.ValidateThresholds(lt); err == nil {
+			master, err = resources.BuildMasterJob(lt, r.Config, log)
+		}
+		if err != nil {
 			obs.problem = invalidTest(locustv2.ReasonThresholdsInvalid, err)
 			return nil
 		}
 	}
 
-	service := resources.BuildMasterService(lt, r.Config)
-	// Workers must reach a master with a readiness probe even if it is not ready:
-	// they may start without it, and a probe can fail under load. The Job decides,
-	// because the spec may have changed since it was created.
-	service.Spec.PublishNotReadyAddresses = resources.HasMasterProbe(master)
-	var err error
+	service := resources.BuildMasterService(lt, master, r.Config)
 	if obs.problem, err = r.ensureMasterService(ctx, lt, service, obs.master.created && obs.worker.created); obs.problem != nil || err != nil {
 		return err
 	}
@@ -222,18 +219,6 @@ func invalidTest(reason string, err error) *problem {
 		message:   fmt.Sprintf("The test was not started: %s. %s", sanitise(err.Error()), msgRunAgain),
 		permanent: true,
 	}
-}
-
-// addThresholds makes the master Job check the thresholds of the test, if it has
-// any. It repeats the validation of the webhook, which is optional.
-func addThresholds(lt *locustv2.LocustTest, master *batchv1.Job) error {
-	if lt.Spec.Thresholds == nil {
-		return nil
-	}
-	if err := locustv2.ValidateThresholds(lt); err != nil {
-		return err
-	}
-	return thresholds.AddTo(master, lt.Spec.Thresholds)
 }
 
 // ensureMasterService creates the master Service unless the test has one. The

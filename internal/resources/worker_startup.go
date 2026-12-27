@@ -33,12 +33,12 @@ import (
 // suspended and keeps what the operator needs to start it, so that later changes
 // of the LocustTest have no effect.
 const (
-	// AnnotationWorkerStartupTimeout is how long the workers wait at most. It also
+	// annotationWorkerStartupTimeout is how long the workers wait at most. It also
 	// tells a Job that the operator suspended from one that somebody else did.
-	AnnotationWorkerStartupTimeout = "locust.io/worker-startup-timeout"
-	// AnnotationWorkersStarted records that the operator has started the workers,
+	annotationWorkerStartupTimeout = "locust.io/worker-startup-timeout"
+	// annotationWorkersStarted records that the operator has started the workers,
 	// and why. Whoever suspends the Job after that is left alone.
-	AnnotationWorkersStarted = "locust.io/workers-started"
+	annotationWorkersStarted = "locust.io/workers-started"
 
 	startedMasterReady = "MasterReady"
 	startedTimeout     = "Timeout" // the master was not ready
@@ -53,21 +53,21 @@ func holdWorkersBack(job *batchv1.Job, startup *locustv2.WorkerStartupConfig) {
 	if startup.Timeout != nil {
 		timeout = startup.Timeout.Duration
 	}
-	job.Annotations = map[string]string{AnnotationWorkerStartupTimeout: timeout.String()}
+	job.Annotations = map[string]string{annotationWorkerStartupTimeout: timeout.String()}
 	job.Spec.Suspend = ptr.To(true)
 }
 
 // WorkersHeldBack reports whether the pods of a worker Job still wait for the
 // master.
 func WorkersHeldBack(job *batchv1.Job) bool {
-	_, waits := job.Annotations[AnnotationWorkerStartupTimeout]
-	_, started := job.Annotations[AnnotationWorkersStarted]
+	_, waits := job.Annotations[annotationWorkerStartupTimeout]
+	_, started := job.Annotations[annotationWorkersStarted]
 	return waits && !started && ptr.Deref(job.Spec.Suspend, false)
 }
 
 // WorkerStartupTimeout returns how long the workers of a Job wait at most.
 func WorkerStartupTimeout(job *batchv1.Job) time.Duration {
-	timeout, err := time.ParseDuration(job.Annotations[AnnotationWorkerStartupTimeout])
+	timeout, err := time.ParseDuration(job.Annotations[annotationWorkerStartupTimeout])
 	if err != nil {
 		return locustv2.DefaultStartupTimeout
 	}
@@ -81,26 +81,26 @@ func StartWorkers(job *batchv1.Job, timedOut bool) {
 	if timedOut {
 		reason = startedTimeout
 	}
-	metav1.SetMetaDataAnnotation(&job.ObjectMeta, AnnotationWorkersStarted, reason)
+	metav1.SetMetaDataAnnotation(&job.ObjectMeta, annotationWorkersStarted, reason)
 }
 
 // WorkerStartupTimedOut reports whether the workers were started although the
 // master was not ready.
 func WorkerStartupTimedOut(job *batchv1.Job) bool {
-	return job.Annotations[AnnotationWorkersStarted] == startedTimeout
+	return job.Annotations[annotationWorkersStarted] == startedTimeout
 }
 
 // masterReadinessProbe succeeds once Locust listens for workers.
 func masterReadinessProbe() *corev1.Probe {
 	return &corev1.Probe{
-		ProbeHandler:  corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(MasterPort)}},
+		ProbeHandler:  corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(masterPort)}},
 		PeriodSeconds: masterProbePeriodSeconds,
 	}
 }
 
-// HasMasterProbe reports whether the Locust container of a master Job has a
+// hasMasterProbe reports whether the Locust container of a master Job has a
 // readiness probe.
-func HasMasterProbe(job *batchv1.Job) bool {
+func hasMasterProbe(job *batchv1.Job) bool {
 	return slices.ContainsFunc(job.Spec.Template.Spec.Containers, func(c corev1.Container) bool {
 		// The Locust container has the same name as the Job
 		return c.Name == job.Name && c.ReadinessProbe != nil
