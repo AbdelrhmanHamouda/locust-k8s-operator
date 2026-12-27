@@ -129,7 +129,7 @@ Expected: every master/worker pod lists the configured class.
 1. **RuntimeClass object missing:** the API server refuses the pods, so there are none to look at. The events are on the Jobs:
 
    ```bash
-   kubectl describe job <test-name>-master <test-name>-worker
+   kubectl describe job --show-events <test-name>-master <test-name>-worker
    ```
 
    ```text

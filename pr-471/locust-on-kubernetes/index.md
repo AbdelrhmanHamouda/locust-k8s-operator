@@ -210,9 +210,10 @@ set -euo pipefail
 
 TEST_NAME="checkout-$(date +%Y%m%d-%H%M%S)"
 
-# Runs when the script ends, also after an error: keep the log, then stop the load
+# Runs when the script ends, also after an error: keep the results, then stop the load
 finish() {
   result=$?
+  kubectl get locusttest "${TEST_NAME}" -o yaml > locust-status.yaml || echo "No status" >&2
   kubectl logs "job/${TEST_NAME}-master" > locust-summary.txt || echo "No master log" >&2
   kubectl delete locusttest "${TEST_NAME}" --ignore-not-found || result=1
   exit "$result"
@@ -251,6 +252,8 @@ Some notes for pipelines:
   ```
 
   If a limit is exceeded, the test becomes `Failed` and its status says by how much. If you set thresholds without `failureRatio`, failed requests alone don't fail the test. This needs version 2.4.0 or later of the operator and Locust 2.11.0 or later. [Set pass/fail thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) has the details.
+
+- To shorten the run, set `spec.master.autoquit.timeout: 5`. By default, Locust waits another 60 seconds after the test, for people who look at the web UI.
 
 - The [CI/CD tutorial](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/index.md) has a complete GitHub Actions workflow, including saving the results as build artefacts and running on a schedule.
 

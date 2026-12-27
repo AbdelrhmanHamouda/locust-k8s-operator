@@ -98,6 +98,8 @@ jobs:
             worker:
               command: "--locustfile /lotest/src/ecommerce_test.py"
               replicas: 5
+              startup:
+                policy: MasterReady  # Avoids that a worker connects late and delays the test
             thresholds:
               p95: 800ms
               failureRatio: "1%"

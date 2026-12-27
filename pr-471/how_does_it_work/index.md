@@ -124,7 +124,7 @@ Dots in a test name become dashes in the names of its resources, so the tests `t
 A quota on CPU, memory or the number of pods does not stop the Jobs. It stops their pods. The same goes for Pod Security admission and a `LimitRange`. The test is then `Running` with `PodsHealthy=True`, although some or all of its pods do not exist. Kubernetes keeps trying to create them. The events of the Jobs say why it fails:
 
 ```bash
-kubectl describe job <test-name>-master <test-name>-worker
+kubectl describe job --show-events <test-name>-master <test-name>-worker
 ```
 
 ## Validation Webhooks

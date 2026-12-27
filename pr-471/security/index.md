@@ -93,7 +93,7 @@ metadata:
   name: locusttest-creator
   namespace: performance-testing
 rules:
-  # Create and manage LocustTest CRs
+  # Create and delete LocustTests. A test can't be changed, so there is no "patch"
   - apiGroups: ["locust.io"]
     resources: ["locusttests"]
     verbs: ["get", "list", "watch", "create", "delete"]
