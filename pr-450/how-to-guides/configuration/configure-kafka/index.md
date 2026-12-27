@@ -235,10 +235,10 @@ kubectl exec $WORKER_POD -- env | grep KAFKA_
 
 ## Troubleshoot connection issues
 
-| Error                                                                                                | What to check                                                                                                                                                                                                                                   |
-| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `KafkaTimeoutError: Unable to bootstrap`, or `NoBrokersAvailable` before version 3 of `kafka-python` | First `KAFKA_BOOTSTRAP_SERVERS`, that network policies allow egress to Kafka, and that `KAFKA_SECURITY_PROTOCOL_CONFIG` matches the port of the broker. A failed login can end in this error too. Look for the cause in the log lines before it |
-| `SaslAuthenticationFailedError`                                                                      | `KAFKA_USERNAME`, `KAFKA_PASSWORD` and `KAFKA_SASL_MECHANISM`                                                                                                                                                                                   |
+| Error                                                                                                | What to check                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KafkaTimeoutError: Unable to bootstrap`, or `NoBrokersAvailable` before version 3 of `kafka-python` | `KAFKA_BOOTSTRAP_SERVERS`, network policies, and that `KAFKA_SECURITY_PROTOCOL_CONFIG` matches the port of the broker. If they are right, the credentials |
+| `SaslAuthenticationFailedError`                                                                      | `KAFKA_USERNAME`, `KAFKA_PASSWORD` and `KAFKA_SASL_MECHANISM`                                                                                             |
 
 Check network connectivity:
 

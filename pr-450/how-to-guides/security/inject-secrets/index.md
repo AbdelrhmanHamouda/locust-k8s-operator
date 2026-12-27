@@ -216,7 +216,7 @@ If `status=False` with reason `ConfigurationError`, the error message shows whic
 - **Use Secrets for sensitive data.** Never use ConfigMaps for passwords, tokens, or keys.
 - **Use RBAC to restrict Secret access.** Users should not have direct Secret access. The operator does not need it either: the kubelet loads Secrets into the test pods.
 - **Prefer file mounts for certificates.** They are harder to log by accident than environment variables.
-- **Rotate secrets regularly.** In a running test, environment variables keep their old values. Mounted files are updated after a while. See [Secret Rotation](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#secret-rotation).
+- **Rotate secrets regularly.** A running test keeps the old values in its environment variables. See [Secret Rotation](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#secret-rotation).
 - **Sync secrets from an external vault** with the External Secrets Operator. See [External Secrets](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#external-secrets-integration).
 
 ## Related guides

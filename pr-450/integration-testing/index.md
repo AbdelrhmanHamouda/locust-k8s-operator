@@ -21,7 +21,7 @@ You need Go, and for the end-to-end tests also Docker and Kind. See [Local Devel
 make test
 
 # Run tests with verbose output
-go test ./api/... ./cmd/... ./internal/... -v
+go test ./... -v
 
 # Run specific package tests
 go test ./internal/resources/... -v
@@ -46,12 +46,6 @@ make test-e2e
 make cleanup-test-e2e
 ```
 
-Both use the cluster `locust-k8s-operator-test-e2e`. To use another name, add `KIND_CLUSTER=<name>` to both commands.
-
-The E2E tests act on the cluster of the current `kubectl` context
-
-They install the operator, its CRD and cert-manager there, and don't remove them. `make test-e2e` switches the context when it creates the cluster, but not if the cluster already exists. `go test ./...` runs them too, on whatever cluster is current, so name the packages as shown above.
-
 ## Troubleshooting
 
 ### envtest Binary Issues
@@ -62,13 +56,6 @@ make setup-envtest
 
 # Verify binaries are installed
 ls bin/k8s/
-```
-
-### Test Timeouts
-
-```bash
-# Increase timeout for slow systems
-go test ./api/... ./cmd/... ./internal/... -v -timeout 10m
 ```
 
 ### Kind Cluster Issues
@@ -111,4 +98,3 @@ Describe("LocustTest Controller", func() {
 1. Add test to `internal/controller/integration_test.go`
 1. Use `k8sClient` for Kubernetes operations
 1. Use `Eventually` for async assertions
-1. Clean up resources in `AfterEach`

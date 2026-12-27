@@ -2,17 +2,11 @@
 
 ## Admission Webhook (Defense in Depth)
 
-The admission webhook refuses LocustTests with mistakes that would otherwise only show when the test runs, or not at all. It checks:
-
-- **Mount paths**: no Secret or volume is mounted over the test files or the libraries, by default `/lotest/src` and `/opt/locust/lib`.
-- **Volumes**: no volume has a name that the operator uses (`secret-*`, `locust-lib`, `<test-name>-master`, `<test-name>-worker`), and each mount refers to a volume of the test.
-- **Test name**: the names of the Jobs stay within 63 characters.
-- **OpenTelemetry**: the endpoint is set.
-- **Worker startup and thresholds**: the rest of the spec fits them. The operator checks these two itself as well.
+The admission webhook refuses LocustTests with mistakes that would otherwise only show when the test runs. See [what it checks](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#validation-webhooks).
 
 The webhook is not a security boundary
 
-It doesn't protect you from users you don't trust. Whoever can create a LocustTest chooses the image and the command of its pods, and can mount any Secret of the same namespace, with or without the webhook. Secrets of other namespaces are out of reach, because Kubernetes doesn't let a pod mount them. So [limit who can create LocustTests](#user-rbac-for-test-creators), and keep other Secrets out of the namespaces for tests.
+Whoever can create a LocustTest can run any pod in that namespace and read its Secrets. [Limit who can do that](#user-rbac-for-test-creators), keep other Secrets out of the namespace, and enforce a [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-admission/) there.
 
 ### Off by default
 
@@ -107,19 +101,18 @@ rules:
   - apiGroups: [""]
     resources: ["configmaps"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-  # View Jobs, pods, logs and the master Service. "kubectl logs job/..." needs the Jobs
+  # View Jobs, pods, logs and the master Service
   - apiGroups: ["batch"]
     resources: ["jobs"]
     verbs: ["get", "list", "watch"]
   - apiGroups: [""]
     resources: ["pods", "pods/log", "services"]
     verbs: ["get", "list", "watch"]
-  # Open the Locust web UI with "kubectl port-forward"
+  # "kubectl port-forward", for the Locust web UI. Works for all pods in the namespace
   - apiGroups: [""]
     resources: ["pods/portforward"]
     verbs: ["create"]
-  # Optional: run commands in the pods with "kubectl exec". This also gives access
-  # to the environment variables and mounted Secrets of all pods in the namespace
+  # Optional: "kubectl exec". Gives access to the Secrets of all pods in the namespace
   - apiGroups: [""]
     resources: ["pods/exec"]
     verbs: ["create"]
@@ -156,7 +149,10 @@ rules:
   - apiGroups: ["locust.io"]
     resources: ["locusttests"]
     verbs: ["get", "list", "watch"]
-  # View pods and logs
+  # View Jobs, pods and logs
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
   - apiGroups: [""]
     resources: ["pods", "pods/log", "events"]
     verbs: ["get", "list", "watch"]
@@ -170,7 +166,7 @@ Kafka credentials from the Helm values are in plain text in the pod spec, unless
 
 ### Secret Rotation
 
-In a running test, environment variables keep the values that the pod started with. The kubelet updates mounted files after a while, unless they are mounted with `subPath`, but your locustfile has to read them again. To be sure that a test uses the new values, recreate it:
+A running test keeps the old values in its environment variables. To use the new ones, recreate it. This runs the load again:
 
 1. **Update the Secret** in Kubernetes with new credentials:
 

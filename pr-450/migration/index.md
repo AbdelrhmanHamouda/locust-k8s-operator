@@ -2,7 +2,7 @@
 
 Newest first:
 
-- [v2.3 → v2.4 (test lifecycle)](#v23-v24-test-lifecycle): a deleted Job fails the test instead of running it again, new failure reasons, status in `locust.io/v1`, TTL of 0
+- [v2.3 → v2.4 (test lifecycle)](#v23-v24-test-lifecycle)
 - [v2.2 → v2.2.2 (webhook default flip)](#v22-v222-webhook-default-flip): `ENABLE_WEBHOOKS` deprecation, `--enable-webhooks` flag, mandatory `--webhook-cert-path`
 - [v1 → v2 (Java/Go rewrite)](#v1-v2-javago-rewrite): moving from the Java operator, and back
 
@@ -10,27 +10,19 @@ ______________________________________________________________________
 
 ## v2.3 → v2.4 (test lifecycle)
 
-- **A deleted Job is no longer created again.** Before, the operator ran the load a second time. Now the test becomes `Failed` with the reason `JobDeleted`, or `ResultUnknown` if the operator doesn't know how the Job ended. If you deleted Jobs to restart a test, delete and recreate the LocustTest instead.
-- **Writes through `locust.io/v1` keep the status.** Up to 2.3 any v1 write erased it, and a finished test could run again. `kubectl get -o yaml` of a v1 object now shows the status too. Don't write to tests through `locust.io/v1` until the rollout of the new version has finished, because until then such a write can still erase the status.
-- **The phase only moves forward.** `Running` no longer switches back to `Pending`, and the operator emits a `TestStarted` event.
-- **More tests fail early with a reason.** A resource with a field that the API server rejects (`ResourceInvalid`), or whose name belongs to something else (`NameConflict`), fails the test. Before, the test stayed `Pending`, or used the resources that were already there. If you have a Service named `<test-name>-master`, or a Job named `<test-name>-master` or `<test-name>-worker`, that the operator didn't create, recreate it under another name before you upgrade. See [When a Resource Cannot Be Created](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#when-a-resource-cannot-be-created).
-- **Waiting tests say why they wait.** The `Ready` condition has the reason `ResourceForbidden` (a quota on Jobs or Services, permissions, an admission policy), `ResourceCreateFailed` (any other error) or `WaitingForDeletion` (resources of an earlier test with the same name). The operator keeps trying.
-- **An edit while the Jobs are being created fails the test.** If the spec changes after the master Job was created but before the worker Job, the reason is `SpecChanged`. Delete the test and create it again. Later edits are still ignored.
-- **A failed worker Job fails the test at once**, whether or not the Job still exists. Before, a worker that crashed in the first 2 minutes was only noticed after them, so a short test could still become `Succeeded`.
-- **A Service that can't be recreated doesn't fail a running test.** `Ready` is `False` until it works.
-- **The operator deletes a master Job that has no use.** This happens when the worker Job can never be created (`NameConflict`, `ResourceInvalid` or `SpecChanged`). In all other cases `Failed` doesn't stop the load, and you have to delete the LocustTest. See [Failed Does Not Stop the Load](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#failed-does-not-stop-the-load).
-- **A numeric TTL of `0` takes effect.** The chart used to drop it. If `locustPods.ttlSecondsAfterFinished` or the old `config.loadGenerationJobs.ttlSecondsAfterFinished` is `0` in your values, Jobs and their logs are now deleted as soon as they finish. See [TTL of 0](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-ttl/#ttl-of-0).
-- **`CONNECTED` counts ready workers.** Before, it counted worker pods that were pending or pulling an image, so `WorkersConnected` could be `True` before any worker ran. Now a pod has to become ready first, and the number does not go down when workers end. The message is `5/5 workers became ready` instead of `5/5 workers connected`. Names and reasons are the same. A test that is running during the upgrade keeps the number it had if that is higher.
-- **The status says why a test ended.** The message of the `TestCompleted` condition was always `Test failed` when Locust or a pod failed. Now it has the exit code and the termination message, for example `Locust exited with code 1: p95 910 ms is above 800 ms`, or it names the failed pods (at most 5). If the worker Job has failed as well as the master, it names both. The `Ready` condition and the `TestFailed` event have the same text. If a script compares these messages, use the phase or the reasons instead. See [CI/CD Integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/#step-5-add-rules-of-your-own) for how to write such a message.
-- **An evicted master pod fails the test.** Before, a test could end as `Succeeded` with partial data if its master pod was evicted or preempted, or its node was drained, while Locust ran. Now it is `Failed` with the new reason `MasterDisrupted` if Kubernetes recorded in the pod why it ended. Without thresholds, a few cases can [still look like a pass](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/#good-to-know).
-- **A hand-made ServiceMonitor can block the upgrade.** The docs of 2.3.1 had you create `locust-operator-metrics` yourself, and the chart can now create one with that name. Delete yours before you turn on `metrics.serviceMonitor`. See [ServiceMonitor](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#servicemonitor-prometheus-operator).
-- **The new monitors don't find older tests.** Tests that 2.3.1 or older created lack the labels and the pod port name that the chart's monitors look for. See [Tests from before the upgrade](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#tests-from-before-the-upgrade).
-- **Tests can have thresholds.** With the new field `thresholds`, a test fails if it is too slow or has too many errors, and its figures are in `status.results`. Tests without the field run as before. A test with thresholds but without `failureRatio` does not fail because of failed requests. The new reasons are `ThresholdsFailed`, `ThresholdsNotEvaluated` and `ThresholdsInvalid`. See [Set pass/fail thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md).
-- **Workers can wait for the master.** With `worker.startup.policy: MasterReady`, the worker pods are created once the master accepts connections. The default is as before. The operator needs the additional permission to `patch` Jobs for this. The Helm chart grants it. If you manage the operator's role yourself, add it before you use `MasterReady`. See [Start workers after the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master).
-- **`k8s.clusterRole.enabled: false` works.** In 2.0 to 2.3 the operator still watched all namespaces, which its Role does not allow, so it never started a test. Now it handles the tests in its own namespace, and only those, even if you gave it a ClusterRole yourself to get around this. In that case, set the value to `true` to keep all namespaces, or delete the tests in the other namespaces before the upgrade. Afterwards, [deleting them hangs](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#namespace-scoped-vs-cluster-scoped).
-- **Kafka credentials can stay out of the pod spec.** With `kafka.credentials.useTestNamespaceSecret: true`, the pods refer to a Secret in the namespace of the test. The default is as before. See [Use a Secret in the namespace of the test](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-kafka/#use-a-secret-in-the-namespace-of-the-test).
+Running tests carry on. Before you upgrade, check whether one of these applies to you:
 
-Tests that are running during the upgrade carry on. If a Job finishes and its TTL deletes it while the operator is being replaced, the test becomes `Failed` with the reason `ResultUnknown`. To avoid this, upgrade when no test with a short TTL is about to end.
+- **You have tests that never started.** They can start after the upgrade. Delete those you no longer want.
+- **You delete Jobs to restart a test.** This now fails the test. Delete the LocustTest and create it again.
+- **You have your own Service or Job named `<test-name>-master`, or a Job named `<test-name>-worker`.** Rename it, or the test fails.
+- **Your values file still has `config.*` keys.** They take effect again. [Check them](#new-helm-values).
+- **Your TTL is `0`.** It now takes effect: Jobs and their logs are deleted as soon as they finish. See [TTL of 0](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-ttl/#ttl-of-0).
+- **You set `k8s.clusterRole.enabled: false` and gave the operator a ClusterRole yourself.** It now only handles its own namespace. Set the value to `true`, or delete the tests in other namespaces first. Afterwards, [deleting them hangs](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#namespace-scoped-vs-cluster-scoped).
+- **A script reads messages in the status.** They have changed. Use the phase and the reasons.
+- **You write to tests through `locust.io/v1`.** Wait until the rollout has finished. Until then, a write can erase the status, and a finished test can run again.
+- **Tests with a short TTL are about to end.** Wait for them, or they can end as `Failed`.
+
+A test now also fails if a worker fails or its master pod is evicted. Everything that is new is in the [release notes](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases).
 
 ______________________________________________________________________
 
@@ -49,28 +41,27 @@ With the webhooks off, the operator accepts LocustTests that the admission webho
 
 ### Switching `webhook.enabled` from `true` to `false` (CRD downgrade)
 
-With `webhook.enabled=false`, the chart removes the conversion webhook from the CRD. The API server then only changes the `apiVersion` when it converts a test, and drops the fields that the other version doesn't know.
-
-Tests that are still **stored** as `v1` can be read as v2 without an error, but of their `spec` only the image settings are left. The commands, the number of workers, the ConfigMap and all other fields are missing. The next write to such a test, for example by the operator, stores it like that, and the missing fields are lost for good.
+Without the webhook, tests in the v1 format lose their commands, workers and ConfigMap. This applies to tests that are still **stored** as `v1`, and to v1 manifests that you apply later. So [convert your manifests](#step-3-migrate-crs-to-v2-format-recommended), and store the existing tests as v2.
 
 **Before you set `webhook.enabled` to `false`:**
 
 ```bash
-# 1. List the versions in which tests may be stored.
-#    If it's only "v2", there is nothing else to do.
+# 1. List the versions in which tests may be stored. If it's only "v2", you're done.
 kubectl get crd locusttests.locust.io \
   -o jsonpath='{.status.storedVersions}'
 
-# 2. If "v1" is in the list, write every test back unchanged. The API server
-#    then stores it as v2. Don't add --force: it deletes and recreates the
-#    tests, which removes their Jobs and runs the load again.
+# 2. Write every test back unchanged, which stores it as v2.
+#    Don't add --force: it recreates the tests and runs the load again.
 kubectl get locusttests.locust.io -A -o yaml \
   | kubectl replace -f -
 
-# 3. Then remove "v1" from the list, with a JSON merge patch on the status.
+# 3. Only if step 2 printed no error: remove "v1" from the list.
+#    After a "Conflict", repeat step 2. Correct or delete tests that are refused.
 kubectl patch crd locusttests.locust.io --subresource status --type=merge \
   -p '{"status":{"storedVersions":["v2"]}}'
 ```
+
+With Helm 4, add `--server-side=false` to the `helm upgrade` that turns the webhook off. Without it, the upgrade can fail with `webhookClientConfig: Forbidden`.
 
 ______________________________________________________________________
 
@@ -126,7 +117,7 @@ Such an export contains the finalizer of the 1.x operator, `locusttests.locust.i
 
 Critical: Webhook Required for v1 API Compatibility
 
-If you have existing v1 `LocustTest` CRs, the conversion webhook is **required** for them to continue working after upgrading to v2. Without it, the API server still accepts them, but the operator doesn't see their commands and worker count. Such a test starts without your locustfile and without workers.
+If you have existing v1 `LocustTest` CRs, the conversion webhook is **required** for them to continue working after upgrading to v2. Without it, the API server still accepts them, but the operator doesn't see their commands and worker count. Such a test either doesn't start, or starts without your locustfile and without workers.
 
 You **must**:
 
@@ -234,16 +225,10 @@ kubectl describe locusttest <name>
 Read the command of a test that you created through v1:
 
 ```bash
-kubectl get locusttest <name> -o jsonpath='{.spec.master.command}'
+kubectl get locusttests.v2.locust.io <name> -o jsonpath='{.spec.master.command}'
 ```
 
-This prints the `masterCommandSeed` of your v1 manifest. If it prints nothing, the test was not converted. See [Conversion Webhook Not Working](#conversion-webhook-not-working).
-
-The `apiVersion` in the output proves nothing. It is `locust.io/v2` with and without the webhook.
-
-Deprecation Warning
-
-`kubectl` prints a deprecation warning when you use the v1 API. It comes from the CRD, so it doesn't show whether the conversion webhook works.
+This prints the `masterCommandSeed` of your v1 manifest. If it prints nothing, see [Conversion Webhook Not Working](#conversion-webhook-not-working). The deprecation warning of `kubectl` doesn't show whether the webhook works.
 
 ______________________________________________________________________
 
@@ -253,37 +238,37 @@ While v1 CRs continue to work, migrating to v2 format is recommended to access n
 
 #### Field Mapping Reference
 
-| v1 Field                | v2 Field                                           | Notes                                                            |
-| ----------------------- | -------------------------------------------------- | ---------------------------------------------------------------- |
-| `masterCommandSeed`     | `master.command`                                   | Direct mapping                                                   |
-| `workerCommandSeed`     | `worker.command`                                   | Direct mapping                                                   |
-| `workerReplicas`        | `worker.replicas`                                  | Direct mapping                                                   |
-| `image`                 | `image`                                            | No change                                                        |
-| `imagePullPolicy`       | `imagePullPolicy`                                  | No change                                                        |
-| `imagePullSecrets`      | `imagePullSecrets`                                 | No change                                                        |
-| `configMap`             | `testFiles.configMapRef`                           | Grouped under testFiles                                          |
-| `libConfigMap`          | `testFiles.libConfigMapRef`                        | Grouped under testFiles                                          |
-| `labels.master`         | `master.labels`                                    | Grouped under master                                             |
-| `labels.worker`         | `worker.labels`                                    | Grouped under worker                                             |
-| `annotations.master`    | `master.annotations`                               | Grouped under master                                             |
-| `annotations.worker`    | `worker.annotations`                               | Grouped under worker                                             |
-| `affinity.nodeAffinity` | `scheduling.affinity`                              | Uses native K8s Affinity ⚠️[1](#fn:1)                            |
-| `tolerations`           | `scheduling.tolerations`                           | Uses native K8s Tolerations. v1 has no `tolerationSeconds`       |
-| N/A                     | `master.resources`                                 | New: Separate resource specs for master                          |
-| N/A                     | `worker.resources`                                 | New: Separate resource specs for worker                          |
-| N/A                     | `master.extraArgs`                                 | New: Additional CLI arguments for master                         |
-| N/A                     | `worker.extraArgs`                                 | New: Additional CLI arguments for worker                         |
-| N/A                     | `worker.startup`                                   | New: When the workers start                                      |
-| N/A                     | `master.autostart`                                 | Auto-added during conversion (default: true)                     |
-| N/A                     | `master.autoquit`                                  | Auto-added during conversion (enabled: true, timeout: 60s)       |
-| N/A                     | `testFiles.srcMountPath`, `testFiles.libMountPath` | New: Mount paths of the test files and libraries                 |
-| N/A                     | `scheduling.nodeSelector`                          | New: Node selector                                               |
-| N/A                     | `scheduling.runtimeClassName`                      | New: Runtime class of the pods                                   |
-| N/A                     | `env`                                              | New: Environment variables and files from ConfigMaps and Secrets |
-| N/A                     | `volumes`, `volumeMounts`                          | New: Additional volumes                                          |
-| N/A                     | `security`                                         | New: Security contexts of the pods and the Locust container      |
-| N/A                     | `observability`                                    | New: OpenTelemetry                                               |
-| N/A                     | `thresholds`                                       | New: Limits for the results of the test                          |
+| v1 Field                | v2 Field                                           | Notes                                                                          |
+| ----------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `masterCommandSeed`     | `master.command`                                   | Direct mapping                                                                 |
+| `workerCommandSeed`     | `worker.command`                                   | Direct mapping                                                                 |
+| `workerReplicas`        | `worker.replicas`                                  | Direct mapping                                                                 |
+| `image`                 | `image`                                            | No change                                                                      |
+| `imagePullPolicy`       | `imagePullPolicy`                                  | No change                                                                      |
+| `imagePullSecrets`      | `imagePullSecrets`                                 | No change                                                                      |
+| `configMap`             | `testFiles.configMapRef`                           | Grouped under testFiles                                                        |
+| `libConfigMap`          | `testFiles.libConfigMapRef`                        | Grouped under testFiles                                                        |
+| `labels.master`         | `master.labels`                                    | Grouped under master                                                           |
+| `labels.worker`         | `worker.labels`                                    | Grouped under worker                                                           |
+| `annotations.master`    | `master.annotations`                               | Grouped under master                                                           |
+| `annotations.worker`    | `worker.annotations`                               | Grouped under worker                                                           |
+| `affinity.nodeAffinity` | `scheduling.affinity`                              | Uses native K8s Affinity ⚠️[1](#fn:1)                                          |
+| `tolerations`           | `scheduling.tolerations`                           | Uses native K8s Tolerations. v1 has no `tolerationSeconds`                     |
+| N/A                     | `master.resources`                                 | New: Separate resource specs for master                                        |
+| N/A                     | `worker.resources`                                 | New: Separate resource specs for worker                                        |
+| N/A                     | `master.extraArgs`                                 | New: Additional CLI arguments for master                                       |
+| N/A                     | `worker.extraArgs`                                 | New: Additional CLI arguments for worker                                       |
+| N/A                     | `worker.startup`                                   | New: When the workers start                                                    |
+| N/A                     | `master.autostart`                                 | Auto-added during conversion (default: true)                                   |
+| N/A                     | `master.autoquit`                                  | Auto-added during conversion (enabled: true, timeout: 60s)                     |
+| N/A                     | `testFiles.srcMountPath`, `testFiles.libMountPath` | New: Mount paths of the test files and libraries                               |
+| N/A                     | `scheduling.nodeSelector`                          | New: Node selector                                                             |
+| N/A                     | `scheduling.runtimeClassName`                      | New: Runtime class of the pods                                                 |
+| N/A                     | `env`                                              | New: Environment variables from ConfigMaps and Secrets, and files from Secrets |
+| N/A                     | `volumes`, `volumeMounts`                          | New: Additional volumes                                                        |
+| N/A                     | `security`                                         | New: Security contexts of the pods and the Locust container                    |
+| N/A                     | `observability`                                    | New: OpenTelemetry                                                             |
+| N/A                     | `thresholds`                                       | New: Limits for the results of the test                                        |
 
 #### Example Transformation
 
@@ -327,7 +312,7 @@ spec:
 
 #### Lossy Conversion Details
 
-Every v2 field without a v1 name in the [field mapping](#field-mapping-reference) is missing when you read a test through v1. A write through v1 replaces the whole test, so it deletes these fields and resets `master.autostart` and `master.autoquit` to the values in the table. Back up your v2 manifests before you write through v1 or roll back to 1.x.
+A write through v1 deletes every field that v1 doesn't have (`N/A` in the [field mapping](#field-mapping-reference)). Back up your v2 manifests before you write through v1 or roll back to 1.x.
 
 ______________________________________________________________________
 
@@ -339,10 +324,10 @@ ______________________________________________________________________
 
 **Symptom:** One of these:
 
-- The API server accepts a v1 test, but [its command is empty](#verify-conversion). It starts without your locustfile and without workers. The webhook is off.
-- `kubectl` reports `conversion webhook for locust.io/v1, Kind=LocustTest failed`. The webhook is on, but the API server can't reach it or doesn't trust its certificate.
+- [The command of a v1 test is empty](#verify-conversion): the webhook is off.
+- `conversion webhook for locust.io/... failed`: the API server can't reach the webhook or doesn't trust its certificate.
 
-**Solution:** Ensure cert-manager is installed and the webhook is enabled. Then delete tests with an empty command and create them again from your manifests, because their fields are lost:
+**Solution:** Ensure cert-manager is installed and the webhook is enabled:
 
 ```bash
 # Check cert-manager
@@ -354,6 +339,8 @@ helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
   -f values-backup.yaml \
   --set webhook.enabled=true
 ```
+
+If the command of a test is still empty after that, create the test again from your manifest. This runs the load again.
 
 ##### Resources Not Created
 

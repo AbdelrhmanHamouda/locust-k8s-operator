@@ -114,7 +114,16 @@ The webhook bundle covers two things: v1→v2 LocustTest conversion (for cluster
 When you turn it on, you must provide TLS certs in one of two ways:
 
 1. **cert-manager** (recommended): set `webhook.certManager.enabled=true` and ensure cert-manager is installed in the cluster ahead of time. The chart creates a `Certificate` resource and cert-manager mounts the issued `Secret` into the operator pod.
-1. **Manual**: pre-create a `Secret` named `<fullnameOverride>-webhook-certs` (by default `locust-operator-webhook-certs`) with `tls.crt` and `tls.key` keys, then set `webhook.enabled=true` with `webhook.certManager.enabled=false`.
+
+1. **Manual**: pre-create a `Secret` named `<fullnameOverride>-webhook-certs` (by default `locust-operator-webhook-certs`) with `tls.crt` and `tls.key` keys, then set `webhook.enabled=true` with `webhook.certManager.enabled=false`. The certificate must be valid for `<fullnameOverride>-webhook.<namespace>.svc`. After the installation, add your CA so that the API server trusts it:
+
+   ```bash
+   CA=$(base64 < ca.crt | tr -d '\n')
+   kubectl patch validatingwebhookconfiguration locust-operator-validating --type=json \
+     -p "[{\"op\":\"add\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+   kubectl patch crd locusttests.locust.io --type=merge \
+     -p "{\"spec\":{\"conversion\":{\"webhook\":{\"clientConfig\":{\"caBundle\":\"$CA\"}}}}}"
+   ```
 
 | Parameter                     | Description                                                                 | Default |
 | ----------------------------- | --------------------------------------------------------------------------- | ------- |
@@ -137,7 +146,7 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 
 Switching `webhook.enabled` from `true` to `false`
 
-LocustTests that are still stored as v1 lose everything but their image settings. [Store them as v2 first](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#switching-webhookenabled-from-true-to-false-crd-downgrade).
+LocustTests that are still stored as v1 lose their commands, workers and ConfigMap. [Store them as v2 first](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#switching-webhookenabled-from-true-to-false-crd-downgrade).
 
 ### Locust Pod Configuration
 

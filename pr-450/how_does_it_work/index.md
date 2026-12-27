@@ -152,7 +152,7 @@ Pods take time to start (scheduling, image pulls, volume mounts), so the control
 
 After the grace period expires, the controller analyzes these pods for:
 
-- **CrashLoopBackOff**: A container exited with an error, or a sidecar keeps crashing. Despite the name of the reason, Locust itself is never restarted
+- **CrashLoopBackOff**: A container exited with an error. Locust itself is never restarted
 - **ImagePullBackOff**: Can't pull the specified image
 - **CreateContainerConfigError**: Missing ConfigMap or Secret, or a missing key, that an environment variable refers to
 - **Scheduling errors**: No nodes available, insufficient resources, etc.

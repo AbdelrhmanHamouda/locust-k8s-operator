@@ -34,8 +34,6 @@ refactor: simplify resource builder functions
 test: add integration tests for env injection
 ```
 
-Your commit messages only end up in the body of that commit.
-
 ### Tests
 
 - Unit tests for new or modified functions, and integration tests for changed controller behaviour. See the [Testing Guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/integration-testing/index.md)

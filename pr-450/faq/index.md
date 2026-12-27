@@ -193,9 +193,9 @@ See [Configure resources](https://abdelrhmanhamouda.github.io/locust-k8s-operato
 
 ### Should I use OpenTelemetry or the metrics sidecar?
 
-**Use the sidecar, which is the default.** It exports Locust's own statistics for Prometheus, such as the number of users and the failures. See [Metrics & Dashboards](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#locust-test-metrics).
+**Use the sidecar, which is the default.** It exports Locust's own statistics for Prometheus, such as the number of users and the failures. Its response time percentiles are always 0, so take those from Locust's own report. See [Metrics & Dashboards](https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/#locust-test-metrics).
 
-Use OpenTelemetry if you need traces of the requests. Locust then sends traces and metrics of the HTTP requests, but not its own statistics, and the sidecar is not deployed. See [Configure OpenTelemetry integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/index.md) for the set-up, which needs a Locust image of your own.
+Use OpenTelemetry if you need traces of the requests that `HttpUser` makes. You then don't get Locust's own statistics. See [Configure OpenTelemetry integration](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/index.md) for the set-up, which needs a Locust image of your own.
 
 ## Operator Troubleshooting
 
@@ -217,6 +217,6 @@ The operator bounds this wait at 2 minutes via `--webhook-cert-wait-timeout` and
 
 ### How do I disable the admission webhook?
 
-Set `webhook.enabled=false` in your Helm values (this is the default for fresh installs since v2.2.2). The operator runs without admission validation and without a cert-manager dependency. This turns off both the validating webhook, which refuses LocustTests with [certain mistakes](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#validation-webhooks), and the conversion between v1 and v2. The API server still checks LocustTests against the schema of the CRD.
+Set `webhook.enabled=false` in your Helm values (this is the default for fresh installs since v2.2.2). The operator runs without admission validation and without a cert-manager dependency. This turns off [validation](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#validation-webhooks) and the conversion between v1 and v2.
 
-If the webhook was on, first [make sure that no LocustTest is still stored as v1](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#switching-webhookenabled-from-true-to-false-crd-downgrade). Such tests lose everything but their image settings.
+If the webhook was on, first [make sure that no LocustTest is still stored as v1](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/#switching-webhookenabled-from-true-to-false-crd-downgrade). Such tests lose their commands, workers and ConfigMap.
