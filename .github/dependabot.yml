@@ -34,6 +34,19 @@ updates:
       - "dependencies"
       - "docker"
 
+  # Tools that build the documentation
+  - package-ecosystem: "pip"
+    directory: "/docs"
+    schedule:
+      interval: "monthly"
+    groups:
+      docs-tools:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "documentation"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
