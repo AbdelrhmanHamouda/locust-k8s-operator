@@ -21,7 +21,6 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
-	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -30,7 +29,7 @@ import (
 // The service exposes ports 5557 (master), 5558 (bind), and the metrics port.
 // Port 8089 (web UI) is NOT exposed via the service.
 // The labels let a Prometheus Operator ServiceMonitor select the service.
-func BuildMasterService(lt *locustv2.LocustTest, master *batchv1.Job, cfg *config.OperatorConfig) *corev1.Service {
+func BuildMasterService(lt *locustv2.LocustTest, cfg *config.OperatorConfig) *corev1.Service {
 	nodeName := NodeName(lt.Name, Master)
 
 	var servicePorts []corev1.ServicePort
@@ -66,10 +65,11 @@ func BuildMasterService(lt *locustv2.LocustTest, master *batchv1.Job, cfg *confi
 				LabelPodName: nodeName,
 			},
 			Ports: servicePorts,
-			// Workers must reach a master with a readiness probe even if it is not ready:
-			// they may start without it, and a probe can fail under load. The Job decides,
-			// because the spec may have changed since it was created.
-			PublishNotReadyAddresses: hasMasterProbe(master),
+			// Without an address, the Service refuses connections. If a worker tries to
+			// connect just when kube-proxy adds the first address, the attempt can hang
+			// for over 2 minutes. So the address has to be there early, before the master
+			// is ready. A probe that fails under load must not cut off the workers either.
+			PublishNotReadyAddresses: true,
 		},
 	}
 }

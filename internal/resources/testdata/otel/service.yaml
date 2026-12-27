@@ -15,6 +15,7 @@ spec:
     port: 5558
     protocol: TCP
     targetPort: 0
+  publishNotReadyAddresses: true
   selector:
     performance-test-pod-name: shop-master
 status:

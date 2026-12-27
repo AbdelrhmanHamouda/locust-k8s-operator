@@ -87,7 +87,7 @@ func ownedResources(t *testing.T, lt *locustv2.LocustTest) []client.Object {
 	cfg := newTestOperatorConfig()
 	master, err := resources.BuildMasterJob(lt, cfg, logr.Discard())
 	require.NoError(t, err)
-	service := resources.BuildMasterService(lt, master, cfg)
+	service := resources.BuildMasterService(lt, cfg)
 	worker := resources.BuildWorkerJob(lt, cfg, logr.Discard())
 	master.UID, worker.UID = lt.UID+"-master", lt.UID+"-worker"
 	objs := []client.Object{service, master, worker}

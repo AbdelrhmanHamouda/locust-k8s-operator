@@ -43,8 +43,8 @@ func TestWorkerStartup_MasterReady(t *testing.T) {
 	master, worker := buildWith(t, &locustv2.WorkerStartupConfig{
 		Policy: locustv2.StartupPolicyMasterReady, Timeout: &metav1.Duration{Duration: 90 * time.Second}})
 
-	require.True(t, hasMasterProbe(master))
 	probe := master.Spec.Template.Spec.Containers[0].ReadinessProbe
+	require.NotNil(t, probe)
 	assert.Equal(t, &corev1.TCPSocketAction{Port: intstr.FromInt32(5557)}, probe.TCPSocket)
 	assert.True(t, WorkersHeldBack(worker))
 	assert.False(t, WorkersHeldBack(master))
@@ -57,12 +57,6 @@ func TestWorkerStartup_MasterReady(t *testing.T) {
 		plainMaster, plainWorker := buildWith(t, startup)
 		assert.Equal(t, master, plainMaster)
 		assert.Equal(t, worker, plainWorker)
-		assert.False(t, hasMasterProbe(plainMaster))
-
-		// Something else can add a sidecar with a probe of its own
-		containers := &plainMaster.Spec.Template.Spec.Containers
-		*containers = append(*containers, corev1.Container{Name: "proxy", ReadinessProbe: probe})
-		assert.False(t, hasMasterProbe(plainMaster))
 	}
 }
 

@@ -110,6 +110,8 @@ Check the workers:
 
 Workers typically connect within 30-60 seconds after pod startup.
 
+In rare cases, a worker connects more than 2 minutes late, because its first connection attempt got lost while the cluster was still setting up the master Service. The test then starts by itself, unless `--expect-workers-max-wait` is shorter. To avoid this, [start the workers after the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master).
+
 Locust does not start the load before all workers have connected. By default, it waits without a limit. See [If some workers never join](how-to-guides/scaling/scale-workers.md#if-some-workers-never-join).
 
 ### How do I access the Locust web UI?
