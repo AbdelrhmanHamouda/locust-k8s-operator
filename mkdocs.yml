@@ -308,7 +308,7 @@ nav:
       - Features Overview: features.md
       - Compare Alternatives: comparison.md
       - Security Model: security.md
-      - Migration from v1: migration.md
+      - Upgrade notes: migration.md
   - Roadmap: roadmap.md
   - Contributing:
       - Overview: contribute.md

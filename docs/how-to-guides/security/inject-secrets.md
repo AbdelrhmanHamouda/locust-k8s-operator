@@ -225,7 +225,7 @@ If `status=False` with reason `ConfigurationError`, the error message shows whic
 - **Use Secrets for sensitive data.** Never use ConfigMaps for passwords, tokens, or keys.
 - **Use RBAC to restrict Secret access.** Users should not have direct Secret access. The operator does not need it either: the kubelet loads Secrets into the test pods.
 - **Prefer file mounts for certificates.** They are harder to log by accident than environment variables.
-- **Rotate secrets regularly.** A running test keeps the values it started with. See [Secret Rotation](../../security.md#secret-rotation).
+- **Rotate secrets regularly.** A running test keeps the old values in its environment variables. See [Secret Rotation](../../security.md#secret-rotation).
 - **Sync secrets from an external vault** with the External Secrets Operator. See [External Secrets](../../security.md#external-secrets-integration).
 
 ## Related guides

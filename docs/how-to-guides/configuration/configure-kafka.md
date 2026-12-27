@@ -243,9 +243,8 @@ kubectl exec $WORKER_POD -- env | grep KAFKA_
 
 | Error | What to check |
 |-------|---------------|
-| `NoBrokersAvailable` | The credentials, `KAFKA_USERNAME` and `KAFKA_PASSWORD` |
-| `KafkaTimeoutError` | The address of the bootstrap servers, and that network policies allow egress to Kafka |
-| `SASL_AUTHENTICATION_FAILED` | That `KAFKA_SECURITY_PROTOCOL_CONFIG` matches the setup of your Kafka cluster |
+| `KafkaTimeoutError: Unable to bootstrap`, or `NoBrokersAvailable` before version 3 of `kafka-python` | `KAFKA_BOOTSTRAP_SERVERS`, network policies, and that `KAFKA_SECURITY_PROTOCOL_CONFIG` matches the port of the broker. If they are right, the credentials |
+| `SaslAuthenticationFailedError` | `KAFKA_USERNAME`, `KAFKA_PASSWORD` and `KAFKA_SASL_MECHANISM` |
 
 Check network connectivity:
 

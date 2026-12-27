@@ -41,7 +41,7 @@ These events trigger a reconciliation:
 
 - **LocustTest CR events**: create, update, or delete operations
 - **Owned Job status changes**: when the master or worker Job completes or fails
-- **Pod state changes**: when pods enter CrashLoopBackOff, fail to schedule, or encounter errors
+- **Pod state changes**: when a container exits, or a pod can't be scheduled or can't start
 
 A test moves through these phases:
 
@@ -159,7 +159,7 @@ Pods take time to start (scheduling, image pulls, volume mounts), so the control
 
 After the grace period expires, the controller analyzes these pods for:
 
-- **CrashLoopBackOff**: Container repeatedly crashing
+- **CrashLoopBackOff**: A container exited with an error. Locust itself is never restarted
 - **ImagePullBackOff**: Can't pull the specified image
 - **CreateContainerConfigError**: Missing ConfigMap or Secret, or a missing key, that an environment variable refers to
 - **Scheduling errors**: No nodes available, insufficient resources, etc.

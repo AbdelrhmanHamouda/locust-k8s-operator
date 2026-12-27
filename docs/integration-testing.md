@@ -13,7 +13,7 @@ description: How the Locust Kubernetes Operator is tested - Go unit tests, envte
 
 ## Test Structure
 
-Unit and integration tests live next to the code they cover, in the `*_test.go` files of each package under `api/` and `internal/`. The end-to-end suites are in `test/e2e/` and their helpers in `test/utils/`. `config/samples/` has sample CRs.
+Unit and integration tests live next to the code they cover, in the `*_test.go` files of each package under `api/`, `cmd/` and `internal/`. The end-to-end suites are in `test/e2e/` and their helpers in `test/utils/`. `config/samples/` has sample CRs.
 
 ## Running Tests
 
@@ -44,13 +44,10 @@ go tool cover -html=cover.out -o coverage.html
 ### E2E Tests (Kind)
 
 ```bash
-# Run E2E tests (creates Kind cluster automatically)
+# Create a Kind cluster, run the E2E tests and delete the cluster
 make test-e2e
 
-# Run E2E tests with verbose output
-KIND_CLUSTER=locust-test go test ./test/e2e/ -v -ginkgo.v
-
-# Cleanup E2E test cluster
+# Delete the cluster yourself if the tests failed
 make cleanup-test-e2e
 ```
 
@@ -63,12 +60,6 @@ make setup-envtest
 
 # Verify binaries are installed
 ls bin/k8s/
-```
-
-### Test Timeouts
-```bash
-# Increase timeout for slow systems
-go test ./... -v -timeout 10m
 ```
 
 ### Kind Cluster Issues
@@ -109,4 +100,3 @@ Describe("LocustTest Controller", func() {
 1. Add test to `internal/controller/integration_test.go`
 2. Use `k8sClient` for Kubernetes operations
 3. Use `Eventually` for async assertions
-4. Clean up resources in `AfterEach`

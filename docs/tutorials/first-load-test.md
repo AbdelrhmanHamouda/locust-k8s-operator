@@ -142,7 +142,7 @@ Expected output:
 
 ```
 NAME                          READY   STATUS    RESTARTS   AGE
-ecommerce-load-master-xxxxx   1/1     Running   0          25s
+ecommerce-load-master-xxxxx   2/2     Running   0          25s
 ecommerce-load-worker-xxxxx   1/1     Running   0          25s
 ecommerce-load-worker-yyyyy   1/1     Running   0          25s
 ecommerce-load-worker-zzzzz   1/1     Running   0          25s
@@ -150,7 +150,7 @@ ecommerce-load-worker-aaaaa   1/1     Running   0          25s
 ecommerce-load-worker-bbbbb   1/1     Running   0          25s
 ```
 
-You should see 6 pods total: 1 master + 5 workers.
+You should see 6 pods total: 1 master + 5 workers. The master pod has a second container, the metrics exporter.
 
 ## Step 4: Access real-time statistics
 

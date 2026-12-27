@@ -26,7 +26,7 @@ locustPods:
     limits:
       cpu: "1000m"           # Maximum CPU
       memory: "1024Mi"       # Maximum memory
-      ephemeralStorage: 50M  # Prevents runaway disk usage from evicting the pod
+      ephemeralStorage: 50M  # Maximum scratch space. A pod that uses more is evicted
 ```
 
 Install or upgrade the operator:

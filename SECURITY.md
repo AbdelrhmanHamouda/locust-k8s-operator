@@ -17,7 +17,7 @@ Please report vulnerabilities through [GitHub Security Advisories](https://githu
 
 ### Alternative: Private Email
 
-If you prefer email or cannot use GitHub Security Advisories, please contact the project maintainers directly. You can find maintainer contact information in the project's GitHub repository.
+If you prefer email or cannot use GitHub Security Advisories, write to the address in the [Code of Conduct](CODE_OF_CONDUCT.md#enforcement).
 
 ### What to Include
 

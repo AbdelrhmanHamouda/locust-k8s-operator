@@ -1,6 +1,6 @@
 ---
 title: Pull Request Process
-description: How to propose a change to the Locust Kubernetes Operator - discussing it first, tests, commit messages, CI checks and review.
+description: How to propose a change to the Locust Kubernetes Operator - discussing it first, tests, the title, CI checks and review.
 ---
 
 # Pull Request Process
@@ -27,7 +27,7 @@ Please discuss significant changes in an [issue](https://github.com/AbdelrhmanHa
 
 ### Commit Messages
 
-Use the [Conventional Commits](https://www.conventionalcommits.org/) standard. The commit messages decide the content of `CHANGELOG.md` and the next version number. Each commit should be one logical change.
+Pull requests are squash-merged, so the **title of the pull request** becomes the commit on `master`. It decides the content of `CHANGELOG.md` and the next version number. Write the title in the [Conventional Commits](https://www.conventionalcommits.org/) format:
 
 ```
 feat: add support for OpenTelemetry metrics export
