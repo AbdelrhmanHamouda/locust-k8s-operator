@@ -1,3 +1,5 @@
+//go:build e2e
+
 /*
 Copyright 2026.
 
@@ -37,8 +39,6 @@ var (
 	// These variables are useful if CertManager is already installed, avoiding
 	// re-installation and conflicts.
 	skipCertManagerInstall = os.Getenv("CERT_MANAGER_INSTALL_SKIP") == "true"
-	// isCertManagerAlreadyInstalled will be set true when CertManager CRDs be found on the cluster
-	isCertManagerAlreadyInstalled = false
 
 	// projectImage is the name of the image which will be build and loaded
 	// with the code source changes to be tested.
@@ -49,6 +49,9 @@ var (
 // temporary environment to validate project changes with the purposed to be used in CI jobs.
 // The default setup requires Kind, builds/loads the Manager Docker image locally, and installs
 // CertManager.
+//
+// Nothing is removed afterwards: "make test-e2e" deletes the cluster when the tests
+// pass. After a failure it stays, so that you can look at it.
 func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
 	_, _ = fmt.Fprintf(GinkgoWriter, "Starting locust-k8s-operator integration test suite\n")
@@ -68,14 +71,20 @@ var _ = BeforeSuite(func() {
 
 	if !skipCertManagerInstall {
 		By("checking if cert manager is installed already")
-		isCertManagerAlreadyInstalled = utils.IsCertManagerCRDsInstalled()
-		if !isCertManagerAlreadyInstalled {
+		if !utils.IsCertManagerCRDsInstalled() {
 			_, _ = fmt.Fprintf(GinkgoWriter, "Installing CertManager...\n")
 			Expect(utils.InstallCertManager()).To(Succeed(), "Failed to install CertManager")
 		} else {
 			_, _ = fmt.Fprintf(GinkgoWriter, "WARNING: CertManager is already installed. Skipping installation...\n")
 		}
 	}
+
+	// The image tag never changes, so the pod of an earlier run would stay
+	By("removing the operator of an earlier run")
+	cmd = exec.Command("kubectl", "delete", "deployment", "locust-k8s-operator-controller-manager",
+		"-n", namespace, "--ignore-not-found", "--cascade=foreground")
+	_, err = utils.Run(cmd)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to remove the old operator")
 
 	By("deploying the operator (kustomize, webhook-enabled overlay)")
 	//nolint:gosec,lll // Test code with known safe projectImage
@@ -103,18 +112,6 @@ var _ = BeforeSuite(func() {
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to resolve webhook probe manifest")
 	err = utils.WaitForWebhookServing(namespace, probeManifest, 2*time.Minute)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Webhook not serving admission requests")
-})
-
-var _ = AfterSuite(func() {
-	By("undeploying the operator (webhook-enabled overlay)")
-	cmd := exec.Command("make", "undeploy-with-webhook")
-	_, _ = utils.Run(cmd)
-
-	// Teardown CertManager after the suite if not skipped and if it was not already installed
-	if !skipCertManagerInstall && !isCertManagerAlreadyInstalled {
-		_, _ = fmt.Fprintf(GinkgoWriter, "Uninstalling CertManager...\n")
-		utils.UninstallCertManager()
-	}
 })
 
 // printOnFailure prints the state of the cluster if the current spec failed.
