@@ -277,7 +277,7 @@ spec:
 
 ### Scraping Tests without the Prometheus Operator
 
-This job finds the master pods of all tests through their `prometheus.io/*` annotations:
+This job finds the master pods of running tests through their `prometheus.io/*` annotations:
 
 ```yaml
 scrape_configs:
@@ -286,12 +286,14 @@ scrape_configs:
     kubernetes_sd_configs:
       - role: pod
     relabel_configs:
-      # Only pods of tests, because other pods can have the annotation too
+      # Only running pods of tests. Other pods can have the annotation too, and
+      # the pod of a finished test stays
       - source_labels:
           - __meta_kubernetes_pod_label_performance_test_name
           - __meta_kubernetes_pod_annotation_prometheus_io_scrape
+          - __meta_kubernetes_pod_phase
         action: keep
-        regex: .+;true
+        regex: .+;true;Running
       - source_labels:
           - __address__
           - __meta_kubernetes_pod_annotation_prometheus_io_port
