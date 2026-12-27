@@ -17,7 +17,7 @@ The project is actively maintained. If you want to change code, please discuss t
 
 - [Local Development Guide](local-development.md): set up your environment, build the operator and run it on Kind
 - [Testing Guide](integration-testing.md): run and write unit, integration and E2E tests
-- [Pull Request Process](pull-request-process.md): commit messages, and what a pull request needs
+- [Pull Request Process](pull-request-process.md): the title, and what else a pull request needs
 - [How It Works](how_does_it_work.md): architecture overview
 - [Releasing](releasing.md): how maintainers cut a release
 

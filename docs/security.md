@@ -12,25 +12,14 @@ tags:
 
 ## Admission Webhook (Defense in Depth)
 
-The operator ships a v2 ValidatingWebhookConfiguration that enforces
-invariants the reconciler does **not** re-check, including:
+The admission webhook refuses LocustTests with mistakes that would otherwise only show when the test runs. See [what it checks](how_does_it_work.md#validation-webhooks).
 
-- **Reserved secret-mount path conflicts** (`/lotest/src`, `/opt/locust/lib`):
-  prevents a CR author from shadowing operator-injected paths with
-  arbitrary cluster Secrets.
-- **Reserved volume name prefixes** (`secret-*`, `locust-lib`,
-  `<cr>-master`, `<cr>-worker`): prevents overriding operator-managed
-  volume mounts.
-- **DNS-label length** on the CR name.
-- **OpenTelemetry config** validation.
+!!! warning "The webhook is not a security boundary"
+    Whoever can create a LocustTest can run any pod in that namespace and read its Secrets. [Limit who can do that](#user-rbac-for-test-creators), keep other Secrets out of the namespace, and enforce a [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-admission/) there.
 
 ### Off by default
 
-As of chart v2.2.2 the webhook is **disabled by default** (`webhook.enabled=false`).
-The default install does not require cert-manager and does not enforce the
-checks above. If you operate a multi-tenant cluster where users have
-LocustTest write permissions but you do not fully trust them, enable the
-webhook:
+The webhook is off by default (`webhook.enabled=false`), because it needs a TLS certificate. Turn it on to catch mistakes early:
 
 ```yaml
 # values.yaml
@@ -40,10 +29,8 @@ webhook:
     enabled: true   # cert-manager must be pre-installed cluster-wide
 ```
 
-This requires cert-manager. See
-[Helm Deploy → Webhook Configuration](./helm_deploy.md#webhook-configuration-optional)
-for the full set-up. If you trust everyone who can write LocustTests, the
-default is reasonable and saves the cert-manager dependency.
+See [Helm Deploy → Webhook Configuration](./helm_deploy.md#webhook-configuration-optional)
+for the full set-up.
 
 ## Operator RBAC Permissions
 
@@ -118,14 +105,25 @@ rules:
   - apiGroups: ["locust.io"]
     resources: ["locusttests"]
     verbs: ["get", "list", "watch", "create", "delete"]
-  # Create ConfigMaps for test files
+  # Create ConfigMaps for test files. "kubectl apply" patches existing ones
   - apiGroups: [""]
     resources: ["configmaps"]
-    verbs: ["get", "list", "create", "update", "delete"]
-  # View pods for debugging
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # View Jobs, pods, logs and the master Service
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
   - apiGroups: [""]
-    resources: ["pods", "pods/log"]
-    verbs: ["get", "list"]
+    resources: ["pods", "pods/log", "services"]
+    verbs: ["get", "list", "watch"]
+  # "kubectl port-forward", for the Locust web UI. Works for all pods in the namespace
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+  # Optional: "kubectl exec". Gives access to the Secrets of all pods in the namespace
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
   # View events for status monitoring
   - apiGroups: [""]
     resources: ["events"]
@@ -159,7 +157,10 @@ rules:
   - apiGroups: ["locust.io"]
     resources: ["locusttests"]
     verbs: ["get", "list", "watch"]
-  # View pods and logs
+  # View Jobs, pods and logs
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
   - apiGroups: [""]
     resources: ["pods", "pods/log", "events"]
     verbs: ["get", "list", "watch"]
@@ -173,7 +174,7 @@ Kafka credentials from the Helm values are in plain text in the pod spec, unless
 
 ### Secret Rotation
 
-Because tests are immutable, running tests continue to use the secret values they started with. Secret rotation requires recreating the test:
+A running test keeps the old values in its environment variables. To use the new ones, recreate it. This runs the load again:
 
 1. **Update the Secret** in Kubernetes with new credentials:
    ```bash

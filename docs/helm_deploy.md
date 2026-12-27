@@ -133,7 +133,17 @@ When you turn it on, you must provide TLS certs in one of two ways:
    `Secret` into the operator pod.
 2. **Manual**: pre-create a `Secret` named `<fullnameOverride>-webhook-certs`
    (by default `locust-operator-webhook-certs`) with `tls.crt` and `tls.key` keys, then
-   set `webhook.enabled=true` with `webhook.certManager.enabled=false`.
+   set `webhook.enabled=true` with `webhook.certManager.enabled=false`. The certificate
+   must be valid for `<fullnameOverride>-webhook.<namespace>.svc`. After the
+   installation, add your CA so that the API server trusts it:
+
+    ```bash
+    CA=$(base64 < ca.crt | tr -d '\n')
+    kubectl patch validatingwebhookconfiguration locust-operator-validating --type=json \
+      -p "[{\"op\":\"add\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+    kubectl patch crd locusttests.locust.io --type=merge \
+      -p "{\"spec\":{\"conversion\":{\"webhook\":{\"clientConfig\":{\"caBundle\":\"$CA\"}}}}}"
+    ```
 
 | Parameter | Description | Default |
 |---|---|---|
@@ -155,9 +165,8 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
 ```
 
 !!! warning "Switching `webhook.enabled` from `true` to `false`"
-    The CRD's `spec.conversion` block is removed on the upgrade, so any v1
-    LocustTest CRs that haven't already been migrated to v2 become
-    unreadable. [Migrate stored v1 resources
+    LocustTests that are still stored as v1 lose their commands, workers and
+    ConfigMap. [Store them as v2
     first](./migration.md#switching-webhookenabled-from-true-to-false-crd-downgrade).
 
 ### Locust Pod Configuration

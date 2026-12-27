@@ -105,7 +105,7 @@ Check the workers:
 
 1. **Verify worker pods are running**: `kubectl get pods -l performance-test-pod-name=<test-name>-worker`
 2. **Verify master service exists**: `kubectl get svc <test-name>-master`
-3. **Check worker logs**: `kubectl logs <test-name>-worker-<hash>`. Workers should show "Connected to master"
+3. **Check the master logs**: `kubectl logs job/<test-name>-master`. Locust logs `reported as ready` for each worker that has connected. The workers log a successful connection only at debug level
 4. **Verify network connectivity**: Workers connect to the master on port 5557
 
 Workers typically connect within 30-60 seconds after pod startup.
@@ -199,11 +199,9 @@ See [Configure resources](how-to-guides/configuration/configure-resources.md) fo
 
 ### Should I use OpenTelemetry or the metrics sidecar?
 
-**Use OpenTelemetry for new deployments.** It provides traces and metrics without a sidecar container.
+**Use the sidecar, which is the default.** It exports Locust's own statistics for Prometheus, such as the number of users and the failures. Its response time percentiles are always 0, so take those from Locust's own report. See [Metrics & Dashboards](metrics_and_dashboards.md#locust-test-metrics).
 
-Use the sidecar if your monitoring stack doesn't support OTLP, or if you have dashboards built on its Prometheus metrics.
-
-See [Configure OpenTelemetry integration](how-to-guides/observability/configure-opentelemetry.md) for the set-up, which needs a Locust image of your own.
+Use OpenTelemetry if you need traces of the requests that `HttpUser` makes. You then don't get Locust's own statistics. See [Configure OpenTelemetry integration](how-to-guides/observability/configure-opentelemetry.md) for the set-up, which needs a Locust image of your own.
 
 ## Operator Troubleshooting
 
@@ -234,11 +232,10 @@ to `0` to wait indefinitely (not recommended).
 
 Set `webhook.enabled=false` in your Helm values (this is the default for
 fresh installs since v2.2.2). The operator runs without admission
-validation and without a cert-manager dependency. Note: this disables
-both the v2 ValidatingWebhook (schema-checks LocustTest CRs) and the
-v1→v2 ConversionWebhook.
+validation and without a cert-manager dependency. This turns off
+[validation](how_does_it_work.md#validation-webhooks) and the conversion
+between v1 and v2.
 
-If you have any v1-encoded LocustTest objects in etcd, **read the
-[migration guide](./migration.md#switching-webhookenabled-from-true-to-false-crd-downgrade)
-before flipping**. Those objects become unreadable when the conversion
-route is removed, so migrate the data first.
+If the webhook was on, first [make sure that no LocustTest is still stored
+as v1](./migration.md#switching-webhookenabled-from-true-to-false-crd-downgrade).
+Such tests lose their commands, workers and ConfigMap.

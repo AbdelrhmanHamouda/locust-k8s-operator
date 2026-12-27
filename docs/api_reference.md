@@ -342,7 +342,7 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
 | `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |
 | `False` | `SchedulingError` | Pod cannot be scheduled (node affinity, resources) |
-| `False` | `CrashLoopBackOff` | Container repeatedly crashing |
+| `False` | `CrashLoopBackOff` | A container exited with an error. Locust itself is never restarted |
 | `False` | `InitializationError` | Init container failed |
 
 **JobsCreated**

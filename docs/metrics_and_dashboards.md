@@ -89,14 +89,12 @@ scrape_configs:
     kubernetes_sd_configs:
       - role: pod
     relabel_configs:
-      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+      # The port name excludes the collector of the chart, which has the same label
+      - source_labels:
+          - __meta_kubernetes_pod_label_app_kubernetes_io_name
+          - __meta_kubernetes_pod_container_port_name
         action: keep
-        regex: locust-k8s-operator
-      - source_labels: [__address__]
-        action: replace
-        regex: ([^:]+)(?::\d+)?
-        replacement: $1:8080
-        target_label: __address__
+        regex: locust-k8s-operator;metrics
 ```
 
 ### ServiceMonitor (Prometheus Operator)

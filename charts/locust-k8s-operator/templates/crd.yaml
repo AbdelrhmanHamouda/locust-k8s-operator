@@ -685,6 +685,8 @@ spec:
                     description: |-
                       Command is the base command for the master node.
                       The operator appends: --master --master-port=5557 --expect-workers=N
+                      --enable-rebalancing --only-summary, and unless you turn them off
+                      --autostart --autoquit 60.
                     type: string
                   extraArgs:
                     description: ExtraArgs are additional CLI arguments appended to
@@ -775,7 +777,7 @@ spec:
                         type: boolean
                       endpoint:
                         description: |-
-                          Endpoint is the OTel collector endpoint (e.g., "otel-collector:4317").
+                          Endpoint is the URL of the OTel collector (e.g., "http://otel-collector:4317").
                           Required when Enabled is true.
                         type: string
                       extraEnvVars:
@@ -785,8 +787,9 @@ spec:
                         type: object
                       insecure:
                         default: false
-                        description: Insecure skips TLS verification for the collector
-                          connection.
+                        description: |-
+                          Insecure connects to the collector without TLS. It only applies to the grpc
+                          protocol and an endpoint without a scheme.
                         type: boolean
                       protocol:
                         default: grpc

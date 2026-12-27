@@ -34,6 +34,8 @@ const MasterPort = 5557
 type MasterSpec struct {
 	// Command is the base command for the master node.
 	// The operator appends: --master --master-port=5557 --expect-workers=N
+	// --enable-rebalancing --only-summary, and unless you turn them off
+	// --autostart --autoquit 60.
 	// +kubebuilder:validation:Required
 	Command string `json:"command"`
 
@@ -306,7 +308,7 @@ type OpenTelemetryConfig struct {
 	// +kubebuilder:default=false
 	Enabled bool `json:"enabled"`
 
-	// Endpoint is the OTel collector endpoint (e.g., "otel-collector:4317").
+	// Endpoint is the URL of the OTel collector (e.g., "http://otel-collector:4317").
 	// Required when Enabled is true.
 	// +optional
 	Endpoint string `json:"endpoint,omitempty"`
@@ -317,7 +319,8 @@ type OpenTelemetryConfig struct {
 	// +kubebuilder:default=grpc
 	Protocol string `json:"protocol,omitempty"`
 
-	// Insecure skips TLS verification for the collector connection.
+	// Insecure connects to the collector without TLS. It only applies to the grpc
+	// protocol and an endpoint without a scheme.
 	// +optional
 	// +kubebuilder:default=false
 	Insecure bool `json:"insecure,omitempty"`

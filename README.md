@@ -28,19 +28,21 @@ Docs: [abdelrhmanhamouda.github.io/locust-k8s-operator](https://abdelrhmanhamoud
 
 ## At a Glance
 
-The Locust Kubernetes Operator runs Locust in distributed mode on any Kubernetes cluster: one master, as many workers as you ask for, and the wiring between them. It's built for automated runs, so a load test can be started from a CI job and finish with a pass or fail result. Need more load? Add worker replicas.
+You describe a load test as a `LocustTest` custom resource. The operator creates the master, the workers and the Service between them, tracks the run, and tells you whether it passed. For more load, add worker replicas. When you delete the `LocustTest`, its Jobs, pods and Service are removed too.
 
-You describe a load test as a `LocustTest` custom resource. The operator creates the master and worker pods, wires them together, and streams the results wherever you point them. When you delete the `LocustTest`, it removes them again.
+It runs on any cluster with Kubernetes 1.29 or newer.
 
 ## What You Get
 
+**Automation and CI.** Start a test from a pipeline and wait for the result. [Thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/) fail a test that is too slow or has too many errors.
+
 **Observability.** By default, a sidecar exports the metrics of a test for Prometheus. Locust can export traces and metrics with OpenTelemetry instead, which needs [an image with the OpenTelemetry packages](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/#prerequisites).
 
-**Control over placement.** Node affinity, taint tolerations, node selectors, and `runtimeClassName` for sandboxed runtimes such as gVisor or Kata Containers. Master and worker pods take independent resource specs, and CPU limits can be lifted entirely for latency-sensitive runs.
+**Resources and scheduling.** Set resource requests and limits for all tests in the Helm values, or per test. Choose the nodes with node selectors, affinity and tolerations, or a sandboxed runtime such as gVisor with `runtimeClassName`.
 
-**Everything your test needs at runtime.** Inject credentials from Secrets and ConfigMaps as environment variables or file mounts. Mount test data and certificates from PVCs, ConfigMaps, or Secrets, targeted at the master, the workers, or both. Private registries are supported through `imagePullSecrets`.
+**Secrets and volumes.** Pass credentials and configuration from Secrets and ConfigMaps to the test, as environment variables or as files. Mount test data into the master, the workers or both. Images can come from private registries.
 
-**Kafka and AWS MSK** integration for testing event-driven systems, with authentication handled for you.
+**Kafka and AWS MSK.** Test event-driven systems, including clusters that need authentication. This needs [an image with a Kafka client](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-kafka/#prerequisites).
 
 Each test has its own Jobs, pods and Service, so you can run several at once, and an optional TTL removes the Jobs and pods of finished runs. The [features page](https://abdelrhmanhamouda.github.io/locust-k8s-operator/features/) covers the full list.
 
