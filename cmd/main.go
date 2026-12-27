@@ -32,7 +32,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
-	"k8s.io/apimachinery/pkg/util/validation"
+	utilvalidation "k8s.io/apimachinery/pkg/util/validation"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -47,6 +47,7 @@ import (
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/controller"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/validation"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -269,7 +270,7 @@ func cacheOptions(watchNamespace string) (cache.Options, error) {
 	if watchNamespace == "" {
 		return cache.Options{}, nil
 	}
-	if errs := validation.IsDNS1123Label(watchNamespace); len(errs) > 0 {
+	if errs := utilvalidation.IsDNS1123Label(watchNamespace); len(errs) > 0 {
 		return cache.Options{}, fmt.Errorf("%q is not a namespace name: %s", watchNamespace, strings.Join(errs, "; "))
 	}
 	return cache.Options{DefaultNamespaces: map[string]cache.Config{watchNamespace: {}}}, nil
@@ -444,7 +445,7 @@ func registerControllersAndWebhooks(mgr ctrl.Manager, enableWebhooks bool) error
 		if err := (&locustv1.LocustTest{}).SetupWebhookWithManager(mgr); err != nil {
 			return fmt.Errorf("unable to create webhook LocustTest v1: %w", err)
 		}
-		if err := (&locustv2.LocustTest{}).SetupWebhookWithManager(mgr); err != nil {
+		if err := validation.SetupWebhookWithManager(mgr); err != nil {
 			return fmt.Errorf("unable to create webhook LocustTest v2: %w", err)
 		}
 	}

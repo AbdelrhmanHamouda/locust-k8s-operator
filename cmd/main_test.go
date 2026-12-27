@@ -17,12 +17,20 @@ limitations under the License.
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"k8s.io/client-go/rest"
+	"k8s.io/utils/ptr"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/config"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 )
 
 func TestWaitForWebhookCerts_TimesOutWhenAbsent(t *testing.T) {
@@ -79,5 +87,20 @@ func TestApplyEnableWebhooksEnv(t *testing.T) {
 			assert.Equal(t, tt.want, flags.enableWebhooks)
 			assert.Equal(t, tt.wantLogs, logs)
 		})
+	}
+}
+
+func TestRegisterControllersAndWebhooks_ServesWebhooks(t *testing.T) {
+	mgr, err := ctrl.NewManager(&rest.Config{}, ctrl.Options{
+		Scheme:     scheme,
+		Metrics:    metricsserver.Options{BindAddress: "0"},
+		Controller: config.Controller{SkipNameValidation: ptr.To(true)},
+	})
+	require.NoError(t, err)
+	require.NoError(t, registerControllersAndWebhooks(mgr, true))
+
+	for _, path := range []string{"/convert", "/validate-locust-io-v2-locusttest"} {
+		_, pattern := mgr.GetWebhookServer().WebhookMux().Handler(httptest.NewRequest(http.MethodPost, path, nil))
+		assert.Equal(t, path, pattern)
 	}
 }

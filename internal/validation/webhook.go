@@ -14,7 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package v2
+// Package validation has the admission webhook of LocustTest and its rules. The
+// operator checks some of them itself too, because the webhook is optional.
+package validation
 
 import (
 	"context"
@@ -27,32 +29,20 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
+
+	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 )
 
 // log is for logging in this package.
 var locusttestlog = logf.Log.WithName("locusttest-resource")
 
-// Default mount paths of the test files. They cannot be used for secret mounts.
-const (
-	DefaultSrcMountPath = "/lotest/src"
-	DefaultLibMountPath = "/opt/locust/lib"
-)
-
-// Names of the volumes that the operator adds to the pods. Users cannot use them.
-const (
-	// SecretVolumePrefix starts the names of the volumes for env.secretMounts.
-	SecretVolumePrefix = "secret-"
-	// LibVolumeName is the volume for testFiles.libConfigMapRef.
-	LibVolumeName = "locust-lib"
-)
-
-// LocustTestCustomValidator handles validation for LocustTest resources.
-type LocustTestCustomValidator struct{}
+// locustTestCustomValidator handles validation for LocustTest resources.
+type locustTestCustomValidator struct{}
 
 // SetupWebhookWithManager sets up the webhook with the Manager.
-func (r *LocustTest) SetupWebhookWithManager(mgr ctrl.Manager) error {
-	return ctrl.NewWebhookManagedBy(mgr, r).
-		WithValidator(&LocustTestCustomValidator{}).
+func SetupWebhookWithManager(mgr ctrl.Manager) error {
+	return ctrl.NewWebhookManagedBy(mgr, &locustv2.LocustTest{}).
+		WithValidator(&locustTestCustomValidator{}).
 		Complete()
 }
 
@@ -63,16 +53,16 @@ func (r *LocustTest) SetupWebhookWithManager(mgr ctrl.Manager) error {
 // *LocustTest lets the builder decode into the concrete type, so the old
 // runtime.Object type assertions — and the "expected LocustTest but got %T"
 // error path they guarded — are enforced by the compiler instead.
-var _ admission.Validator[*LocustTest] = &LocustTestCustomValidator{}
+var _ admission.Validator[*locustv2.LocustTest] = &locustTestCustomValidator{}
 
 // ValidateCreate implements admission.Validator.
-func (v *LocustTestCustomValidator) ValidateCreate(ctx context.Context, lt *LocustTest) (admission.Warnings, error) {
+func (v *locustTestCustomValidator) ValidateCreate(ctx context.Context, lt *locustv2.LocustTest) (admission.Warnings, error) {
 	locusttestlog.Info("validate create", "name", lt.Name)
 	return validateLocustTest(lt)
 }
 
 // ValidateUpdate implements admission.Validator.
-func (v *LocustTestCustomValidator) ValidateUpdate(ctx context.Context, oldLt, newLt *LocustTest) (admission.Warnings, error) {
+func (v *locustTestCustomValidator) ValidateUpdate(ctx context.Context, oldLt, newLt *locustv2.LocustTest) (admission.Warnings, error) {
 	locusttestlog.Info("validate update", "name", newLt.Name)
 	if !newLt.DeletionTimestamp.IsZero() {
 		// Only finalizers are left to remove. A test that was created while the
@@ -83,13 +73,13 @@ func (v *LocustTestCustomValidator) ValidateUpdate(ctx context.Context, oldLt, n
 }
 
 // ValidateDelete implements admission.Validator.
-func (v *LocustTestCustomValidator) ValidateDelete(ctx context.Context, lt *LocustTest) (admission.Warnings, error) {
+func (v *locustTestCustomValidator) ValidateDelete(ctx context.Context, lt *locustv2.LocustTest) (admission.Warnings, error) {
 	locusttestlog.Info("validate delete", "name", lt.Name)
 	return nil, nil
 }
 
 // validateSecretMounts checks that secret mount paths don't conflict with reserved paths.
-func validateSecretMounts(lt *LocustTest) error {
+func validateSecretMounts(lt *locustv2.LocustTest) error {
 	if lt.Spec.Env == nil {
 		return nil
 	}
@@ -98,7 +88,7 @@ func validateSecretMounts(lt *LocustTest) error {
 
 	for _, sm := range lt.Spec.Env.SecretMounts {
 		for _, reserved := range reservedPaths {
-			if PathConflicts(sm.MountPath, reserved) {
+			if pathConflicts(sm.MountPath, reserved) {
 				return fmt.Errorf(
 					"secretMount path %q conflicts with reserved path %q; "+
 						"operator uses this path for test files",
@@ -112,8 +102,8 @@ func validateSecretMounts(lt *LocustTest) error {
 
 // getReservedPaths returns the paths that are reserved by the operator.
 // It dynamically calculates based on testFiles configuration.
-func getReservedPaths(lt *LocustTest) []string {
-	files := ptr.Deref(lt.Spec.TestFiles, TestFilesConfig{})
+func getReservedPaths(lt *locustv2.LocustTest) []string {
+	files := ptr.Deref(lt.Spec.TestFiles, locustv2.TestFilesConfig{})
 	srcPath, libPath := files.MountPaths()
 
 	var paths []string
@@ -130,9 +120,9 @@ func getReservedPaths(lt *LocustTest) []string {
 	return paths
 }
 
-// PathConflicts checks if two paths would conflict.
+// pathConflicts checks if two paths would conflict.
 // Conflict occurs if one path is a prefix of the other.
-func PathConflicts(path1, path2 string) bool {
+func pathConflicts(path1, path2 string) bool {
 	// As the kubelet sees them, and without the slash at the end that only "/" has then
 	p1 := strings.TrimSuffix(path.Clean("/"+path1), "/")
 	p2 := strings.TrimSuffix(path.Clean("/"+path2), "/")
@@ -144,8 +134,8 @@ func PathConflicts(path1, path2 string) bool {
 }
 
 // validateLocustTest runs all validation checks.
-func validateLocustTest(lt *LocustTest) (admission.Warnings, error) {
-	for _, validate := range []func(*LocustTest) error{
+func validateLocustTest(lt *locustv2.LocustTest) (admission.Warnings, error) {
+	for _, validate := range []func(*locustv2.LocustTest) error{
 		validateCRName,
 		validateSecretMounts,
 		validateVolumes,
@@ -163,7 +153,7 @@ func validateLocustTest(lt *LocustTest) (admission.Warnings, error) {
 // validateCRName validates that the CR name won't cause generated resource names to exceed K8s limits.
 // Kubernetes resource names (including Jobs) must be <= 63 characters (DNS label limit).
 // The operator generates names like "{cr-name}-worker", so we need to ensure total length fits.
-func validateCRName(lt *LocustTest) error {
+func validateCRName(lt *locustv2.LocustTest) error {
 	const maxNameSuffixLen = 7 // "-worker" is the longest suffix
 	const maxK8sNameLen = 63   // Kubernetes DNS label limit
 
@@ -179,7 +169,7 @@ func validateCRName(lt *LocustTest) error {
 }
 
 // validateOTelConfig validates OpenTelemetry configuration.
-func validateOTelConfig(lt *LocustTest) error {
+func validateOTelConfig(lt *locustv2.LocustTest) error {
 	if otelCfg := lt.EnabledOTel(); otelCfg != nil && otelCfg.Endpoint == "" {
 		return errors.New("observability.openTelemetry.endpoint is required when OpenTelemetry is enabled")
 	}
@@ -187,7 +177,7 @@ func validateOTelConfig(lt *LocustTest) error {
 }
 
 // validateVolumes checks for volume name and mount path conflicts.
-func validateVolumes(lt *LocustTest) error {
+func validateVolumes(lt *locustv2.LocustTest) error {
 	volumeNames := map[string]bool{}
 	for _, vol := range lt.Spec.Volumes {
 		if err := validateVolumeName(lt, vol.Name); err != nil {
@@ -199,7 +189,7 @@ func validateVolumes(lt *LocustTest) error {
 	reservedPaths := getReservedPaths(lt)
 	for _, mount := range lt.Spec.VolumeMounts {
 		for _, reserved := range reservedPaths {
-			if PathConflicts(mount.MountPath, reserved) {
+			if pathConflicts(mount.MountPath, reserved) {
 				return fmt.Errorf("volumeMount path %q conflicts with reserved path %q", mount.MountPath, reserved)
 			}
 		}
@@ -214,22 +204,22 @@ func validateVolumes(lt *LocustTest) error {
 }
 
 // validateVolumeName checks if a volume name conflicts with operator-managed names.
-func validateVolumeName(lt *LocustTest, name string) error {
+func validateVolumeName(lt *locustv2.LocustTest, name string) error {
 	// Check for reserved prefix
-	if strings.HasPrefix(name, SecretVolumePrefix) {
-		return fmt.Errorf("volume name %q uses reserved prefix %q", name, SecretVolumePrefix)
+	if strings.HasPrefix(name, locustv2.SecretVolumePrefix) {
+		return fmt.Errorf("volume name %q uses reserved prefix %q", name, locustv2.SecretVolumePrefix)
 	}
 
 	// Check for lib volume name
-	if name == LibVolumeName {
+	if name == locustv2.LibVolumeName {
 		return fmt.Errorf("volume name %q is reserved by the operator", name)
 	}
 
 	// Check for CR-based names. These must be built with GeneratedNodeName —
 	// the operator names its ConfigMap volume after the sanitized node name, so
 	// comparing against the raw CR name misses the conflict for dotted CR names.
-	masterName := GeneratedNodeName(lt.Name, NodeModeMaster)
-	workerName := GeneratedNodeName(lt.Name, NodeModeWorker)
+	masterName := locustv2.GeneratedNodeName(lt.Name, locustv2.NodeModeMaster)
+	workerName := locustv2.GeneratedNodeName(lt.Name, locustv2.NodeModeWorker)
 	if name == masterName || name == workerName {
 		return fmt.Errorf("volume name %q conflicts with operator-generated name", name)
 	}

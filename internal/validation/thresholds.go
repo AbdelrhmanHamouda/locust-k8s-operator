@@ -14,52 +14,26 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package v2
+package validation
 
 import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
+	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/locustargs"
 )
-
-// What the operator adds to the master pod of a test with thresholds. A test
-// that has them cannot use these names itself.
-const (
-	// AnnotationThresholds holds the limits, as JSON.
-	AnnotationThresholds = "locust.io/thresholds"
-	// AnnotationThresholdsScript holds the script that checks them.
-	AnnotationThresholdsScript = "locust.io/thresholds-script"
-	// ThresholdsVolumeName is the volume that turns the annotations into files.
-	ThresholdsVolumeName = "locust-operator"
-	// ThresholdsMountPath is where the Locust container of the master has them.
-	ThresholdsMountPath = "/locust-operator"
-)
-
-// ParsePercentage returns the ratio that a string such as "1.5%" stands for.
-func ParsePercentage(text string) (float64, error) {
-	number, isPercentage := strings.CutSuffix(text, "%")
-	// Moving the decimal point gives the same number as a division of the
-	// counts. Dividing the result by 100 would not always do so.
-	ratio, err := strconv.ParseFloat(number+"e-2", 64)
-	if !isPercentage || err != nil || !(ratio >= 0 && ratio <= 1) {
-		return 0, fmt.Errorf("%q is not a percentage from 0%% to 100%%", text)
-	}
-	return ratio, nil
-}
 
 // ValidateThresholds returns an error if the thresholds of a test cannot be
 // checked. The webhook uses it, and the operator does too, because the webhook
 // is optional.
-func ValidateThresholds(lt *LocustTest) error {
+func ValidateThresholds(lt *locustv2.LocustTest) error {
 	if lt.Spec.Thresholds == nil {
 		return nil
 	}
-	for _, check := range []func(*LocustTest) error{
+	for _, check := range []func(*locustv2.LocustTest) error{
 		validateLimits, validateLocustfileArgument, validateThresholdNames, validateThresholdPaths,
 	} {
 		if err := check(lt); err != nil {
@@ -71,9 +45,9 @@ func ValidateThresholds(lt *LocustTest) error {
 
 // validateLimits repeats the rules of the CRD, in case the cluster has an
 // incomplete one.
-func validateLimits(lt *LocustTest) error {
+func validateLimits(lt *locustv2.LocustTest) error {
 	limits := lt.Spec.Thresholds
-	if *limits == (ThresholdsConfig{}) {
+	if *limits == (locustv2.ThresholdsConfig{}) {
 		return errors.New("thresholds needs at least one of p50, p95, p99 and failureRatio")
 	}
 	for _, limit := range limits.Durations() {
@@ -82,7 +56,7 @@ func validateLimits(lt *LocustTest) error {
 		}
 	}
 	if limits.FailureRatio != "" {
-		if _, err := ParsePercentage(limits.FailureRatio); err != nil {
+		if _, err := locustv2.ParsePercentage(limits.FailureRatio); err != nil {
 			return fmt.Errorf("thresholds.failureRatio: %w", err)
 		}
 	}
@@ -91,7 +65,7 @@ func validateLimits(lt *LocustTest) error {
 
 // validateLocustfileArgument checks that the operator can add its script to the
 // files that Locust loads on the master.
-func validateLocustfileArgument(lt *LocustTest) error {
+func validateLocustfileArgument(lt *locustv2.LocustTest) error {
 	err := locustargs.CheckLocustfile(masterArgs(&lt.Spec.Master))
 	switch {
 	case errors.Is(err, locustargs.ErrNoLocustfile):
@@ -104,26 +78,26 @@ func validateLocustfileArgument(lt *LocustTest) error {
 }
 
 // masterArgs returns what the spec adds to the command line of the master.
-func masterArgs(master *MasterSpec) []string {
+func masterArgs(master *locustv2.MasterSpec) []string {
 	// The operator puts its own options between the two
 	return slices.Concat(locustargs.Split(master.Command), []string{"--master"}, master.ExtraArgs)
 }
 
-func validateThresholdNames(lt *LocustTest) error {
-	for _, name := range []string{AnnotationThresholds, AnnotationThresholdsScript} {
+func validateThresholdNames(lt *locustv2.LocustTest) error {
+	for _, name := range []string{locustv2.AnnotationThresholds, locustv2.AnnotationThresholdsScript} {
 		if _, taken := lt.Spec.Master.Annotations[name]; taken {
 			return fmt.Errorf("annotation %q in master.annotations is reserved for thresholds", name)
 		}
 	}
 	for _, vol := range lt.Spec.Volumes {
-		if vol.Name == ThresholdsVolumeName {
+		if vol.Name == locustv2.ThresholdsVolumeName {
 			return fmt.Errorf("volume name %q is reserved for thresholds", vol.Name)
 		}
 	}
 	return nil
 }
 
-func validateThresholdPaths(lt *LocustTest) error {
+func validateThresholdPaths(lt *locustv2.LocustTest) error {
 	paths := map[string][]string{}
 	if files := lt.Spec.TestFiles; files != nil {
 		paths["testFiles"] = []string{files.SrcMountPath, files.LibMountPath}
@@ -139,9 +113,9 @@ func validateThresholdPaths(lt *LocustTest) error {
 
 	for _, kind := range []string{"testFiles", "secretMount", "volumeMount"} {
 		for _, path := range paths[kind] {
-			if path != "" && PathConflicts(path, ThresholdsMountPath) {
+			if path != "" && pathConflicts(path, locustv2.ThresholdsMountPath) {
 				return fmt.Errorf("%s path %q conflicts with %q, which is reserved for thresholds",
-					kind, path, ThresholdsMountPath)
+					kind, path, locustv2.ThresholdsMountPath)
 			}
 		}
 	}

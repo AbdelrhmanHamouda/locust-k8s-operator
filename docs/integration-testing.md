@@ -31,6 +31,7 @@ go test ./... -v
 # Run specific package tests
 go test ./internal/resources/... -v
 go test ./internal/controller/... -v
+go test ./internal/validation/... -v
 go test ./api/v2/... -v
 
 # Run specific test by name

@@ -93,7 +93,7 @@ func WorkerStartupTimedOut(job *batchv1.Job) bool {
 // masterReadinessProbe succeeds once Locust listens for workers.
 func masterReadinessProbe() *corev1.Probe {
 	return &corev1.Probe{
-		ProbeHandler:  corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(masterPort)}},
+		ProbeHandler:  corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(locustv2.MasterPort)}},
 		PeriodSeconds: masterProbePeriodSeconds,
 	}
 }

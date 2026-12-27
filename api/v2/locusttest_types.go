@@ -18,10 +18,17 @@ package v2
 
 import (
 	"cmp"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+// MasterPort is where the master listens for workers.
+const MasterPort = 5557
 
 // MasterSpec defines master node configuration.
 type MasterSpec struct {
@@ -116,6 +123,10 @@ const (
 	StartupPolicyMasterReady StartupPolicy = "MasterReady"
 )
 
+// DefaultStartupTimeout is how long workers wait for the master if the test
+// does not say so.
+const DefaultStartupTimeout = 5 * time.Minute
+
 // WorkerStartupConfig defines when the workers of a test start.
 // +kubebuilder:validation:XValidation:rule="!has(self.timeout) || (has(self.policy) && self.policy == 'MasterReady')",message="timeout needs the policy MasterReady"
 type WorkerStartupConfig struct {
@@ -138,6 +149,11 @@ type WorkerStartupConfig struct {
 	Timeout *metav1.Duration `json:"timeout,omitempty"`
 }
 
+// WaitsForMaster reports whether the workers start only once the master is ready.
+func (w *WorkerSpec) WaitsForMaster() bool {
+	return w.Startup != nil && w.Startup.Policy == StartupPolicyMasterReady
+}
+
 // TestFilesConfig defines test file mounting configuration.
 type TestFilesConfig struct {
 	// ConfigMapRef is the name of the ConfigMap containing locustfile(s).
@@ -158,6 +174,12 @@ type TestFilesConfig struct {
 	// +kubebuilder:default="/opt/locust/lib"
 	LibMountPath string `json:"libMountPath,omitempty"`
 }
+
+// Default mount paths of the test files. They cannot be used for secret mounts.
+const (
+	DefaultSrcMountPath = "/lotest/src"
+	DefaultLibMountPath = "/opt/locust/lib"
+)
 
 // MountPaths returns where the test files and the library files are mounted.
 func (t *TestFilesConfig) MountPaths() (src, lib string) {
@@ -363,6 +385,18 @@ type DurationLimit struct {
 // set, in the order of the API.
 func (t *ThresholdsConfig) Durations() []DurationLimit {
 	return []DurationLimit{{"p50", t.P50}, {"p95", t.P95}, {"p99", t.P99}}
+}
+
+// ParsePercentage returns the ratio that a string such as "1.5%" stands for.
+func ParsePercentage(text string) (float64, error) {
+	number, isPercentage := strings.CutSuffix(text, "%")
+	// Moving the decimal point gives the same number as a division of the
+	// counts. Dividing the result by 100 would not always do so.
+	ratio, err := strconv.ParseFloat(number+"e-2", 64)
+	if !isPercentage || err != nil || !(ratio >= 0 && ratio <= 1) {
+		return 0, fmt.Errorf("%q is not a percentage from 0%% to 100%%", text)
+	}
+	return ratio, nil
 }
 
 // TestResults are the figures of a finished test, over all of its requests.
