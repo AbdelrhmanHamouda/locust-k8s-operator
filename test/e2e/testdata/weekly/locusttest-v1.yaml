@@ -1,0 +1,11 @@
+# The operator 1.x only accepts names with a dot
+apiVersion: locust.io/v1
+kind: LocustTest
+metadata:
+  name: e2e.v1
+spec:
+  image: locustio/locust:2.48.0
+  masterCommandSeed: "-f /lotest/src/locustfile.py --users 1 --run-time 5s"
+  workerCommandSeed: "-f /lotest/src/locustfile.py"
+  workerReplicas: 1
+  configMap: e2e-load

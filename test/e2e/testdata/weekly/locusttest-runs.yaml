@@ -1,0 +1,18 @@
+# Runs until it is deleted or told to quit
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-runs
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1"
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load

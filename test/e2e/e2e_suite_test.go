@@ -47,21 +47,23 @@ var (
 
 	// E2E_INSTALL is the label of the specs to run. With "helm", the operator comes from
 	// the Helm chart with its default values. With "any-install", nothing is installed:
-	// the cluster already has an operator with its webhook. If it is empty, the operator
-	// comes from the Kustomize overlay with the webhook, and all specs without the label
-	// "helm" run.
+	// the cluster already has an operator with its webhook. The specs of a weekly
+	// scenario, such as "webhook", install it themselves. If it is empty, the operator
+	// comes from the Kustomize overlay with the webhook, and all specs run that are
+	// neither for Helm nor weekly.
 	install = os.Getenv("E2E_INSTALL")
 )
 
 const (
 	labelHelm       = "helm"
 	labelAnyInstall = "any-install"
+	labelWeekly     = "weekly"
 )
 
 // TestE2E runs the end-to-end (e2e) test suite for the project. These tests execute in an isolated,
 // temporary environment to validate project changes with the purposed to be used in CI jobs.
 // The default setup requires Kind, builds/loads the Manager Docker image locally, and installs
-// CertManager. With E2E_INSTALL=helm, it needs Helm instead of CertManager.
+// CertManager. With E2E_INSTALL, it needs Helm instead of CertManager.
 //
 // Nothing is removed afterwards: the make target deletes the cluster when the tests
 // pass. After a failure it stays, so that you can look at it.
@@ -69,7 +71,7 @@ func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
 	_, _ = fmt.Fprintf(GinkgoWriter, "Starting locust-k8s-operator integration test suite\n")
 	suiteConfig, reporterConfig := GinkgoConfiguration()
-	suiteConfig.LabelFilter = cmp.Or(install, "!"+labelHelm)
+	suiteConfig.LabelFilter = cmp.Or(install, "!"+labelHelm+" && !"+labelWeekly)
 	suiteConfig.FailOnEmpty = true
 	RunSpecs(t, "e2e suite", suiteConfig, reporterConfig)
 }
@@ -95,7 +97,9 @@ var _ = BeforeSuite(func() {
 	}
 
 	if install == labelHelm {
-		installChart()
+		helmChart("install")
+	}
+	if install != "" {
 		return
 	}
 

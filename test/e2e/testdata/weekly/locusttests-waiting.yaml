@@ -1,0 +1,83 @@
+# A Secret is missing
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-no-secret
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1"
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+  env:
+    secretRefs:
+      - name: e2e-missing
+---
+# The image doesn't exist
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-no-image
+spec:
+  image: locustio/locust:does-not-exist
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1"
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+---
+# The worker needs more memory than it may have
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-out-of-memory
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/memory.py --users 1"
+    resources:
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/memory.py"
+    replicas: 1
+    resources:
+      requests:
+        cpu: 50m
+      limits:
+        memory: 256Mi
+  testFiles:
+    configMapRef: e2e-load
+---
+# Waits until somebody starts it
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-no-autostart
+spec:
+  image: locustio/locust:2.48.0
+  master:
+    command: "-f /lotest/src/locustfile.py"
+    autostart: false
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load

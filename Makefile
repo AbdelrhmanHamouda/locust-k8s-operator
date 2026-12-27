@@ -123,7 +123,7 @@ setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
 
 # The image they build needs DeepCopy code that fits api/
 ifndef E2E_IMAGE
-test-e2e test-e2e-helm: generate
+test-e2e test-e2e-helm test-e2e-weekly: generate
 endif
 
 .PHONY: test-e2e
@@ -134,6 +134,12 @@ test-e2e: setup-test-e2e ## Run the e2e tests. Expected an isolated environment 
 .PHONY: test-e2e-helm
 test-e2e-helm: setup-test-e2e ## Run the e2e tests for the Helm chart with its default values. Needs a new Kind cluster.
 	E2E_INSTALL=helm KIND_CLUSTER=$(KIND_CLUSTER) go test -tags e2e ./test/e2e/ -v -ginkgo.v -ginkgo.timeout 10m -timeout 11m
+	$(MAKE) cleanup-test-e2e
+
+.PHONY: test-e2e-weekly
+test-e2e-weekly: setup-test-e2e ## Run one scenario of the weekly e2e tests, such as SCENARIO=webhook. Needs a new Kind cluster.
+	@[ -n "$(SCENARIO)" ] || { echo "Set SCENARIO to a label in test/e2e/weekly_e2e_test.go" >&2; exit 1; }
+	E2E_INSTALL=$(SCENARIO) KIND_CLUSTER=$(KIND_CLUSTER) go test -tags e2e ./test/e2e/ -v -ginkgo.v -ginkgo.timeout 11m -timeout 12m
 	$(MAKE) cleanup-test-e2e
 
 .PHONY: cleanup-test-e2e

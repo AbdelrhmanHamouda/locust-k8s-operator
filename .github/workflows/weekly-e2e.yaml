@@ -1,0 +1,53 @@
+name: 📅 Weekly tests
+
+# Scenarios that are too long or too rare for every pull request. Each needs a cluster of
+# its own. They are the specs with the label "weekly" in test/e2e/weekly_e2e_test.go.
+#
+# Start this by hand before you tag a release. If a scheduled run fails, GitHub sends a
+# mail to the person who last changed the schedule here.
+on:
+  schedule:
+    # Run weekly on Monday at 05:07 UTC
+    - cron: '7 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'test/e2e/weekly_e2e_test.go'
+      - 'test/e2e/helm_e2e_test.go' # has the helpers
+      - 'test/e2e/testdata/weekly/**'
+      - '.github/workflows/weekly-e2e.yaml'
+
+# A new push cancels the run for the last one, but only in a pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  weekly:
+    name: 📅 ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Upgrade from the last 1.x chart
+            scenario: migration
+          - name: Webhook with an own certificate
+            scenario: webhook
+          - name: Prometheus Operator
+            scenario: prometheus
+          - name: OpenTelemetry, Kafka and tests that can't work
+            scenario: settings
+    steps:
+      - name: 📥 Clone the code
+        uses: actions/checkout@v7
+
+      - name: ☸️ Create Kind cluster with the operator image
+        uses: ./.github/actions/kind-cluster
+
+      - name: 🎯 Run the scenario
+        run: make test-e2e-weekly SCENARIO=${{ matrix.scenario }}

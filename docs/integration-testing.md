@@ -53,6 +53,9 @@ make test-e2e-helm
 # Install nothing, and test the operator in the current cluster. It needs its webhook
 E2E_INSTALL=any-install go test -tags e2e ./test/e2e/ -v -ginkgo.v
 
+# One of the scenarios that CI runs every week: migration, webhook, prometheus or settings
+make test-e2e-weekly SCENARIO=webhook
+
 # Delete the cluster yourself if the tests failed
 make cleanup-test-e2e
 ```
