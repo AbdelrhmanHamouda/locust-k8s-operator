@@ -153,7 +153,7 @@ make uninstall
         host = "https://example.com"
         @task
         def hello(self):
-            self.client.get("/")
+            self.client.get("/", timeout=10)
     '
 
     # Apply a sample LocustTest CR

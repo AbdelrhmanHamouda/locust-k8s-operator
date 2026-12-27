@@ -27,6 +27,19 @@ There is one exception. If you edit the spec after the operator has created the 
 
 Delete the LocustTest and apply the same file again. To keep the earlier runs, give each one its own name instead, for example `my-test-01` and `my-test-02`.
 
+If you changed the test script, [update its ConfigMap first](#i-changed-my-locustfile-but-the-test-runs-the-old-one).
+
+### I changed my locustfile, but the test runs the old one
+
+The pods read the script from the ConfigMap, not from your file. Update the ConfigMap, then delete the test and create it again:
+
+```bash
+kubectl create configmap my-test-scripts --from-file=test.py=./test.py \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl delete locusttest my-test
+kubectl apply -f locusttest.yaml
+```
+
 ## Scaling
 
 ### What's the maximum number of workers?

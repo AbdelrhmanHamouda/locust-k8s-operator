@@ -124,7 +124,7 @@ class DemoUser(HttpUser):
 
     @task
     def get_homepage(self):
-        self.client.get("/")
+        self.client.get("/", timeout=10)
 EOF
 
 kubectl create configmap demo-test --from-file=demo_test.py
@@ -236,6 +236,9 @@ sed "s/name: demo$/name: ${TEST_NAME}/" demo.yaml | kubectl apply -f -
 kubectl wait "locusttest/${TEST_NAME}" \
   --for=condition=TestCompleted --timeout=15m
 
+# Say why, then fail unless the test passed
+kubectl get locusttest "${TEST_NAME}" \
+  -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
 PHASE=$(kubectl get locusttest "${TEST_NAME}" -o jsonpath='{.status.phase}')
 [ "$PHASE" = "Succeeded" ]
 ```

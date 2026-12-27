@@ -138,6 +138,10 @@ subjects:
   - kind: User
     name: jane.doe
     apiGroup: rbac.authorization.k8s.io
+  # For a pipeline: kubectl create serviceaccount load-test-ci -n performance-testing
+  - kind: ServiceAccount
+    name: load-test-ci
+    namespace: performance-testing
 roleRef:
   kind: Role
   name: locusttest-creator
