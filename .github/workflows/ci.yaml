@@ -68,6 +68,12 @@ jobs:
               exit 1
             }
 
+      # test/docs renders the values in the docs
+      - name: 🌊 Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v3.22.0
+
       - name: ✅ Run tests
         run: make test
 

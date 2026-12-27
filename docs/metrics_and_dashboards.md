@@ -56,7 +56,7 @@ service:
       exporters: [otlphttp]
 ```
 
-The Helm chart can [deploy a collector](helm_deploy.md#opentelemetry-collector-optional) for you.
+The Helm chart can [deploy a collector](helm_deploy.md#opentelemetry-collector-optional) for you, but you have to configure where it sends the data.
 
 ---
 

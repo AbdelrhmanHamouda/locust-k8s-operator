@@ -1,5 +1,5 @@
-# Runs the thresholds script of the operator in a real Locust master with a real
-# worker. The normal CI skips these tests, because they need Locust.
+# Runs the thresholds script of the operator, and scripts and options from the docs,
+# in a real Locust master. The normal CI skips these tests, because they need Locust.
 # The docs promise Locust 2.11.0 or later, so this tests the oldest and the latest
 # version. The weekly run is there because a new version of Locust can break the
 # script without a change in this repository.
@@ -12,6 +12,12 @@ on:
       - 'internal/locustargs/**'
       - 'internal/resources/**'
       - 'internal/validation/**'
+      - 'test/utils/docs.go'
+      # Pages with scripts and options that the tests run
+      - 'docs/how-to-guides/configuration/set-thresholds.md'
+      - 'docs/how-to-guides/scaling/scale-workers.md'
+      - 'docs/tutorials/ci-cd-integration.md'
+      - 'docs/tutorials/first-load-test.md'
       - '.github/workflows/locust-versions.yaml'
   schedule:
     # Run weekly on Monday at 05:23 UTC
