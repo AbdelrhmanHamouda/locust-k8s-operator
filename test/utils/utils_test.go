@@ -55,6 +55,12 @@ func TestIsWebhookUnavailable(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "CA not injected into the CRD yet",
+			err: `conversion webhook for locust.io/v1, Kind=LocustTest failed: Post "https://svc:443/convert": ` +
+				`tls: failed to verify certificate: x509: certificate signed by unknown authority`,
+			want: true,
+		},
+		{
 			name: "webhook answered with a rejection",
 			err: `"kubectl apply -f x.yaml" failed with error "Error from server (Forbidden): ` +
 				`admission webhook \"vlocusttest-v2.kb.io\" denied the request: ` +

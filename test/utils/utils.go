@@ -227,10 +227,11 @@ func WaitForWebhookReady(namespace, serviceName string, timeout string) error {
 // get an admission response from the webhook, as opposed to the webhook
 // answering with a rejection. These are transient during startup.
 var webhookUnavailableMarkers = []string{
-	"connection refused",       // TLS listener not accepting yet
-	"connection reset by peer", // listener came up mid-handshake
-	"no endpoints available",   // Service has no ready backend yet
-	"tls: internal error",      // serving cert not injected yet
+	"connection refused",                      // TLS listener not accepting yet
+	"connection reset by peer",                // listener came up mid-handshake
+	"no endpoints available",                  // Service has no ready backend yet
+	"tls: internal error",                     // serving cert not injected yet
+	"certificate signed by unknown authority", // CA not injected yet
 	"context deadline exceeded",
 	"i/o timeout",
 	"EOF",
@@ -253,7 +254,8 @@ func isWebhookUnavailable(err error) bool {
 	}
 	// Not a failure to reach the webhook.
 	if !strings.Contains(msg, "failed calling webhook") &&
-		!strings.Contains(msg, "failed to call webhook") {
+		!strings.Contains(msg, "failed to call webhook") &&
+		!strings.Contains(msg, "conversion webhook for") {
 		return false
 	}
 	for _, marker := range webhookUnavailableMarkers {

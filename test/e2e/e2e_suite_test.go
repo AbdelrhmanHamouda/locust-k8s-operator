@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -46,13 +45,18 @@ var (
 	//   suite builds one and loads it.
 	projectImage = cmp.Or(os.Getenv("E2E_IMAGE"), "example.com/locust-k8s-operator:v0.0.1")
 
-	// E2E_INSTALL=helm installs the operator with the Helm chart and its default values,
-	// and runs the specs with the label "helm". Otherwise it comes from the Kustomize
-	// overlay with the webhook, and all other specs run.
-	installWithHelm = os.Getenv("E2E_INSTALL") == "helm"
+	// E2E_INSTALL is the label of the specs to run. With "helm", the operator comes from
+	// the Helm chart with its default values. With "any-install", nothing is installed:
+	// the cluster already has an operator with its webhook. If it is empty, the operator
+	// comes from the Kustomize overlay with the webhook, and all specs without the label
+	// "helm" run.
+	install = os.Getenv("E2E_INSTALL")
 )
 
-const labelHelm = "helm"
+const (
+	labelHelm       = "helm"
+	labelAnyInstall = "any-install"
+)
 
 // TestE2E runs the end-to-end (e2e) test suite for the project. These tests execute in an isolated,
 // temporary environment to validate project changes with the purposed to be used in CI jobs.
@@ -65,15 +69,19 @@ func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
 	_, _ = fmt.Fprintf(GinkgoWriter, "Starting locust-k8s-operator integration test suite\n")
 	suiteConfig, reporterConfig := GinkgoConfiguration()
-	suiteConfig.LabelFilter = "!" + labelHelm
-	if installWithHelm {
-		suiteConfig.LabelFilter = labelHelm
-	}
+	suiteConfig.LabelFilter = cmp.Or(install, "!"+labelHelm)
 	suiteConfig.FailOnEmpty = true
 	RunSpecs(t, "e2e suite", suiteConfig, reporterConfig)
 }
 
 var _ = BeforeSuite(func() {
+	if install == labelAnyInstall {
+		// It is there if the tests ran before
+		_, _ = utils.Run(exec.Command("kubectl", "create", "namespace", namespace))
+		waitForWebhook()
+		return
+	}
+
 	if os.Getenv("E2E_IMAGE") == "" {
 		By("building the manager(Operator) image")
 		//nolint:gosec,lll // Test code with known safe projectImage
@@ -86,7 +94,7 @@ var _ = BeforeSuite(func() {
 		ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the manager(Operator) image into Kind")
 	}
 
-	if installWithHelm {
+	if install == labelHelm {
 		installChart()
 		return
 	}
@@ -130,12 +138,18 @@ var _ = BeforeSuite(func() {
 	// An endpoint address only means the pod passed its readiness probe on the
 	// health port; the webhook's TLS listener starts separately. Probe the
 	// admission path itself so specs cannot race the webhook coming up.
-	By("waiting for the webhook to serve admission requests")
-	probeManifest, err := filepath.Abs(filepath.Join("testdata", "v2", "locusttest-basic.yaml"))
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to resolve webhook probe manifest")
-	err = utils.WaitForWebhookServing(namespace, probeManifest, 2*time.Minute)
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Webhook not serving admission requests")
+	waitForWebhook()
 })
+
+// waitForWebhook waits until the webhook accepts a v2 test and converts a v1 test.
+func waitForWebhook() {
+	GinkgoHelper()
+	By("waiting for the webhook to serve admission and conversion requests")
+	for _, manifest := range []string{"v2/locusttest-basic.yaml", "v1/locusttest-finishes.yaml"} {
+		err := utils.WaitForWebhookServing(namespace, "test/e2e/testdata/"+manifest, 2*time.Minute)
+		Expect(err).NotTo(HaveOccurred(), "Webhook not serving requests for %s", manifest)
+	}
+}
 
 // printOnFailure prints the state of the cluster if the current spec failed.
 // The kubectl commands in more are run in the namespace of the operator.
