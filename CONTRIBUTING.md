@@ -29,8 +29,8 @@ These jobs run on every pull request:
 
 | Job | Workflow | What it runs |
 | --- | --- | --- |
-| `build-go` | `ci.yaml` | Tests of the release scripts, linter, `make build`, `make test` |
-| `lint-test-helm` | `ci.yaml` | `ct lint`, a test of the deprecated v1 values, and `ct install` on Kind with each values file in `charts/locust-k8s-operator/ci/`: defaults, namespaced role, webhook with cert-manager. Then it runs a `LocustTest` with the namespaced role |
+| `build-go` | `ci.yaml` | Tests of the release scripts, linter, `make build` with a check that the generated files and the chart's copy of the CRD are up to date, `make test` |
+| `lint-test-helm` | `ci.yaml` | `ct lint`, a test of the deprecated v1 values and the disruption budget, and `ct install` on Kind with each values file in `charts/locust-k8s-operator/ci/`: defaults, namespaced role, webhook with cert-manager. Then it runs a `LocustTest` with the namespaced role |
 | `docs-test` | `ci.yaml` | `mkdocs build --strict` |
 | `security-scan` | `ci.yaml` | Trivy scan of the operator image, fails on CRITICAL and HIGH |
 | `test-e2e` | `go-test-e2e.yml` | `go mod tidy` check, then `make test-e2e` on Kind. The suite deploys with `make deploy-with-webhook`, not with Helm |

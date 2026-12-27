@@ -14,7 +14,14 @@ metadata:
     {{- include "locust-k8s-operator.labels" . | nindent 4 }}
 spec:
   maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable | default 1 }}
+  # Pods that aren't ready protect nothing, so they must not block a drain
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       {{- include "locust-k8s-operator.selectorLabels" . | nindent 6 }}
+    # The collector pods have the same labels, plus this one
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: NotIn
+        values: [otel-collector]
 {{- end }}

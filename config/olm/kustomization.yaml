@@ -1,8 +1,8 @@
 # OLM overlay, consumed by config/manifests to generate the OperatorHub bundle
 # (`make bundle`). Not meant to be applied to a cluster directly.
 #
-# It's a sibling of config/default-webhook rather than a child, for the same
-# load-restriction reason documented there. The differences from that overlay:
+# It doesn't build on ../default, for the reason given in config/default-webhook.
+# The differences from that overlay:
 #
 #   - No ../certmanager and no cert-manager CA-injection replacements. OLM
 #     generates the webhook serving cert itself, mounts it at
@@ -40,14 +40,6 @@ patches:
   target:
     kind: Deployment
     name: controller-manager
-- path: leader_election_role_patch.yaml
-  target:
-    kind: Role
-    name: leader-election-role
-- path: webhook_service_patch.yaml
-  target:
-    kind: Service
-    name: webhook-service
 
 # `make bundle` sets this to BUNDLE_OPERATOR_IMG for the build and restores it
 # afterwards. The value here only matters for a plain `kustomize build`.

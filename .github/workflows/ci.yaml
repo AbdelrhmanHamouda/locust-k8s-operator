@@ -50,6 +50,25 @@ jobs:
       - name: 🛠️ Build
         run: make build
 
+      # make build regenerates them
+      - name: 🧬 Check that generated files are up to date
+        run: |
+          git diff
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "::error::Generated or formatted files are out of date. Run 'make manifests generate fmt' and commit the result."
+            exit 1
+          fi
+
+      # The copy has a few lines for Helm. Without them it must be the same.
+      - name: 🧬 Check the copy of the CRD in the chart
+        run: |
+          sed '/^{{- if/,/^{{- end }}/d' charts/locust-k8s-operator/templates/crd.yaml |
+            diff config/crd/bases/locust.io_locusttests.yaml - || {
+              echo "::error::charts/locust-k8s-operator/templates/crd.yaml is out of date. Copy the changes from config/crd/bases/."
+              exit 1
+            }
+
       - name: ✅ Run tests
         run: make test
 
@@ -99,7 +118,7 @@ jobs:
       - name: 🔎 Run chart-testing (lint)
         run: ct lint --target-branch ${{ github.event.repository.default_branch }} --config .github/ct.yaml
 
-      - name: 🧪 Test deprecated v1 values
+      - name: 🧪 Test deprecated v1 values and disruption budget
         run: hack/chart-legacy-values_test.sh
 
       - name: ⛵ Create kind cluster

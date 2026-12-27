@@ -18,8 +18,11 @@ Get started:
   kubectl port-forward -n {{ .Release.Namespace }} job/<test-name>-master 8089:8089
 {{- if .Values.webhook.enabled }}
 
-Webhook: ENABLED (requires cert-manager)
+Webhook: ENABLED
+{{- if .Values.webhook.certManager.enabled }} (requires cert-manager)
   kubectl get certificate {{ include "locust-k8s-operator.fullname" . }}-serving-cert -n {{ .Release.Namespace }}
+{{- else }} (requires the Secret {{ include "locust-k8s-operator.fullname" . }}-webhook-certs, and your CA in the webhook and the CRD)
+{{- end }}
 {{- end }}
 {{- if .Values.otelCollector.enabled }}
 

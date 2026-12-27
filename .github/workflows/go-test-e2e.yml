@@ -12,9 +12,12 @@ on:
       - 'api/**'
       - 'internal/**'
       - 'test/**'
+      - 'config/**'
       - 'go.mod'
       - 'go.sum'
       - 'Makefile'
+      - 'Dockerfile'
+      - '.dockerignore'
       - '.github/workflows/**'
       - '.github/kind-config.yaml'
   # Deliberately NOT path-filtered. '🎯 Run E2E Tests' is a required status
