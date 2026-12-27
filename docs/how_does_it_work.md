@@ -149,7 +149,7 @@ The operator has a **validating webhook** that checks create and update requests
 
 ### How Pod Watching Works
 
-The Jobs own the pods, not the LocustTest (`LocustTest → Job → Pod`). When a pod changes, the controller follows the owners up to the LocustTest and reconciles it.
+The Jobs own the pods, not the LocustTest (`LocustTest → Job → Pod`). When a pod changes, the controller reconciles the test that the pod's label `performance-test-name` names.
 
 Only pods that the Jobs of the test control count. Others are ignored, even if they have the label `performance-test-name` of the test.
 

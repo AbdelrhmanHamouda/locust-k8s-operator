@@ -32,6 +32,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/config"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
@@ -44,15 +45,29 @@ func TestCacheOptions(t *testing.T) {
 	opts, err := cacheOptions("")
 	require.NoError(t, err)
 	assert.Empty(t, opts.DefaultNamespaces, "without the flag the operator watches all namespaces")
+	assertOnlyPodsAreFiltered(t, opts)
 
 	opts, err = cacheOptions("load-tests")
 	require.NoError(t, err)
 	assert.Len(t, opts.DefaultNamespaces, 1)
 	assert.Contains(t, opts.DefaultNamespaces, "load-tests")
+	assertOnlyPodsAreFiltered(t, opts)
 
 	for _, invalid := range []string{"a,b", "*", " load-tests"} {
 		_, err = cacheOptions(invalid)
 		assert.ErrorContains(t, err, "is not a namespace name", "%q", invalid)
+	}
+}
+
+// Jobs and Services must not be filtered: the operator's own Jobs don't have the
+// label, nor do Services from before 2.4.
+func assertOnlyPodsAreFiltered(t *testing.T, opts cache.Options) {
+	t.Helper()
+	assert.Nil(t, opts.DefaultLabelSelector)
+	require.Len(t, opts.ByObject, 1)
+	for obj, byObject := range opts.ByObject {
+		assert.IsType(t, &corev1.Pod{}, obj)
+		assert.Equal(t, "performance-test-name", byObject.Label.String())
 	}
 }
 
@@ -79,6 +94,11 @@ func TestWatchNamespace_HandlesOnlyThatNamespace(t *testing.T) {
 	role := &rbacv1.ClusterRole{}
 	require.NoError(t, yaml.Unmarshal(manifest, role))
 	require.NoError(t, admin.Create(t.Context(), role))
+
+	t.Run("only pods of tests are cached", func(t *testing.T) {
+		checkCachesOnlyPodsOfTests(t, adminConfig, admin)
+	})
+
 	roleRef := rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: role.Name}
 
 	for _, tc := range []struct {
@@ -105,6 +125,44 @@ func TestWatchNamespace_HandlesOnlyThatNamespace(t *testing.T) {
 			require.NoError(t, err)
 			checkHandlesOnlyOwnNamespace(t, admin, operator.Config(), binding, own, other)
 		})
+	}
+}
+
+func checkCachesOnlyPodsOfTests(t *testing.T, cluster *rest.Config, admin client.Client) {
+	ctx := t.Context()
+	for _, namespace := range []string{"pods-1", "pods-2"} {
+		require.NoError(t, admin.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: namespace}}))
+		for name, labels := range map[string]map[string]string{
+			"foreign": {"app": "shop"},
+			"of-test": {"performance-test-name": "demo"},
+		} {
+			require.NoError(t, admin.Create(ctx, &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Labels: labels},
+				Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "main", Image: "busybox"}}},
+			}))
+		}
+	}
+
+	for watchNamespace, want := range map[string][]string{
+		"":       {"pods-1/of-test", "pods-2/of-test"},
+		"pods-1": {"pods-1/of-test"},
+	} {
+		opts, err := cacheOptions(watchNamespace)
+		require.NoError(t, err)
+		opts.Scheme = scheme
+		pods, err := cache.New(cluster, opts)
+		require.NoError(t, err)
+		go func() { _ = pods.Start(ctx) }()
+		require.True(t, pods.WaitForCacheSync(ctx))
+
+		// The first read waits until the cache has all the pods it selects.
+		list := &corev1.PodList{}
+		require.NoError(t, pods.List(ctx, list))
+		got := make([]string, 0, len(list.Items))
+		for _, pod := range list.Items {
+			got = append(got, pod.Namespace+"/"+pod.Name)
+		}
+		assert.ElementsMatch(t, want, got, "--watch-namespace=%q", watchNamespace)
 	}
 }
 

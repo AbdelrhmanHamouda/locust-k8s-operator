@@ -100,6 +100,8 @@ annotations:
       description: The status says why a test failed, and connectedWorkers counts workers that are ready
     - kind: changed
       description: Built with Go 1.27.5, the Kubernetes 1.37 client libraries and controller-runtime 0.25.3
+    - kind: changed
+      description: The operator keeps only the pods of tests in memory, not all pods of the cluster, and can no longer delete Services
     - kind: fixed
       description: k8s.clusterRole.enabled=false works. The operator then handles only the tests in its own namespace
     - kind: fixed
