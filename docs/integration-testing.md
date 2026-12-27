@@ -17,7 +17,7 @@ Unit and integration tests live next to the code they cover, in the `*_test.go` 
 
 ## Running Tests
 
-You need Go, and for the end-to-end tests also Docker and Kind. Those of the chart need Helm too. See [Local Development](local-development.md#prerequisites).
+You need Go, and for the end-to-end tests also Docker, Kind and Helm. See [Local Development](local-development.md#prerequisites).
 
 ### Unit & Integration Tests (envtest)
 

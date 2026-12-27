@@ -1,0 +1,35 @@
+name: Build the operator image
+description: Builds the image of this checkout with ko, like release.yaml does, and loads it into Docker.
+inputs:
+  image:
+    description: Name and tag of the image. Not those of a published one, so that nothing can pull it instead.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: 🔢 Read tool versions
+      id: versions
+      shell: bash
+      run: hack/tool-versions.sh >> "$GITHUB_OUTPUT"
+
+    # A key is never overwritten, so the first job that saves it decides what is in
+    # it. With .ko.yaml in the key, only jobs that build the image share this one. The
+    # default key belongs to the build-go job.
+    - name: 🔧 Setup Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache-dependency-path: |
+          go.mod
+          .ko.yaml
+
+    - name: 🛠️ Install ko
+      uses: ko-build/setup-ko@v0.10
+      with:
+        version: ${{ steps.versions.outputs.ko }}
+
+    - name: 🐳 Build image
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: make docker-build IMG="$IMAGE" KO="$(command -v ko)"

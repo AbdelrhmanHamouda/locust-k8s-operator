@@ -1,4 +1,3 @@
-# The image is the one of the quickstart, so that it is pulled once.
 ---
 # Ends by itself
 apiVersion: locust.io/v2
@@ -6,7 +5,7 @@ kind: LocustTest
 metadata:
   name: e2e-ttl
 spec:
-  image: locustio/locust:2.43.3
+  image: locustio/locust:2.48.0
   master:
     command: "-f /lotest/src/locustfile.py --users 1 --run-time 5s"
     autoquit:
@@ -28,7 +27,7 @@ kind: LocustTest
 metadata:
   name: e2e-job-deleted
 spec:
-  image: locustio/locust:2.43.3
+  image: locustio/locust:2.48.0
   master:
     command: "-f /lotest/src/locustfile.py --users 1 --run-time 10m"
     autoquit:
@@ -50,7 +49,7 @@ kind: LocustTest
 metadata:
   name: e2e-evicted
 spec:
-  image: locustio/locust:2.43.3
+  image: locustio/locust:2.48.0
   master:
     command: "-f /lotest/src/locustfile.py --users 1 --run-time 10m"
     autoquit:
@@ -72,7 +71,7 @@ kind: LocustTest
 metadata:
   name: e2e-quit
 spec:
-  image: locustio/locust:2.43.3
+  image: locustio/locust:2.48.0
   master:
     command: "-f /lotest/src/locustfile.py --users 1 --run-time 10m"
     autoquit:
@@ -98,7 +97,7 @@ kind: LocustTest
 metadata:
   name: e2e-worker-crash
 spec:
-  image: locustio/locust:2.43.3
+  image: locustio/locust:2.48.0
   master:
     command: "-f /lotest/src/locustfile.py --users 2 --spawn-rate 2 --run-time 10m"
     resources: &resources
@@ -121,7 +120,7 @@ kind: LocustTest
 metadata:
   name: e2e-requests-fail
 spec:
-  image: locustio/locust:2.43.3
+  image: locustio/locust:2.48.0
   master:
     command: "-f /lotest/src/locustfile.py --users 1 --run-time 5s"
     autoquit:

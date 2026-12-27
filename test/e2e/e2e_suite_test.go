@@ -95,7 +95,8 @@ var _ = BeforeSuite(func() {
 		By("checking if cert manager is installed already")
 		if !utils.IsCertManagerCRDsInstalled() {
 			_, _ = fmt.Fprintf(GinkgoWriter, "Installing CertManager...\n")
-			Expect(utils.InstallCertManager()).To(Succeed(), "Failed to install CertManager")
+			_, err := utils.Run(exec.Command("make", "cert-manager"))
+			Expect(err).NotTo(HaveOccurred(), "Failed to install CertManager")
 		} else {
 			_, _ = fmt.Fprintf(GinkgoWriter, "WARNING: CertManager is already installed. Skipping installation...\n")
 		}

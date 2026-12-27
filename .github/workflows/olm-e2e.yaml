@@ -13,8 +13,8 @@ name: 🧩 OLM install test
 # The path filter lists the inputs of the bundle, the operator image and the
 # install: the Go sources (the kubebuilder markers in internal/ and cmd/ shape
 # the bundle too), .ko.yaml, config/ (CRD, RBAC, webhooks, manager args, the
-# OLM overlay, the samples and the scorecard config), the kind config, which
-# has the node image, the Makefile and this file. This is not
+# OLM overlay, the samples and the scorecard config), the version of ko, the
+# Makefile and this file. This is not
 # a required status check, so a pull request that doesn't touch these paths
 # simply doesn't get it (unlike the E2E job, see go-test-e2e.yml). If it is
 # ever made required, drop the filter for the same reason.
@@ -37,7 +37,7 @@ on:
       - 'PROJECT'
       - '.ko.yaml'
       - 'Makefile'
-      - '.github/kind-config.yaml'
+      - 'hack/tools.Dockerfile'
       - '.github/workflows/olm-e2e.yaml'
   workflow_dispatch:
     inputs:
@@ -55,6 +55,12 @@ on:
         description: OLM channel the bundle goes to.
         required: true
         type: string
+
+# A new push cancels the run for the last one, but only in a pull request. Any other run,
+# also one that release.yaml starts, has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -99,6 +105,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: | # as in .github/actions/build-image
+            go.mod
+            .ko.yaml
 
       # bin/ holds controller-gen, kustomize and operator-sdk. The key changes
       # whenever one of their pinned versions in the Makefile does.
@@ -114,20 +123,12 @@ jobs:
           path: bin
           key: ${{ steps.tools.outputs.key }}
 
-      # Same pinned node image as the E2E job. kind-action only wires up its
-      # registry when it writes the kind config itself, so the image is
-      # passed on its own instead of through .github/kind-config.yaml.
-      - name: 🔎 Read kind node image
-        id: kind
-        run: echo "image=$(yq '.nodes[0].image' .github/kind-config.yaml)" >> "$GITHUB_OUTPUT"
-
       # The registry image comes from Google's Docker Hub mirror: an
       # unauthenticated pull from Docker Hub can hit its rate limit.
       - name: ☸️ Create Kind cluster with a local registry
-        uses: helm/kind-action@v1.15.1
+        uses: helm/kind-action@v1.15.2
         with:
           cluster_name: locust-olm-e2e
-          node_image: ${{ steps.kind.outputs.image }}
           registry: true
           registry_image: mirror.gcr.io/library/registry:2
           wait: 120s
@@ -153,11 +154,15 @@ jobs:
       - name: 📦 Install OLM ${{ env.OLM_VERSION }}
         run: bin/operator-sdk olm install --version "$OLM_VERSION" --timeout 5m
 
+      - name: 🔢 Read tool versions
+        id: versions
+        run: hack/tool-versions.sh >> "$GITHUB_OUTPUT"
+
       - name: 🔧 Setup ko
         if: env.RELEASE_VERSION == ''
         uses: ko-build/setup-ko@v0.10
         with:
-          version: v0.19.2 # Keep in sync with release.yaml
+          version: ${{ steps.versions.outputs.ko }}
 
       - name: 🐳 Build operator image
         if: env.RELEASE_VERSION == ''
@@ -231,7 +236,10 @@ jobs:
           exit 1
 
       - name: 🧪 Create test namespace
-        run: kubectl create namespace "$TEST_NAMESPACE"
+        run: |
+          kubectl create namespace "$TEST_NAMESPACE"
+          # Dependabot updates the image of the sample
+          echo "LOCUST_IMAGE=$(yq .spec.image config/samples/locust_v2_locusttest_quickstart.yaml)" >> "$GITHUB_ENV"
 
       # The secret mount below passes the CRD schema and is only rejected by
       # the operator's validating webhook, so the request has to reach the
@@ -241,13 +249,13 @@ jobs:
       # server hasn't picked up the new webhook configuration yet.
       - name: ✅ Validating webhook rejects an invalid LocustTest
         run: |
-          cat > "$RUNNER_TEMP/invalid.yaml" <<'EOF'
+          cat > "$RUNNER_TEMP/invalid.yaml" <<EOF
           apiVersion: locust.io/v2
           kind: LocustTest
           metadata:
             name: webhook-reject
           spec:
-            image: locustio/locust:2.43.1
+            image: ${LOCUST_IMAGE}
             master:
               command: "--locustfile /lotest/src/locustfile.py"
             worker:
@@ -277,13 +285,13 @@ jobs:
       # back in both versions goes through the conversion webhook each way.
       - name: ✅ Conversion webhook converts v1 to v2
         run: |
-          kubectl apply -n "$TEST_NAMESPACE" -f - <<'EOF'
+          kubectl apply -n "$TEST_NAMESPACE" -f - <<EOF
           apiVersion: locust.io/v1
           kind: LocustTest
           metadata:
             name: conversion-v1
           spec:
-            image: locustio/locust:2.43.1
+            image: ${LOCUST_IMAGE}
             masterCommandSeed: "--locustfile /lotest/src/locustfile.py"
             workerCommandSeed: "--locustfile /lotest/src/locustfile.py"
             workerReplicas: 3

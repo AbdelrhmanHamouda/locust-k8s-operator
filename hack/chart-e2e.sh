@@ -1,23 +1,29 @@
 #!/usr/bin/env bash
-# Runs tests with the chart installed in two ways: with a Role for one namespace, and
-# with the webhook and a certificate from cert-manager. "make test-e2e-helm" covers the
-# default values.
-# Needs a cluster with cert-manager, without the chart, and with the operator image on
-# its nodes. Arguments go to helm install.
-# Usage: hack/chart-e2e.sh [helm install arguments]
+# Installs the chart with each values file in its ci directory: the default values, a Role
+# for one namespace, and the webhook with a certificate from cert-manager. Runs tests with
+# the last two. "make test-e2e-helm" runs them with the default values.
+# Needs a cluster with cert-manager, without the chart, and with the image on its nodes.
+# Usage: hack/chart-e2e.sh <image>:<tag>
 set -euo pipefail
 
+image=${1:?usage: hack/chart-e2e.sh <image>:<tag>}
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 chart=charts/locust-k8s-operator
 testdata=test/e2e/testdata
-helm_args=("$@")
+
+for file in "$chart"/ci/*; do
+  grep -q "^install .* ${file##*/}\$" hack/chart-e2e.sh || {
+    echo "FAIL: hack/chart-e2e.sh does not install the chart with $file" >&2
+    exit 1
+  }
+done
 
 show_state() {
   [ $? -ne 0 ] || return 0
   set +e
   kubectl get locusttests -A -o yaml
   kubectl get events -A --sort-by=.lastTimestamp
-  for namespace in locust-namespaced locust-webhook; do
+  for namespace in locust-default locust-namespaced locust-webhook; do
     kubectl -n "$namespace" describe pods
     kubectl -n "$namespace" logs -l app.kubernetes.io/instance=locust-operator --prefix --tail=-1
     kubectl -n "$namespace" logs -l managed-by=locust-k8s-operator --all-containers --prefix --tail=100
@@ -44,7 +50,15 @@ retry() {
 install() {
   echo "--- $2"
   helm install locust-operator "$chart" --namespace "$1" --create-namespace \
-    --values "$chart/ci/$2" --wait --timeout 3m ${helm_args[@]+"${helm_args[@]}"}
+    --values "$chart/ci/$2" --wait --timeout 3m \
+    --set image.repository="${image%:*}",image.tag="${image##*:}",image.pullPolicy=Never
+}
+
+# uninstall NAMESPACE, in the order that docs/helm_deploy.md gives, because the CRD goes
+# with the chart
+uninstall() {
+  kubectl delete locusttests --all --all-namespaces --timeout=1m
+  helm uninstall locust-operator --namespace "$1" --wait --timeout 2m
 }
 
 # expect_success NAMESPACE NAME
@@ -54,6 +68,9 @@ expect_success() {
   phase=$(kubectl -n "$1" get locusttests.v2.locust.io "$2" -o jsonpath='{.status.phase}')
   [ "$phase" = Succeeded ] || fail "$2 is $phase"
 }
+
+install locust-default default-values.yaml
+uninstall locust-default
 
 install locust-namespaced namespaced-role-values.yaml
 kubectl create namespace other
@@ -66,10 +83,7 @@ expect_success locust-namespaced e2e-thresholds-passed
 status=$(kubectl -n other get locusttest e2e-thresholds-passed -o jsonpath='{.status}')
 jobs=$(kubectl -n other get jobs -o name)
 [ -z "$status$jobs" ] || fail "the test in another namespace was not ignored: $status $jobs"
-
-# In the order that docs/helm_deploy.md gives, because the CRD goes with the chart
-kubectl delete locusttests --all --all-namespaces --timeout=1m
-helm uninstall locust-operator --namespace locust-namespaced --wait --timeout 2m
+uninstall locust-namespaced
 
 install locust-webhook webhook-enabled-values.yaml
 # The API server may need a moment to reach the webhook
