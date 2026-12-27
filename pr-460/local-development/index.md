@@ -81,11 +81,11 @@ make vet
 ### Running Locally
 
 ```bash
-# Run the operator locally against your current kubeconfig cluster
-make run
-
-# Install CRDs into the cluster
+# Install the CRD into the cluster of your current kubeconfig
 make install
+
+# Run the operator against it. There is no webhook, so v1 tests are refused
+make run
 
 # Uninstall CRDs from the cluster
 make uninstall
@@ -176,8 +176,7 @@ The documentation is in the `docs/` directory and is built with [MkDocs](https:/
 
 ```bash
 # Install MkDocs, the theme and the plugins used by mkdocs.yml
-pip install mkdocs-material mkdocs-git-revision-date-localized-plugin \
-  mkdocs-minify-plugin mkdocs-llmstxt
+pip install -r docs/requirements.txt
 
 # Serve documentation locally
 mkdocs serve
