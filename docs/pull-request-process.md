@@ -18,7 +18,7 @@ Please discuss significant changes in an [issue](https://github.com/AbdelrhmanHa
 3. **Run the linter and the tests**:
    ```bash
    make ci          # Linter, unit and integration tests
-   make test-e2e    # E2E tests (requires Docker and Kind)
+   make test-e2e    # E2E tests (requires Docker, Kind and Helm)
    ```
 
 4. **Push your branch** to your fork and open a pull request. A maintainer reviews it, may ask for changes, and merges it once it's approved and all checks pass.

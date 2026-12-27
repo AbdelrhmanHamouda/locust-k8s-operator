@@ -65,7 +65,7 @@ We allow time for users to update before full public disclosure.
 
 - **The next release**: Trivy scans an image built from the code, on every push to `master`, every day, and on pull requests that change the dependencies or the base image. The check fails on a CRITICAL or HIGH vulnerability. It isn't a required check, because a new CVE can fail it without any change to the code
 - **The current release**: Trivy scans the published `latest` image every day. One GitHub issue lists its vulnerabilities from MEDIUM up for as long as there are any, and gets a comment for a new CRITICAL or HIGH one
-- **Every week**: Dependabot updates Go modules, Docker base images and GitHub Actions
+- **Every week**: Dependabot updates Go modules, GitHub Actions, and the tools and images that the tests use
 
 The results of the scans are in the [GitHub Security tab](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/code-scanning).
 
@@ -86,7 +86,7 @@ The fix is a new release of the image and the chart. The release notes mention i
 
 Release images are built with [ko](https://ko.build/) on `cgr.dev/chainguard/static`, which is set in `.ko.yaml`. The base isn't pinned to a digest, so each release picks up the current one. If the daily scan finds a vulnerability in the base of a published image, a new release fixes it once the base has the fix.
 
-The `Dockerfile` is only for local builds. It uses `gcr.io/distroless/static:nonroot`, also without a digest.
+`make docker-build` builds the same image locally.
 
 ### False Positive Management
 

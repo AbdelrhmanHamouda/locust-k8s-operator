@@ -1,7 +1,4 @@
-# ct install scenario: webhook + cert-manager path.
-# Requires cert-manager to be installed in the cluster BEFORE `ct install`
-# runs (the workflow installs it as a pre-step). This scenario validates that
-# the original 9ae57702 readyz fix still works end-to-end.
+# The webhook with a certificate from cert-manager, which the cluster needs to have.
 webhook:
   enabled: true
   certManager:

@@ -3,7 +3,7 @@ kind: LocustTest
 metadata:
   name: e2e-master-ready
 spec:
-  image: locustio/locust:latest
+  image: locustio/locust:2.48.0
   master:
     command: "-f /lotest/src/locustfile.py --users 2 --spawn-rate 2 --run-time 5s"
     autoquit:

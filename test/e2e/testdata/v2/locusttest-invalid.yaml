@@ -8,6 +8,6 @@ spec:
   worker:
     replicas: 0
     command: "-f /lotest/src/locustfile.py"
-  image: locustio/locust:latest
+  image: locustio/locust:2.48.0
   testFiles:
     configMapRef: e2e-test-configmap

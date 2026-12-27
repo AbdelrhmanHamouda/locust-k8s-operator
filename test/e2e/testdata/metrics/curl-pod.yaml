@@ -1,0 +1,24 @@
+# Reads the metrics of the operator with the token of the operator's service account
+apiVersion: v1
+kind: Pod
+metadata:
+  name: curl-metrics
+spec:
+  serviceAccountName: locust-k8s-operator-controller-manager
+  restartPolicy: Never
+  containers:
+    - name: curl
+      image: curlimages/curl:8.24.0
+      command: ["/bin/sh", "-c"]
+      args:
+        - >-
+          curl -v -k -H "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)"
+          https://locust-k8s-operator-controller-manager-metrics-service:8443/metrics
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault

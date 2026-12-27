@@ -24,6 +24,11 @@ on:
     - cron: '23 5 * * 1'
   workflow_dispatch: # Allow manual trigger
 
+# A new push cancels the run for the last one, but only in a pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -54,6 +59,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false # nearly 300 MB for each pull request, and hardly used again
 
       - name: 🐍 Set up Python
         uses: actions/setup-python@v7

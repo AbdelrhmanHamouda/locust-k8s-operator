@@ -5,7 +5,7 @@ kind: LocustTest
 metadata:
   name: e2e-operator-gone
 spec:
-  image: locustio/locust:2.43.3
+  image: locustio/locust:2.48.0
   master:
     command: "-f /lotest/src/locustfile.py --users 1 --run-time 40s"
     autoquit:

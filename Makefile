@@ -97,11 +97,12 @@ tidy: ## Run go mod tidy
 
 .PHONY: test
 test: manifests generate fmt vet setup-envtest ## Run tests.
-	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" go test ./... -coverprofile cover.out.tmp
+	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use -i $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" go test ./... -coverprofile cover.out.tmp
 	@grep -v -E '(zz_generated|test/utils)' cover.out.tmp > cover.out
 	@rm -f cover.out.tmp
 
-# The e2e tests install cert-manager. CERT_MANAGER_INSTALL_SKIP=true skips that.
+# The e2e tests install cert-manager if the cluster has none. CERT_MANAGER_INSTALL_SKIP=true
+# skips that.
 # E2E_IMAGE is an operator image that the cluster already has. By default, they build one.
 KIND_CLUSTER ?= locust-k8s-operator-test-e2e
 
@@ -120,9 +121,14 @@ setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
 	esac
 	@$(KIND) export kubeconfig --name $(KIND_CLUSTER) # makes it the current context
 
+# The image they build needs DeepCopy code that fits api/
+ifndef E2E_IMAGE
+test-e2e test-e2e-helm: generate
+endif
+
 .PHONY: test-e2e
-test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Expected an isolated environment using Kind.
-	KIND_CLUSTER=$(KIND_CLUSTER) go test -tags e2e ./test/e2e/ -v -ginkgo.v -timeout 20m
+test-e2e: setup-test-e2e ## Run the e2e tests. Expected an isolated environment using Kind.
+	KIND_CLUSTER=$(KIND_CLUSTER) go test -tags e2e ./test/e2e/ -v -ginkgo.v -ginkgo.timeout 10m -timeout 11m
 	$(MAKE) cleanup-test-e2e
 
 .PHONY: test-e2e-helm
@@ -157,9 +163,19 @@ build: manifests generate fmt vet ## Build manager binary.
 run: manifests generate fmt vet ## Run a controller from your host.
 	go run ./cmd --enable-webhooks=false
 
+# The same build as in release.yaml, but for the architecture of this machine: without
+# --platform, ko builds for linux/amd64, on Apple Silicon too. It goes through a file
+# because "ko build --local" ignores CONTAINER_TOOL and Docker contexts.
 .PHONY: docker-build
-docker-build: ## Build docker image with the manager.
-	$(CONTAINER_TOOL) build -t ${IMG} .
+docker-build: ko ## Build docker image with the manager.
+	@set -e ;\
+	repo='$(IMG)'; tag=latest ;\
+	case "$${repo##*/}" in *:*) tag="$${repo##*:}"; repo="$${repo%:*}" ;; esac ;\
+	tarball="$$(mktemp)" ;\
+	trap 'rm -f "$$tarball"' EXIT ;\
+	KO_DOCKER_REPO="$$repo" $(KO) build ./cmd --push=false --tarball="$$tarball" --bare --tags="$$tag" \
+		--platform="linux/$$(go env GOARCH)" ;\
+	$(CONTAINER_TOOL) load -i "$$tarball"
 
 .PHONY: docker-push
 docker-push: ## Push docker image with the manager.
@@ -189,6 +205,12 @@ deploy-with-webhook: manifests kustomize ## Deploy controller WITH admission web
 	cd config/manager && $(KUSTOMIZE) edit set image controller=${IMG}
 	$(KUSTOMIZE) build config/default-webhook | $(KUBECTL) apply -f -
 
+.PHONY: cert-manager
+cert-manager: ## Install cert-manager with Helm. deploy-with-webhook needs it.
+	helm upgrade --install cert-manager cert-manager --repo https://charts.jetstack.io \
+		--version $(CERT_MANAGER_VERSION) --namespace cert-manager --create-namespace \
+		--set crds.enabled=true --wait --timeout 5m
+
 .PHONY: undeploy
 undeploy: kustomize ## Undeploy controller from the K8s cluster specified in ~/.kube/config. Call with ignore-not-found=true to ignore resource not found errors during deletion.
 	$(KUSTOMIZE) build config/default | $(KUBECTL) delete --ignore-not-found=$(ignore-not-found) -f -
@@ -210,15 +232,20 @@ KUSTOMIZE ?= $(LOCALBIN)/kustomize
 CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
 ENVTEST ?= $(LOCALBIN)/setup-envtest
 GOLANGCI_LINT = $(LOCALBIN)/golangci-lint
+KO ?= $(LOCALBIN)/ko
 
 ## Tool Versions
+# The ones that workflows need too are in hack/tools.Dockerfile. Dependabot updates them.
+tool-version = $(shell hack/tool-versions.sh | sed -n 's/^$(1)=//p')
+CERT_MANAGER_VERSION ?= $(call tool-version,cert-manager)
+GOLANGCI_LINT_VERSION ?= $(call tool-version,golangci-lint)
+KO_VERSION ?= $(call tool-version,ko)
 KUSTOMIZE_VERSION ?= v5.8.2
 CONTROLLER_TOOLS_VERSION ?= v0.22.0
 # The controller-runtime release branch in go.mod, e.g. release-0.20
 ENVTEST_VERSION ?= $(shell go list -m -f "{{ .Version }}" sigs.k8s.io/controller-runtime | awk -F'[v.]' '{printf "release-%d.%d", $$2, $$3}')
 # The Kubernetes minor version of k8s.io/api in go.mod, e.g. 1.31
 ENVTEST_K8S_VERSION ?= $(shell go list -m -f "{{ .Version }}" k8s.io/api | awk -F'[v.]' '{printf "1.%d", $$3}')
-GOLANGCI_LINT_VERSION ?= v2.14.0
 
 .PHONY: kustomize
 kustomize: $(KUSTOMIZE) ## Download kustomize locally if necessary.
@@ -233,10 +260,12 @@ $(CONTROLLER_GEN): $(LOCALBIN)
 .PHONY: setup-envtest
 setup-envtest: envtest ## Download the binaries required for ENVTEST in the local bin directory.
 	@echo "Setting up envtest binaries for Kubernetes version $(ENVTEST_K8S_VERSION)..."
-	@$(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path || { \
-		echo "Error: Failed to set up envtest binaries for version $(ENVTEST_K8S_VERSION)."; \
-		exit 1; \
-	}
+	@for delay in 5 15 30 0; do \
+		if $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path; then exit 0; fi; \
+		sleep $$delay; \
+	done; \
+	echo "Error: Failed to set up envtest binaries for version $(ENVTEST_K8S_VERSION)."; \
+	exit 1
 
 .PHONY: envtest
 envtest: $(ENVTEST) ## Download setup-envtest locally if necessary.
@@ -247,6 +276,14 @@ $(ENVTEST): $(LOCALBIN)
 golangci-lint: $(GOLANGCI_LINT) ## Download golangci-lint locally if necessary.
 $(GOLANGCI_LINT): $(LOCALBIN)
 	$(call go-install-tool,$(GOLANGCI_LINT),github.com/golangci/golangci-lint/v2/cmd/golangci-lint,$(GOLANGCI_LINT_VERSION))
+
+# Set KO to use a binary you already have, as CI does. The target then leaves it alone.
+.PHONY: ko
+ko: ## Download ko locally if necessary (skipped when KO is set).
+ifeq ($(KO),$(LOCALBIN)/ko)
+ko: $(LOCALBIN)
+	$(call go-install-tool,$(KO),github.com/google/ko,$(KO_VERSION))
+endif
 
 # go-install-tool will 'go install' any package with custom target and name of binary, if it doesn't exist
 # $1 - target path with name of binary

@@ -6,5 +6,5 @@ spec:
   masterCommandSeed: "-f /lotest/src/locustfile.py"
   workerCommandSeed: "-f /lotest/src/locustfile.py"
   workerReplicas: 1
-  image: locustio/locust:latest
+  image: locustio/locust:2.48.0
   configMap: e2e-test-configmap
