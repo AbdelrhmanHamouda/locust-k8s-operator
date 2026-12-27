@@ -275,7 +275,7 @@ The operator waits 2 minutes after pod creation before reporting pod health fail
 | `True`  | `WorkerStartupTimeout`   | All resources created. The master was not ready in time, so the operator started the [waiting workers](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master) without it |
 | `False` | `WaitingForMaster`       | The [workers start](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master) when the master accepts connections. The test stays `Pending` until then                      |
 | `False` | `WorkerStartupInvalid`   | `worker.startup` is not valid. The test has failed without running. The message says what to change                                                                                                                                            |
-| `False` | `MasterDisrupted`        | The master was stopped before Locust ended by itself, for example because its pod was evicted. The test has failed                                                                                                                             |
+| `False` | `MasterDisrupted`        | The master was stopped before Locust ended by itself, for example because its pod was evicted or deleted. The test has failed                                                                                                                  |
 | `False` | `ThresholdsInvalid`      | The operator cannot check the thresholds of this test. It has failed without running. The message says what to change                                                                                                                          |
 | `False` | `ThresholdsFailed`       | A result is above its [threshold](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md). The test has failed                                                                            |
 | `False` | `ThresholdsNotEvaluated` | Nobody knows whether the thresholds were met, for example because the master pod was gone before its results could be read. The test has failed. The message says why                                                                          |
@@ -311,9 +311,10 @@ When the test has ended, the message says why, as far as the operator knows:
 | `Locust exited with code 1`                                                                         | Locust failed and left no text. By default it exits with 1 if a single request failed. Errors such as a broken test script have the same code, so check the logs                                                                            |
 | `Locust exited with code 137 (OOMKilled, out of memory)`                                            | The master container ran out of memory                                                                                                                                                                                                      |
 | `Test completed successfully`                                                                       | Locust exited with code 0. Text from the test script follows after a colon                                                                                                                                                                  |
-| `Test failed. The pod failed with reason OutOfcpu: ...`                                             | Kubernetes refused or ended the master pod, and there is no exit code. The reason is that of the pod, or of its `DisruptionTarget` condition, for example if a node was lost                                                                |
+| `Test failed. The pod failed with reason OutOfcpu: ...`                                             | Kubernetes refused or ended the master pod, and there is no exit code. The reason is that of the pod, or of its `DisruptionTarget` condition. If a node is lost, the test fails 1 minute after the grace period of the pod                  |
 | `Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...` | The master pod was evicted or preempted, or its node was drained, while Locust ran. Locust stopped early, so the test does not count as passed                                                                                              |
-| `Test failed: Job has reached the specified backoff limit`                                          | The master Job failed and the operator could not find out more, usually because the pod was already gone. The text after the colon is that of the Job                                                                                       |
+| `... The pod was deleted before Locust ended`                                                       | Somebody deleted the master pod                                                                                                                                                                                                             |
+| `Test failed: Job has reached the specified backoff limit`                                          | The master Job failed and the operator could not find out more, usually because it was not running when the pod disappeared. The text after the colon is that of the Job                                                                    |
 
 Tests with thresholds have [messages of their own](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/#read-the-results).
 
@@ -325,15 +326,16 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 
 **PodsHealthy**
 
-| Status  | Reason                | Meaning                                                            |
-| ------- | --------------------- | ------------------------------------------------------------------ |
-| `True`  | `PodsHealthy`         | All pods are healthy                                               |
-| `True`  | `PodsStarting`        | Within 2-minute grace period (not yet checking)                    |
-| `False` | `ImagePullError`      | One or more pods cannot pull container image                       |
-| `False` | `ConfigurationError`  | ConfigMap or Secret for an environment variable not found          |
-| `False` | `SchedulingError`     | Pod cannot be scheduled (node affinity, resources)                 |
-| `False` | `CrashLoopBackOff`    | A container exited with an error. Locust itself is never restarted |
-| `False` | `InitializationError` | Init container failed                                              |
+| Status  | Reason                | Meaning                                                                                                                        |
+| ------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `True`  | `PodsHealthy`         | All pods are healthy                                                                                                           |
+| `True`  | `PodsStarting`        | Within 2-minute grace period (not yet checking)                                                                                |
+| `False` | `ImagePullError`      | One or more pods cannot pull container image                                                                                   |
+| `False` | `ConfigurationError`  | ConfigMap or Secret for an environment variable not found                                                                      |
+| `False` | `SchedulingError`     | Pod cannot be scheduled (node affinity, resources)                                                                             |
+| `False` | `CrashLoopBackOff`    | A container exited with an error. Locust itself is never restarted                                                             |
+| `False` | `InitializationError` | Init container failed                                                                                                          |
+| `False` | `MasterDisrupted`     | The master pod is being stopped, or was, before Locust ended. The message says why. The test fails as soon as Locust has ended |
 
 **JobsCreated**
 
