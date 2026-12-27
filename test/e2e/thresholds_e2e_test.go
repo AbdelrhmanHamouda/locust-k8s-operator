@@ -1,3 +1,5 @@
+//go:build e2e
+
 /*
 Copyright 2026.
 
@@ -17,8 +19,6 @@ limitations under the License.
 package e2e
 
 import (
-	"fmt"
-	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -30,7 +30,6 @@ import (
 
 var _ = Describe("Thresholds", Ordered, func() {
 	const (
-		testNamespace = "locust-k8s-operator-system"
 		// Both tests run for 5 seconds at the same time. The rest is for the
 		// images, which may not be on the node yet.
 		timeout = 5 * time.Minute
@@ -48,7 +47,7 @@ var _ = Describe("Thresholds", Ordered, func() {
 
 		By("applying two LocustTests with thresholds")
 		for _, file := range files {
-			_, err := utils.ApplyFromFile(testNamespace, file)
+			_, err := utils.ApplyFromFile(namespace, file)
 			Expect(err).NotTo(HaveOccurred())
 		}
 	})
@@ -56,35 +55,27 @@ var _ = Describe("Thresholds", Ordered, func() {
 	AfterAll(func() {
 		By("cleaning up the LocustTests with thresholds")
 		for _, file := range files {
-			_, _ = utils.DeleteFromFile(testNamespace, file)
+			_, _ = utils.DeleteFromFile(namespace, file)
 		}
 	})
 
 	AfterEach(func() {
-		if !CurrentSpecReport().Failed() {
-			return
-		}
-		for _, args := range [][]string{
-			{"get", "locusttests.v2.locust.io", "-o", "yaml"},
-			{"get", "pods", "-o", "wide"},
-			{"logs", "-l", "performance-test-pod-name=e2e-thresholds-passed-master", "--all-containers", "--tail=100"},
-			{"logs", "-l", "performance-test-pod-name=e2e-thresholds-failed-master", "--all-containers", "--tail=100"},
-		} {
-			//nolint:gosec // Test code with fixed arguments
-			output, _ := utils.Run(exec.Command("kubectl", append(args, "-n", testNamespace)...))
-			_, _ = fmt.Fprintf(GinkgoWriter, "kubectl %v:\n%s\n", args, output)
-		}
+		printOnFailure(
+			"get pods -o wide",
+			"logs -l performance-test-pod-name=e2e-thresholds-passed-master --all-containers --tail=100",
+			"logs -l performance-test-pod-name=e2e-thresholds-failed-master --all-containers --tail=100",
+		)
 	})
 
 	DescribeTable("should decide the outcome of a test",
 		func(name, phase, reason, message, failures, failureRatio, jobCondition string) {
 			field := func(jsonpath string) string {
-				value, err := utils.GetResourceField("locusttests.v2.locust.io", testNamespace, name, jsonpath)
+				value, err := utils.GetResourceField("locusttests.v2.locust.io", namespace, name, jsonpath)
 				Expect(err).NotTo(HaveOccurred())
 				return value
 			}
 			Eventually(func() string {
-				phase, _ := utils.GetResourceField("locusttests.v2.locust.io", testNamespace, name, ".status.phase")
+				phase, _ := utils.GetResourceField("locusttests.v2.locust.io", namespace, name, ".status.phase")
 				return phase
 			}, timeout, time.Second).Should(Or(Equal("Succeeded"), Equal("Failed")))
 
@@ -104,7 +95,7 @@ var _ = Describe("Thresholds", Ordered, func() {
 
 			// The operator can see the end of the pod before the Job does
 			Eventually(func() string {
-				status, _ := utils.GetResourceField("job", testNamespace, name+"-master",
+				status, _ := utils.GetResourceField("job", namespace, name+"-master",
 					`.status.conditions[?(@.type=="`+jobCondition+`")].status`)
 				return status
 			}, time.Minute, time.Second).Should(Equal("True"))

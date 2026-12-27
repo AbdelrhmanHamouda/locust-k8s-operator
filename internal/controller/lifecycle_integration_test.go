@@ -280,16 +280,20 @@ var _ = Describe("LocustTest Lifecycle", func() {
 	})
 
 	DescribeTable("fails a running test whose Job is deleted, and does not run it again",
-		func(mode string) {
+		func(mode, otherMode string) {
 			name := "deleted-" + mode
 			Expect(k8sClient.Create(ctx, newTest(name))).To(Succeed())
 			setActive(name+"-master", 1)
 			setActive(name+"-worker", 2)
 			lt := expectPhase(name, locustv2.PhaseRunning)
 
-			// An edited spec must not find its way into a new Job either
+			// An edited spec must not find its way into a new Job or the other Job either
+			otherKey := client.ObjectKey{Namespace: lt.Namespace, Name: name + "-" + otherMode}
+			before, after := &batchv1.Job{}, &batchv1.Job{}
+			Expect(k8sClient.Get(ctx, otherKey, before)).To(Succeed())
 			original := lt.DeepCopy()
 			lt.Spec.Image = "locustio/locust:new"
+			lt.Spec.Worker.Replicas++
 			Expect(k8sClient.Patch(ctx, lt, client.MergeFrom(original))).To(Succeed())
 			deleteNow(&batchv1.Job{}, name+"-"+mode)
 
@@ -299,9 +303,11 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			Eventually(eventCount(name, locustv2.ReasonJobDeleted), timeout, interval).Should(BeEquivalentTo(1))
 			Consistently(func() bool { return jobExists(name + "-" + mode) }, settle, interval).Should(BeFalse())
 			Expect(getTest(Default, name).Status.Phase).To(Equal(locustv2.PhaseFailed))
+			Expect(k8sClient.Get(ctx, otherKey, after)).To(Succeed())
+			Expect(after).To(Equal(before))
 		},
-		Entry("master Job", "master"),
-		Entry("worker Job", "worker"),
+		Entry("master Job", "master", "worker"),
+		Entry("worker Job", "worker", "master"),
 	)
 
 	It("does not run a finished test again when its Jobs are cleaned up", func() {

@@ -65,8 +65,8 @@ func TestWatchNamespace_HandlesOnlyThatNamespace(t *testing.T) {
 		ErrorIfCRDPathMissing: true,
 	}
 	// For runs from an IDE. KUBEBUILDER_ASSETS wins if it is set.
-	if dirs, _ := filepath.Glob(filepath.Join("..", "bin", "k8s", "*")); len(dirs) > 0 {
-		testEnv.BinaryAssetsDirectory = dirs[0]
+	if found, _ := filepath.Glob(filepath.Join("..", "bin", "k8s", "*", "kube-apiserver")); len(found) > 0 {
+		testEnv.BinaryAssetsDirectory = filepath.Dir(found[len(found)-1])
 	}
 	adminConfig, err := testEnv.Start()
 	t.Cleanup(func() { assert.NoError(t, testEnv.Stop()) })

@@ -1,3 +1,5 @@
+//go:build e2e
+
 /*
 Copyright 2026.
 
@@ -54,8 +56,6 @@ var _ = Describe("Manager", Ordered, func() {
 		Expect(err).NotTo(HaveOccurred(), "Namespace should exist from BeforeSuite")
 	})
 
-	// After all tests have been executed, clean up test-specific resources.
-	// The operator undeployment is handled in AfterSuite (e2e_suite_test.go).
 	AfterAll(func() {
 		By("cleaning up the curl pod for metrics")
 		cmd := exec.Command("kubectl", "delete", "pod", "curl-metrics", "-n", namespace, "--ignore-not-found=true")
@@ -146,16 +146,15 @@ var _ = Describe("Manager", Ordered, func() {
 			}
 			Eventually(verifyMetricsEndpointReady).Should(Succeed())
 
-			By("verifying that the controller manager is serving the metrics server")
-			verifyMetricsServerStarted := func(g Gomega) {
+			By("waiting until the operator is the leader, because only then it has all metrics")
+			verifyLeader := func(g Gomega) {
 				//nolint:gosec // Test code with validated pod name from test setup
 				cmd := exec.Command("kubectl", "logs", controllerPodName, "-n", namespace)
 				output, err := utils.Run(cmd)
 				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(output).To(ContainSubstring("Starting metrics server"),
-					"Metrics server not yet started")
+				g.Expect(output).To(ContainSubstring("Starting workers"), "Not the leader yet")
 			}
-			Eventually(verifyMetricsServerStarted).Should(Succeed())
+			Eventually(verifyLeader).Should(Succeed())
 
 			By("creating the curl-metrics pod to access the metrics endpoint")
 			//nolint:gosec // Test code with validated namespace and service account from test setup

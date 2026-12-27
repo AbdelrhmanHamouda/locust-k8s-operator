@@ -703,6 +703,7 @@ func editSpec(t *testing.T, r *LocustTestReconciler, lt *locustv2.LocustTest) {
 	t.Helper()
 	current := &locustv2.LocustTest{}
 	require.NoError(t, r.APIReader.Get(context.Background(), keyOf(lt), current))
+	current.Spec.Master.Command = "locust -f /lotest/src/new_test.py"
 	current.Spec.Worker.Replicas = 1
 	current.Generation++
 	require.NoError(t, r.Update(context.Background(), current))
@@ -751,12 +752,20 @@ func TestReconcile_SpecChangedBetweenJobs(t *testing.T) {
 	t.Run("does not matter after the worker Job", func(t *testing.T) {
 		lt := testInPhase(locustv2.PhasePending)
 		r, _ := newTestReconciler(append(ownedResources(t, lt), lt)...)
-		editSpec(t, r, lt)
+		before := &batchv1.JobList{}
+		require.NoError(t, r.List(context.Background(), before))
+		require.Len(t, before.Items, 2)
 
-		current, _, err := reconcileOnce(t, r, lt)
-		require.NoError(t, err)
-		assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
-		assert.Len(t, jobUIDsByName(t, r), 2)
+		// The second time the test is already running
+		for range 2 {
+			editSpec(t, r, lt)
+			current, _, err := reconcileOnce(t, r, lt)
+			require.NoError(t, err)
+			assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+			after := &batchv1.JobList{}
+			require.NoError(t, r.List(context.Background(), after))
+			assert.Equal(t, before.Items, after.Items, "the Jobs must be neither changed nor created again")
+		}
 	})
 	t.Run("cannot be seen on a master Job of an older operator", func(t *testing.T) {
 		lt := testInPhase(locustv2.PhasePending)

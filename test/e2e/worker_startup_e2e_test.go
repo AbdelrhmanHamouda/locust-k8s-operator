@@ -1,3 +1,5 @@
+//go:build e2e
+
 /*
 Copyright 2026.
 
@@ -17,7 +19,6 @@ limitations under the License.
 package e2e
 
 import (
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -31,8 +32,7 @@ import (
 
 var _ = Describe("Worker startup", Ordered, func() {
 	const (
-		testNamespace = "locust-k8s-operator-system"
-		name          = "e2e-master-ready"
+		name = "e2e-master-ready"
 		// The test runs for 5 seconds. The rest is for the image, which may not be
 		// on the node yet.
 		timeout = 5 * time.Minute
@@ -49,7 +49,7 @@ var _ = Describe("Worker startup", Ordered, func() {
 
 		By("applying a LocustTest whose workers wait for the master")
 		for _, file := range files {
-			_, err := utils.ApplyFromFile(testNamespace, file)
+			_, err := utils.ApplyFromFile(namespace, file)
 			Expect(err).NotTo(HaveOccurred())
 		}
 	})
@@ -57,25 +57,16 @@ var _ = Describe("Worker startup", Ordered, func() {
 	AfterAll(func() {
 		By("cleaning up the LocustTest whose workers wait for the master")
 		for _, file := range files {
-			_, _ = utils.DeleteFromFile(testNamespace, file)
+			_, _ = utils.DeleteFromFile(namespace, file)
 		}
 	})
 
 	AfterEach(func() {
-		if !CurrentSpecReport().Failed() {
-			return
-		}
-		for _, args := range [][]string{
-			{"get", "locusttests.v2.locust.io", name, "-o", "yaml"},
-			{"get", "jobs", "-o", "yaml", name + "-master", name + "-worker"},
-			{"describe", "pods", "-l", "performance-test-name=" + name},
-			{"logs", "-l", "performance-test-pod-name=" + name + "-master", "--all-containers", "--tail=100"},
-			{"logs", "-l", "performance-test-pod-name=" + name + "-worker", "--all-containers", "--tail=100"},
-		} {
-			//nolint:gosec // Test code with fixed arguments
-			output, _ := utils.Run(exec.Command("kubectl", append(args, "-n", testNamespace)...))
-			_, _ = fmt.Fprintf(GinkgoWriter, "kubectl %v:\n%s\n", args, output)
-		}
+		printOnFailure(
+			"describe pods -l performance-test-name="+name,
+			"logs -l performance-test-pod-name="+name+"-master --all-containers --tail=100",
+			"logs -l performance-test-pod-name="+name+"-worker --all-containers --tail=100",
+		)
 	})
 
 	It("should create the workers after the master pod became ready", func() {
@@ -83,7 +74,7 @@ var _ = Describe("Worker startup", Ordered, func() {
 		// run, so both times have to be read while the test runs
 		var master []string
 		Eventually(func(g Gomega) {
-			output, err := podField(testNamespace, name+"-master",
+			output, err := podField(name+"-master",
 				`{range .items[*]}{.status.conditions[?(@.type=="Ready")].status} `+
 					`{.status.conditions[?(@.type=="Ready")].lastTransitionTime} `+
 					`{.status.containerStatuses[?(@.name=="`+name+`-master")].state.running.startedAt}{end}`)
@@ -101,19 +92,19 @@ var _ = Describe("Worker startup", Ordered, func() {
 		Expect(readyAt).To(BeTemporally(">=", startedAt.Add(9*time.Second)))
 
 		Eventually(func() string {
-			phase, _ := utils.GetResourceField("locusttests.v2.locust.io", testNamespace, name, ".status.phase")
+			phase, _ := utils.GetResourceField("locusttests.v2.locust.io", namespace, name, ".status.phase")
 			return phase
 		}, timeout, time.Second).Should(Or(Equal("Succeeded"), Equal("Failed")))
-		phase, err := utils.GetResourceField("locusttests.v2.locust.io", testNamespace, name, ".status.phase")
+		phase, err := utils.GetResourceField("locusttests.v2.locust.io", namespace, name, ".status.phase")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(phase).To(Equal("Succeeded"))
 
-		reason, err := utils.GetResourceField("locusttests.v2.locust.io", testNamespace, name,
+		reason, err := utils.GetResourceField("locusttests.v2.locust.io", namespace, name,
 			`.status.conditions[?(@.type=="Ready")].reason`)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(reason).To(Equal("ResourcesCreated"), "the workers must not have been started by the timeout")
 
-		created, err := podField(testNamespace, name+"-worker", `{range .items[*]}{.metadata.creationTimestamp}{"\n"}{end}`)
+		created, err := podField(name+"-worker", `{range .items[*]}{.metadata.creationTimestamp}{"\n"}{end}`)
 		Expect(err).NotTo(HaveOccurred())
 		workers := utils.GetNonEmptyLines(created)
 		Expect(workers).To(HaveLen(2))
@@ -126,7 +117,7 @@ var _ = Describe("Worker startup", Ordered, func() {
 })
 
 // podField returns a field of the pods of a Job.
-func podField(namespace, jobName, jsonpath string) (string, error) {
+func podField(jobName, jsonpath string) (string, error) {
 	//nolint:gosec // Test code with fixed arguments
 	return utils.Run(exec.Command("kubectl", "get", "pods", "-n", namespace,
 		"-l", "performance-test-pod-name="+jobName, "-o", "jsonpath="+jsonpath))
