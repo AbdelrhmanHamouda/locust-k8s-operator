@@ -94,6 +94,8 @@ operator-sdk run bundle-upgrade "$BUNDLE_IMG" --namespace operators --timeout 5m
 
 The Subscription and its settings stay.
 
+If you use your own catalogue, add the new bundle there instead. This command replaces the image of the catalogue with a temporary pod.
+
 ## Uninstall
 
 This deletes every LocustTest in the cluster
@@ -117,11 +119,11 @@ The tests go together with their Jobs, pods and logs. Save what you need first.
 1. Delete what is left:
 
    ```bash
-   kubectl delete operators.operators.coreos.com locust-k8s-operator.operators --ignore-not-found
    kubectl delete lease locust-k8s-operator.locust.io -n operators --ignore-not-found
    kubectl delete clusterrole --ignore-not-found \
      locust-k8s-operator-locusttest-admin-role \
      locust-k8s-operator-locusttest-editor-role \
      locust-k8s-operator-locusttest-viewer-role \
      locust-k8s-operator-metrics-reader
+   kubectl delete operators.operators.coreos.com locust-k8s-operator.operators --ignore-not-found
    ```
