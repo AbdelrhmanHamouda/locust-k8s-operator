@@ -35,7 +35,8 @@ These jobs run on every pull request:
 | `test-e2e` | `go-test-e2e.yml` | `go mod tidy` check, then `make test-e2e` on Kind. The suite deploys with `make deploy-with-webhook` |
 | `test-e2e-helm` | `go-test-e2e.yml` | `make test-e2e-helm` on Kind: load tests with the default values of the chart, including the quickstart |
 
-Other workflows only run if you change files they depend on: `olm-e2e.yaml`, `locust-versions.yaml`, `docs-preview.yml` and `security-scan-scheduled.yaml`.
+Other workflows only run if you change files they depend on: `olm-e2e.yaml`, `upgrade-e2e.yaml`, `locust-versions.yaml`, `docs-preview.yml` and `security-scan-scheduled.yaml`.
 
+- `upgrade-e2e.yaml` upgrades the latest release to your build with Helm.
 - `docs-preview.yml` links a preview of the docs in a comment. It doesn't run for forks.
 - `security-scan-scheduled.yaml` scans the operator image with Trivy if you change its dependencies or base image. It can fail because of a vulnerability that became known today and has nothing to do with your change, so it doesn't block a pull request.
