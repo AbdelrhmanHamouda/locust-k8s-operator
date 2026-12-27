@@ -19,16 +19,20 @@ limitations under the License.
 package e2e
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"sigs.k8s.io/yaml"
 
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/test/utils"
 )
@@ -39,35 +43,73 @@ const (
 	operatorNamespace = "locust-system"
 	testNamespace     = "default"
 	quickstart        = "getting_started/index.md"
+	ciPage            = "tutorials/ci-cd-integration.md"
+
+	// A namespace that enforces the Pod Security profile "restricted"
+	restrictedNamespace = "e2e-restricted"
+
+	testdata     = "test/e2e/testdata/helm/"
+	testdataLoad = testdata + "configmap.yaml"
 
 	// Enough for a slow image pull. The tests that end by themselves need far less.
 	endTimeout = 4 * time.Minute
 )
 
-// installChart installs the operator like the quickstart, but from this checkout.
-func installChart() {
+// chartArgs are the arguments for Helm that select the chart and the image of this checkout.
+func chartArgs() []string {
 	GinkgoHelper()
-	By("installing the operator with Helm and default values")
+	root, err := utils.GetProjectDir()
+	Expect(err).NotTo(HaveOccurred())
 	colon := strings.LastIndex(projectImage, ":")
-	//nolint:gosec // Test code with fixed arguments
-	_, err := utils.Run(exec.Command("helm", "install", helmRelease, "charts/locust-k8s-operator",
-		"--namespace", operatorNamespace, "--create-namespace",
-		"--set", "image.repository="+projectImage[:colon], "--set", "image.tag="+projectImage[colon+1:],
-		"--wait", "--timeout", "3m"))
-	Expect(err).NotTo(HaveOccurred(), "The chart needs a new cluster, see \"make cleanup-test-e2e\"")
+	return []string{root + "/charts/locust-k8s-operator", "--namespace", operatorNamespace,
+		"--set", "image.repository=" + projectImage[:colon], "--set", "image.tag=" + projectImage[colon+1:],
+		"--wait", "--timeout", "3m"}
+}
+
+// helmChart runs "helm install" or "helm upgrade" like the docs, but with this checkout.
+func helmChart(command string, args ...string) {
+	GinkgoHelper()
+	By("helm " + command + " " + strings.Join(args, " "))
+	args = slices.Concat([]string{command, helmRelease, "--create-namespace"}, chartArgs(), args)
+	_, err := utils.Run(exec.Command("helm", args...)) //nolint:gosec // Test code with fixed arguments
+	Expect(err).NotTo(HaveOccurred(), "\"helm install\" needs a new cluster, see \"make cleanup-test-e2e\"")
+}
+
+// printTestsAndOperator prints what happened if the current spec failed.
+func printTestsAndOperator() {
+	printOnFailureIn(testNamespace,
+		"describe pods",
+		"get events --sort-by=.lastTimestamp",
+		"logs -l managed-by=locust-k8s-operator --all-containers --prefix --tail=50 --max-log-requests=50",
+	)
+	printOnFailureIn(operatorNamespace,
+		"describe pods",
+		"get leases -o yaml",
+		"logs -l app.kubernetes.io/instance="+helmRelease+" --prefix --tail=-1",
+	)
 }
 
 // The tests run at the same time. Each spec looks at one of them, so a spec that
 // fails doesn't stop the others.
 var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, ContinueOnFailure, func() {
-	const testdata = "test/e2e/testdata/helm/"
+	var passing, failing pipeline
 
 	BeforeAll(func() {
 		By("starting the tests")
-		_, err := kubectl("apply", "-n", testNamespace,
-			"-f", testdata+"configmap.yaml", "-f", testdata+"locusttests.yaml")
+		_, err := kubectl("apply", "-n", testNamespace, "-f", testdataLoad, "-f", testdata+"locusttests.yaml")
 		Expect(err).NotTo(HaveOccurred())
 		setTTLToZero("e2e-ttl") // before it ends
+
+		startTestWithSecrets()
+		startRestrictedTest()
+
+		By("running the pipeline of the CI tutorial")
+		const tutorial = "tutorials/first-load-test.md"
+		target := docBlock(tutorial, "create deployment shop-api")
+		runScript(GinkgoT().TempDir(), target)
+		script := docBlock(tutorial, "class ShopperUser(")
+		passing = startPipeline(script, "http://shop-api", "ecommerce-pass-")
+		failing = startPipeline(script, "http://shop-api/missing", "ecommerce-fail-")
 
 		By("following the quickstart")
 		dir := GinkgoT().TempDir()
@@ -79,16 +121,8 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 	})
 
 	AfterEach(func() {
-		printOnFailureIn(testNamespace,
-			"describe pods",
-			"get events --sort-by=.lastTimestamp",
-			"logs -l managed-by=locust-k8s-operator --all-containers --prefix --tail=50 --max-log-requests=50",
-		)
-		printOnFailureIn(operatorNamespace,
-			"describe pods",
-			"get leases -o yaml",
-			"logs -l app.kubernetes.io/instance="+helmRelease+" --prefix --tail=-1",
-		)
+		printTestsAndOperator()
+		printOnFailureIn(restrictedNamespace, "describe pods", "get events --sort-by=.lastTimestamp")
 	})
 
 	It("should keep the phase of a test with a TTL of 0", func() {
@@ -127,11 +161,23 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 		Expect(condition(name, "TestCompleted", "message")).To(ContainSubstring("EvictionByEvictionAPI"))
 	})
 
+	It("should export the metrics of a running test through its Service", func() {
+		const name = "e2e-quit" // still runs
+		waitForLoad(name)
+		Eventually(func() (string, error) {
+			return kubectl("exec", "-n", testNamespace, "job/"+name+"-worker", "--", "python", "-c",
+				"import urllib.request; print(urllib.request.urlopen('http://"+name+"-master:9646/metrics').read().decode())")
+		}, time.Minute, time.Second).Should(And(
+			ContainSubstring("\nlocust_up 1\n"),
+			ContainSubstring("\nlocust_users 1\n"),
+			MatchRegexp(`\nlocust_requests_num_requests{method="GET",name="/readyz"} [1-9]`),
+		))
+	})
+
 	It("should check the thresholds of a test that is told to quit", func() {
 		const name = "e2e-quit"
 		waitForLoad(name)
-		runScript(GinkgoT().TempDir(), strings.ReplaceAll(
-			docCommands("faq.md", "### How do I control a test from the web UI?"), "<test-name>", name))
+		quit(name)
 
 		expectEnd(name, "Succeeded", "TestSucceeded")
 		results := testField(name, ".status.results")
@@ -170,6 +216,22 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 		Expect(condition(name, "TestCompleted", "message")).To(ContainSubstring("Locust exited with code 1"))
 	})
 
+	It("should pass Secrets and ConfigMaps to the master and the workers", func() {
+		// The script checks the values. The test fails if one of the pods does.
+		expectEnd("e2e-env", "Succeeded", "TestSucceeded")
+	})
+
+	It("should run a test in a namespace with the restricted profile", func() {
+		_, err := kubectl("run", "refused", "-n", restrictedNamespace, "--image=nginx", "--dry-run=server")
+		Expect(err).To(MatchError(ContainSubstring("violates PodSecurity")))
+
+		_, err = kubectl("wait", "locusttest/e2e-restricted", "-n", restrictedNamespace,
+			"--for=condition=TestCompleted", "--timeout=3m")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(utils.GetResourceField("locusttest", restrictedNamespace, "e2e-restricted", ".status.phase")).
+			To(Equal("Succeeded"))
+	})
+
 	It("should run the test of the quickstart and clean up after it", func() {
 		expectEnd("demo", "Succeeded", "TestSucceeded")
 		// NAME, PHASE, WORKERS, CONNECTED and AGE
@@ -187,6 +249,25 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 					args...)...)).To(BeEmpty())
 			}
 		}, time.Minute, time.Second).Should(Succeed(), "the resources of the deleted test are still there")
+	})
+
+	It("should end the pipeline of the CI tutorial with the result of the test", func() {
+		for _, result := range []struct {
+			pipeline pipeline
+			exitCode int
+			message  string
+		}{
+			{passing, 0, "Test completed successfully: "},
+			{failing, 1, "100% of requests failed, the limit is 1%"},
+		} {
+			output, exitCode := result.pipeline.run("Wait for the result")
+			Expect(exitCode).To(Equal(result.exitCode), output)
+			Expect(output).To(ContainSubstring(result.message))
+			for _, step := range []string{"Collect test results", "Cleanup test resources"} {
+				output, exitCode = result.pipeline.run(step)
+				Expect(exitCode).To(BeZero(), output)
+			}
+		}
 	})
 
 	// The last one, because the other tests need the operator
@@ -222,8 +303,141 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 	})
 })
 
+// startTestWithSecrets starts a test with all ways to pass values that the docs show.
+func startTestWithSecrets() {
+	GinkgoHelper()
+	By("starting a test with values from Secrets and ConfigMaps")
+	const page = "how-to-guides/security/inject-secrets.md"
+	dir := GinkgoT().TempDir()
+	runScript(dir, "mkdir -p path/to; cd path/to; echo ca > ca.crt; echo cert > client.crt; echo key > client.key")
+	for _, method := range []string{
+		"## Method 1: ConfigMap environment variables",
+		"## Method 2: Secret environment variables",
+		"## Method 3: Individual variables",
+		"## Method 4: Secret file mounts",
+	} {
+		runScript(dir, docCommands(page, method))
+	}
+	applyWithExamples(testNamespace, testdata+"locusttest-env.yaml",
+		docBlock(page, "configMapRefs:"),
+		docBlock(page, "secretRefs:"),
+		docBlock(page, "secretKeyRef:"),
+		docBlock(page, "secretMounts:"),
+		// Mounts the ConfigMap of method 1
+		docBlock("how-to-guides/configuration/mount-volumes.md", "name: config-files"))
+}
+
+// startRestrictedTest starts a test with the security settings from the docs.
+func startRestrictedTest() {
+	GinkgoHelper()
+	By("starting a test in a namespace with the restricted profile")
+	runScript(GinkgoT().TempDir(), "kubectl create namespace "+restrictedNamespace+"\n"+
+		"kubectl label namespace "+restrictedNamespace+" pod-security.kubernetes.io/enforce=restricted")
+	_, err := kubectl("apply", "-n", restrictedNamespace, "-f", testdataLoad)
+	Expect(err).NotTo(HaveOccurred())
+	applyWithExamples(restrictedNamespace, testdata+"locusttest-restricted.yaml",
+		docBlock("how-to-guides/security/configure-pod-security.md", "runAsUser: 1000"))
+}
+
+// pipeline is one run of the workflow in the CI tutorial.
+type pipeline struct {
+	dir     string
+	scripts map[string]string // by the name of the step
+}
+
+// startPipeline runs the steps that start the test, with less load. The prefix keeps the
+// names of two tests apart that start in the same second.
+func startPipeline(testScript, host, prefix string) pipeline {
+	GinkgoHelper()
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct{ Name, Run string }
+		}
+	}
+	Expect(yaml.Unmarshal([]byte(docBlock(ciPage, "name: Weekly Load Test")), &workflow)).To(Succeed())
+	p := pipeline{dir: GinkgoT().TempDir(), scripts: map[string]string{}}
+	for _, step := range workflow.Jobs["load-test"].Steps {
+		p.scripts[step.Name] = step.Run
+	}
+
+	deploy := "Deploy LocustTest with unique name"
+	for old, replacement := range map[string]string{
+		"https://api.staging.example.com": host,
+		"ecommerce-ci-":                   prefix,
+		"--users 100":                     "--users 2",
+		"--run-time 5m":                   "--run-time 5s",
+		"replicas: 5":                     "replicas: 1",
+	} {
+		Expect(p.scripts[deploy]).To(ContainSubstring(old), "docs/%s has changed", ciPage)
+		p.scripts[deploy] = strings.ReplaceAll(p.scripts[deploy], old, replacement)
+	}
+	runScript(p.dir, "mkdir -p tests/locust; cd tests/locust\n"+testScript)
+	for _, step := range []string{"Create/update test ConfigMap", deploy} {
+		output, exitCode := p.run(step)
+		Expect(exitCode).To(BeZero(), output)
+	}
+	return p
+}
+
+// run runs a step like GitHub does, and returns its output and its exit code.
+func (p pipeline) run(step string) (string, int) {
+	GinkgoHelper()
+	Expect(p.scripts).To(HaveKey(step), "docs/%s has changed", ciPage)
+	//nolint:gosec // The commands come from the docs of this repository
+	cmd := exec.Command("bash", "-e", "-c", "cd '"+p.dir+"'; export GITHUB_ENV=$PWD/github.env\n"+
+		"touch $GITHUB_ENV; set -a; . $GITHUB_ENV; set +a\n"+p.scripts[step])
+	output, err := utils.Run(cmd)
+	if exit := (&exec.ExitError{}); errors.As(err, &exit) {
+		return output, exit.ExitCode()
+	}
+	Expect(err).NotTo(HaveOccurred())
+	return output, 0
+}
+
+// applyWithExamples applies a LocustTest from the test data. Fields of the spec that it
+// doesn't have come from examples in the docs.
+func applyWithExamples(namespace, path string, examples ...string) {
+	GinkgoHelper()
+	content, err := os.ReadFile(filepath.Join("..", "..", path)) //nolint:gosec // Test code with fixed arguments
+	Expect(err).NotTo(HaveOccurred())
+	test := map[string]any{}
+	Expect(yaml.Unmarshal(content, &test)).To(Succeed())
+	for _, text := range examples {
+		example := map[string]any{}
+		Expect(yaml.Unmarshal([]byte(text), &example)).To(Succeed())
+		fillIn(test["spec"].(map[string]any), example["spec"].(map[string]any))
+	}
+	manifest, err := yaml.Marshal(test)
+	Expect(err).NotTo(HaveOccurred())
+	apply := exec.Command("kubectl", "apply", "-n", namespace, "-f", "-") //nolint:gosec // Test code with fixed arguments
+	apply.Stdin = bytes.NewReader(manifest)
+	_, err = utils.Run(apply)
+	Expect(err).NotTo(HaveOccurred())
+}
+
+// fillIn adds the fields of from that into doesn't have.
+func fillIn(into, from map[string]any) {
+	for key, value := range from {
+		has, isMap := into[key].(map[string]any)
+		more, isMapToo := value.(map[string]any)
+		if isMap && isMapToo {
+			fillIn(has, more)
+		} else if into[key] == nil {
+			into[key] = value
+		}
+	}
+}
+
 func kubectl(args ...string) (string, error) {
 	return utils.Run(exec.Command("kubectl", args...)) //nolint:gosec // Test code with fixed arguments
+}
+
+// docBlock returns the first code block of a page in docs/ that contains a text.
+func docBlock(page, contains string) string {
+	GinkgoHelper()
+	block, err := utils.FindCodeBlock(filepath.Join("..", "..", "docs", page), contains)
+	Expect(err).NotTo(HaveOccurred())
+	return block
 }
 
 // docCommands returns the bash commands of one section of a page in docs/, so that
@@ -244,12 +458,20 @@ func docCommands(page, heading string) string {
 	return commands.String()
 }
 
-// runScript runs shell commands in a directory.
-func runScript(dir, commands string) {
+// runScript runs shell commands in a directory and returns their output.
+func runScript(dir, commands string) string {
 	GinkgoHelper()
 	//nolint:gosec // The commands come from the docs of this repository
-	_, err := utils.Run(exec.Command("bash", "-euo", "pipefail", "-c", "cd '"+dir+"'\n"+commands))
+	output, err := utils.Run(exec.Command("bash", "-euo", "pipefail", "-c", "cd '"+dir+"'\n"+commands))
 	Expect(err).NotTo(HaveOccurred())
+	return output
+}
+
+// quit ends a test as the FAQ says.
+func quit(name string) {
+	GinkgoHelper()
+	runScript(GinkgoT().TempDir(), strings.ReplaceAll(
+		docCommands("faq.md", "### How do I control a test from the web UI?"), "<test-name>", name))
 }
 
 // testField returns a field of a LocustTest, or "" if it cannot be read.

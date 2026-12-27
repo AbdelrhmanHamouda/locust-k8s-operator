@@ -29,7 +29,8 @@ import (
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/test/utils"
 )
 
-// namespace where the project is deployed in
+// namespace where the tests run. The project is deployed there too, unless something else
+// installed it.
 const namespace = "locust-k8s-operator-system"
 
 // serviceAccountName created for the project

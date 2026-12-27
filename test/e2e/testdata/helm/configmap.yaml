@@ -27,3 +27,35 @@ data:
             # Only this worker ends, the others go on
             if os.environ.get("E2E_CRASH_WORKER") == str(self.environment.runner.worker_index):
                 os._exit(3)
+  # For locusttest-env.yaml. The master and the workers load it, and exit with an error if
+  # a value is not the one that docs/how-to-guides/security/inject-secrets.md gives.
+  env.py: |
+    import os
+
+    from locustfile import TestUser  # noqa: F401
+
+    for name, value in {
+        "APP_TARGET_HOST": "https://api.example.com",
+        "APP_LOG_LEVEL": "INFO",
+        "DB_PASSWORD": "secure-password-here",
+        "ENVIRONMENT": "staging",
+        "API_TOKEN": "secret-token-here",
+        "API_URL": "https://api.example.com",
+    }.items():
+        assert os.environ[name] == value, name
+
+    for path, content in {
+        "/etc/locust/certs/ca.crt": "ca\n",
+        "/etc/locust/certs/client.key": "key\n",
+        "/config/TIMEOUT": "30",
+    }.items():
+        with open(path) as f:
+            assert f.read() == content, path
+  # Uses 1 GiB of memory in a worker as soon as the load starts
+  memory.py: |
+    import locustfile
+
+    class MemoryUser(locustfile.TestUser):
+        def on_start(self):
+            super().on_start()
+            self.data = b"x" * 2**30

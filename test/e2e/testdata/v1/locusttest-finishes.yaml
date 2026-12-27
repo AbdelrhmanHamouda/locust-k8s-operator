@@ -5,6 +5,6 @@ metadata:
 spec:
   masterCommandSeed: "-f /lotest/src/locustfile.py --users 2 --spawn-rate 2 --run-time 5s"
   workerCommandSeed: "-f /lotest/src/locustfile.py"
-  workerReplicas: 1
+  workerReplicas: 2
   image: locustio/locust:2.48.0
   configMap: e2e-thresholds-configmap

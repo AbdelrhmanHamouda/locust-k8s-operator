@@ -28,7 +28,7 @@ import (
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/test/utils"
 )
 
-var _ = Describe("Validation Webhook", Ordered, func() {
+var _ = Describe("Validation Webhook", Label(labelAnyInstall), Ordered, func() {
 	var testdataDir string
 
 	BeforeAll(func() {
@@ -44,7 +44,6 @@ var _ = Describe("Validation Webhook", Ordered, func() {
 	AfterAll(func() {
 		By("cleaning up any leftover CRs")
 		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid.yaml"))
-		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
 		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-runtimeclass.yaml"))
 		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
 		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-thresholds.yaml"))
@@ -76,7 +75,7 @@ var _ = Describe("Validation Webhook", Ordered, func() {
 		By("applying LocustTest CR with thresholds and no -f in master.command")
 		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-invalid-thresholds.yaml"))
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("thresholds need the test script on the command line"))
+		Expect(err.Error()).To(MatchRegexp("denied the request: .*thresholds need the test script on the command line"))
 	})
 
 	It("should accept an empty runtimeClassName as an explicit opt-out", func() {
@@ -91,19 +90,5 @@ var _ = Describe("Validation Webhook", Ordered, func() {
 
 		By("cleaning up")
 		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-runtimeclass-optout.yaml"))
-	})
-
-	It("should accept valid CR", func() {
-		By("applying valid LocustTest CR")
-		_, err := utils.ApplyFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
-		Expect(err).NotTo(HaveOccurred())
-
-		By("verifying CR was created")
-		Eventually(func() bool {
-			return utils.ResourceExists("locusttest", namespace, "e2e-test-basic")
-		}, 30*time.Second, time.Second).Should(BeTrue())
-
-		By("cleaning up")
-		_, _ = utils.DeleteFromFile(namespace, filepath.Join(testdataDir, "v2", "locusttest-basic.yaml"))
 	})
 })
