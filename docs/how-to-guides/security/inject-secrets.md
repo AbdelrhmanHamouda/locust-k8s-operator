@@ -91,11 +91,13 @@ spec:
 ```python
 import os
 
-from locust import HttpUser, task
+from locust import HttpUser, between, task
 
 PASSWORD = os.environ["LOGIN_PASSWORD"]  # Fails at the start if it is missing
 
 class ShopUser(HttpUser):
+    wait_time = between(1, 2)
+
     def on_start(self):
         login = {"username": "loadtest", "password": PASSWORD}
         response = self.client.post("/login", json=login, timeout=10)
