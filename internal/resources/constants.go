@@ -19,69 +19,69 @@ package resources
 import locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 
 const (
-	MasterPort = locustv2.MasterPort
-	// MasterBindPort is the secondary port for master binding.
-	MasterBindPort = 5558
-	WebUIPort      = 8089
-	WorkerPort     = 8080
+	masterPort = locustv2.MasterPort
+	// masterBindPort is the secondary port for master binding.
+	masterBindPort = 5558
+	webUIPort      = 8089
+	workerPort     = 8080
 )
 
 const (
 	LabelTestName = "performance-test-name"
 	// LabelPodName is the label key for the pod name (used as service selector).
 	LabelPodName   = "performance-test-pod-name"
-	LabelManagedBy = "managed-by"
-	ManagedByValue = "locust-k8s-operator"
-	// LabelAppManagedBy is the recommended Kubernetes label key for the managing
-	// operator. The master Service has it, pods only have LabelManagedBy.
-	LabelAppManagedBy = "app.kubernetes.io/managed-by"
-	// LabelRole is the label key for the role a resource serves in a test.
+	labelManagedBy = "managed-by"
+	managedByValue = "locust-k8s-operator"
+	// labelAppManagedBy is the recommended Kubernetes label key for the managing
+	// operator. The master Service has it, pods only have labelManagedBy.
+	labelAppManagedBy = "app.kubernetes.io/managed-by"
+	// labelRole is the label key for the role a resource serves in a test.
 	// Its values are the OperationalMode strings.
-	LabelRole = "locust.io/role"
-	LabelApp  = "app"
+	labelRole = "locust.io/role"
+	labelApp  = "app"
 )
 
 const (
-	AnnotationPrometheusScrape = "prometheus.io/scrape"
-	AnnotationPrometheusPath   = "prometheus.io/path"
-	AnnotationPrometheusPort   = "prometheus.io/port"
-	MetricsEndpointPath        = "/metrics"
+	annotationPrometheusScrape = "prometheus.io/scrape"
+	annotationPrometheusPath   = "prometheus.io/path"
+	annotationPrometheusPort   = "prometheus.io/port"
+	metricsEndpointPath        = "/metrics"
 )
 
 const (
 	// AnnotationGeneration is set on the master Job. It holds the generation of
 	// the LocustTest that the Job was built from.
 	AnnotationGeneration = "locust.io/generation"
-	// BackoffLimit is the number of retries before marking a job as failed.
-	BackoffLimit       = 0
-	MasterReplicaCount = 1
+	// backoffLimit is the number of retries before marking a job as failed.
+	backoffLimit       = 0
+	masterReplicaCount = 1
 )
 
 const (
 	MetricsExporterContainerName = "locust-metrics-exporter"
-	LibVolumeName                = locustv2.LibVolumeName
+	libVolumeName                = locustv2.LibVolumeName
 )
 
 const (
-	ExporterURIEnvVar  = "LOCUST_EXPORTER_URI"
-	ExporterPortEnvVar = "LOCUST_EXPORTER_WEB_LISTEN_ADDRESS"
+	exporterURIEnvVar  = "LOCUST_EXPORTER_URI"
+	exporterPortEnvVar = "LOCUST_EXPORTER_WEB_LISTEN_ADDRESS"
 )
 
 const (
-	EnvKafkaBootstrapServers = "KAFKA_BOOTSTRAP_SERVERS"
-	EnvKafkaSecurityEnabled  = "KAFKA_SECURITY_ENABLED"
-	EnvKafkaSecurityProtocol = "KAFKA_SECURITY_PROTOCOL_CONFIG"
-	EnvKafkaSaslMechanism    = "KAFKA_SASL_MECHANISM"
-	EnvKafkaSaslJaasConfig   = "KAFKA_SASL_JAAS_CONFIG"
-	EnvKafkaUsername         = "KAFKA_USERNAME"
-	EnvKafkaPassword         = "KAFKA_PASSWORD"
+	envKafkaBootstrapServers = "KAFKA_BOOTSTRAP_SERVERS"
+	envKafkaSecurityEnabled  = "KAFKA_SECURITY_ENABLED"
+	envKafkaSecurityProtocol = "KAFKA_SECURITY_PROTOCOL_CONFIG"
+	envKafkaSaslMechanism    = "KAFKA_SASL_MECHANISM"
+	envKafkaSaslJaasConfig   = "KAFKA_SASL_JAAS_CONFIG"
+	envKafkaUsername         = "KAFKA_USERNAME"
+	envKafkaPassword         = "KAFKA_PASSWORD"
 )
 
 const (
-	PortNamePrefix  = "port"
-	MetricsPortName = "prometheus-metrics"
-	// MetricsContainerPortName is the name for the exporter's container port.
-	// Container port names are limited to 15 characters, so MetricsPortName
+	portNamePrefix  = "port"
+	metricsPortName = "prometheus-metrics"
+	// metricsContainerPortName is the name for the exporter's container port.
+	// Container port names are limited to 15 characters, so metricsPortName
 	// cannot be used there. The chart's PodMonitor selects this name.
-	MetricsContainerPortName = "locust-metrics"
+	metricsContainerPortName = "locust-metrics"
 )

@@ -1,5 +1,4 @@
-# Sets every field that changes the Jobs or the Service, except the ones in ../otel
-# and worker.startup.
+# Sets every field that changes the Jobs or the Service, except the ones in ../otel.
 metadata: {name: team-a.shop, namespace: load, generation: 12}
 spec:
   image: locust:v1
@@ -23,6 +22,7 @@ spec:
     labels: {tier: generator}
     annotations: {note: for-worker}
     extraArgs: [--processes=2]
+    startup: {policy: MasterReady, timeout: 90s}
   testFiles:
     configMapRef: tests
     libConfigMapRef: lib
@@ -60,3 +60,4 @@ spec:
   security:
     podSecurityContext: {runAsUser: 1000}
     containerSecurityContext: {readOnlyRootFilesystem: true}
+  thresholds: {p50: 100ms, p95: 500ms, p99: 1s, failureRatio: "1.5%"}

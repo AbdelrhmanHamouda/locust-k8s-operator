@@ -89,13 +89,20 @@ func newTestConfig() *config.OperatorConfig {
 	}
 }
 
+func buildMaster(t *testing.T, lt *locustv2.LocustTest, cfg *config.OperatorConfig) *batchv1.Job {
+	t.Helper()
+	master, err := BuildMasterJob(lt, cfg, logr.Discard())
+	require.NoError(t, err)
+	return master
+}
+
 // All Jobs are built from one config, and the client writes the answer of the API
 // server into the Job that it creates.
 func TestBuildJob_SharesNoResourcesWithConfig(t *testing.T) {
 	lt := newTestLocustTest()
 	cfg := newTestConfig()
 
-	for _, job := range []*batchv1.Job{BuildMasterJob(lt, cfg, logr.Discard()), BuildWorkerJob(lt, cfg, logr.Discard())} {
+	for _, job := range []*batchv1.Job{buildMaster(t, lt, cfg), BuildWorkerJob(lt, cfg, logr.Discard())} {
 		pod := job.Spec.Template.Spec
 		for _, container := range append(pod.InitContainers, pod.Containers...) {
 			for _, list := range []corev1.ResourceList{container.Resources.Requests, container.Resources.Limits} {
@@ -109,6 +116,13 @@ func TestBuildJob_SharesNoResourcesWithConfig(t *testing.T) {
 	assert.Equal(t, newTestConfig(), cfg)
 }
 
+func TestBuildMasterJob_InvalidThresholds(t *testing.T) {
+	lt := newTestLocustTest()
+	lt.Spec.Thresholds = &locustv2.ThresholdsConfig{FailureRatio: "1"} // no percentage
+	_, err := BuildMasterJob(lt, newTestConfig(), logr.Discard())
+	assert.Error(t, err)
+}
+
 func TestBuildJobs_KafkaCredentialsSecret(t *testing.T) {
 	lt := newTestLocustTest()
 	cfg := newTestConfig()
@@ -119,7 +133,7 @@ func TestBuildJobs_KafkaCredentialsSecret(t *testing.T) {
 	cfg.KafkaPasswordKey = "password"
 
 	for _, job := range []*batchv1.Job{
-		BuildMasterJob(lt, cfg, logr.Discard()),
+		buildMaster(t, lt, cfg),
 		BuildWorkerJob(lt, cfg, logr.Discard()),
 	} {
 		manifest, err := json.Marshal(job)
@@ -150,9 +164,9 @@ func TestBuild_EmptySections(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			lt := &locustv2.LocustTest{Spec: spec}
-			assert.Equal(t, BuildMasterJob(none, cfg, logr.Discard()), BuildMasterJob(lt, cfg, logr.Discard()))
+			assert.Equal(t, buildMaster(t, none, cfg), buildMaster(t, lt, cfg))
 			assert.Equal(t, BuildWorkerJob(none, cfg, logr.Discard()), BuildWorkerJob(lt, cfg, logr.Discard()))
-			assert.Equal(t, BuildMasterService(none, cfg), BuildMasterService(lt, cfg))
+			assert.Equal(t, BuildMasterService(none, buildMaster(t, none, cfg), cfg), BuildMasterService(lt, buildMaster(t, lt, cfg), cfg))
 		})
 	}
 }
@@ -184,12 +198,12 @@ func TestBuildJob_AffinityAndTolerationsSwitchedOff(t *testing.T) {
 	cfg := newTestConfig()
 
 	cfg.EnableAffinityCRInjection, cfg.EnableTolerationsCRInjection = false, true
-	pod := BuildMasterJob(lt, cfg, logr.Discard()).Spec.Template.Spec
+	pod := buildMaster(t, lt, cfg).Spec.Template.Spec
 	assert.Nil(t, pod.Affinity)
 	assert.Equal(t, lt.Spec.Scheduling.Tolerations, pod.Tolerations)
 
 	cfg.EnableAffinityCRInjection, cfg.EnableTolerationsCRInjection = true, false
-	pod = BuildMasterJob(lt, cfg, logr.Discard()).Spec.Template.Spec
+	pod = buildMaster(t, lt, cfg).Spec.Template.Spec
 	assert.Equal(t, lt.Spec.Scheduling.Affinity, pod.Affinity)
 	assert.Nil(t, pod.Tolerations)
 }
@@ -230,5 +244,5 @@ func TestIsNativeSidecar(t *testing.T) {
 
 // The API server rejects names of container ports that are longer than 15 characters.
 func TestMetricsContainerPortName(t *testing.T) {
-	assert.Empty(t, validation.IsValidPortName(MetricsContainerPortName))
+	assert.Empty(t, validation.IsValidPortName(metricsContainerPortName))
 }

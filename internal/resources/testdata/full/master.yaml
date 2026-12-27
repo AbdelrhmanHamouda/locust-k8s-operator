@@ -1,6 +1,7 @@
 metadata:
   annotations:
     locust.io/generation: "12"
+    locust.io/thresholds: '{"version":1,"limits":{"failureRatio":0.015,"p50":100,"p95":500,"p99":1000}}'
   name: team-a-shop-master
   namespace: load
 spec:
@@ -9,6 +10,8 @@ spec:
   template:
     metadata:
       annotations:
+        locust.io/thresholds: '{"version":1,"limits":{"failureRatio":0.015,"p50":100,"p95":500,"p99":1000}}'
+        locust.io/thresholds-script: (the script)
         note: for-master
         prometheus.io/path: /metrics
         prometheus.io/port: "9999"
@@ -32,7 +35,7 @@ spec:
       containers:
       - args:
         - -f
-        - /src/shop.py
+        - /locust-operator/locust_operator_thresholds.py,/src/shop.py
         - --tags
         - a b
         - --master
@@ -81,6 +84,10 @@ spec:
         - containerPort: 5557
         - containerPort: 5558
         - containerPort: 8089
+        readinessProbe:
+          periodSeconds: 5
+          tcpSocket:
+            port: 5557
         resources:
           limits:
             cpu: 201m
@@ -110,6 +117,9 @@ spec:
           name: for-both
         - mountPath: /master
           name: for-master
+        - mountPath: /locust-operator
+          name: locust-operator
+          readOnly: true
       imagePullSecrets:
       - name: registry
       initContainers:
@@ -167,5 +177,16 @@ spec:
         name: for-both
       - emptyDir: {}
         name: for-master
+      - downwardAPI:
+          items:
+          - fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.annotations['locust.io/thresholds-script']
+            path: locust_operator_thresholds.py
+          - fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.annotations['locust.io/thresholds']
+            path: thresholds.json
+        name: locust-operator
   ttlSecondsAfterFinished: 600
 status: {}

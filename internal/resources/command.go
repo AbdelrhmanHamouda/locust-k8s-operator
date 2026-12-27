@@ -82,7 +82,7 @@ func buildMasterCommand(masterSpec *locustv2.MasterSpec, workerReplicas int32, o
 
 	cmdParts = append(cmdParts,
 		"--master",
-		fmt.Sprintf("--master-port=%d", MasterPort),
+		fmt.Sprintf("--master-port=%d", masterPort),
 		fmt.Sprintf("--expect-workers=%d", workerReplicas),
 	)
 
@@ -123,7 +123,7 @@ func buildWorkerCommand(commandSeed string, masterHost string, otelEnabled bool,
 
 	cmdParts = append(cmdParts,
 		flagWorker,
-		fmt.Sprintf("--master-port=%d", MasterPort),
+		fmt.Sprintf("--master-port=%d", masterPort),
 		fmt.Sprintf("--master-host=%s", masterHost),
 	)
 

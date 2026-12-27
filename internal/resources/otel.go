@@ -28,17 +28,17 @@ import (
 
 // OTel environment variable names
 const (
-	EnvOTelTracesExporter   = "OTEL_TRACES_EXPORTER"
-	EnvOTelMetricsExporter  = "OTEL_METRICS_EXPORTER"
-	EnvOTelExporterEndpoint = "OTEL_EXPORTER_OTLP_ENDPOINT"
-	EnvOTelExporterProtocol = "OTEL_EXPORTER_OTLP_PROTOCOL"
-	EnvOTelExporterInsecure = "OTEL_EXPORTER_OTLP_INSECURE"
+	envOTelTracesExporter   = "OTEL_TRACES_EXPORTER"
+	envOTelMetricsExporter  = "OTEL_METRICS_EXPORTER"
+	envOTelExporterEndpoint = "OTEL_EXPORTER_OTLP_ENDPOINT"
+	envOTelExporterProtocol = "OTEL_EXPORTER_OTLP_PROTOCOL"
+	envOTelExporterInsecure = "OTEL_EXPORTER_OTLP_INSECURE"
 )
 
 // Default OTel values
 const (
-	OTelExporterOTLP = "otlp"
-	OTelProtocolGRPC = "grpc"
+	otelExporterOTLP = "otlp"
+	otelProtocolGRPC = "grpc"
 )
 
 // isOTelEnabled returns true if OpenTelemetry is enabled in the spec.
@@ -56,27 +56,27 @@ func buildOTelEnvVars(lt *locustv2.LocustTest) []corev1.EnvVar {
 
 	// Core OTel exporter configuration
 	envVars := []corev1.EnvVar{
-		{Name: EnvOTelTracesExporter, Value: OTelExporterOTLP},
-		{Name: EnvOTelMetricsExporter, Value: OTelExporterOTLP},
+		{Name: envOTelTracesExporter, Value: otelExporterOTLP},
+		{Name: envOTelMetricsExporter, Value: otelExporterOTLP},
 	}
 
 	// Endpoint (required when enabled - validated by webhook)
 	if otelCfg.Endpoint != "" {
 		envVars = append(envVars, corev1.EnvVar{
-			Name:  EnvOTelExporterEndpoint,
+			Name:  envOTelExporterEndpoint,
 			Value: otelCfg.Endpoint,
 		})
 	}
 
 	envVars = append(envVars, corev1.EnvVar{
-		Name:  EnvOTelExporterProtocol,
-		Value: cmp.Or(otelCfg.Protocol, OTelProtocolGRPC),
+		Name:  envOTelExporterProtocol,
+		Value: cmp.Or(otelCfg.Protocol, otelProtocolGRPC),
 	})
 
 	// Insecure flag (only set if true)
 	if otelCfg.Insecure {
 		envVars = append(envVars, corev1.EnvVar{
-			Name:  EnvOTelExporterInsecure,
+			Name:  envOTelExporterInsecure,
 			Value: strconv.FormatBool(true),
 		})
 	}

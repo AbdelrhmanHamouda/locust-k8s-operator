@@ -64,9 +64,9 @@ func TestBuildEnvVars_KafkaCredentialsSecret(t *testing.T) {
 			LocalObjectReference: corev1.LocalObjectReference{Name: "kafka"}, Key: key,
 		}}}
 	}
-	username, password := ref(EnvKafkaUsername, "user-key"), ref(EnvKafkaPassword, "pass-key")
-	ownUsername := corev1.EnvVar{Name: EnvKafkaUsername, Value: "own-user"}
-	ownPassword := corev1.EnvVar{Name: EnvKafkaPassword, Value: "own-password"}
+	username, password := ref(envKafkaUsername, "user-key"), ref(envKafkaPassword, "pass-key")
+	ownUsername := corev1.EnvVar{Name: envKafkaUsername, Value: "own-user"}
+	ownPassword := corev1.EnvVar{Name: envKafkaPassword, Value: "own-password"}
 
 	for _, tt := range []struct {
 		name      string
@@ -77,7 +77,7 @@ func TestBuildEnvVars_KafkaCredentialsSecret(t *testing.T) {
 		{name: "nothing set", want: []corev1.EnvVar{username, password}},
 		{name: "password set", variables: []corev1.EnvVar{ownPassword}, want: []corev1.EnvVar{username, ownPassword}},
 		{name: "both set", variables: []corev1.EnvVar{ownUsername, ownPassword}, want: []corev1.EnvVar{ownUsername, ownPassword}},
-		{name: "username set for OpenTelemetry", otelVars: map[string]string{EnvKafkaUsername: "own-user"},
+		{name: "username set for OpenTelemetry", otelVars: map[string]string{envKafkaUsername: "own-user"},
 			want: []corev1.EnvVar{password, ownUsername}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,7 +89,7 @@ func TestBuildEnvVars_KafkaCredentialsSecret(t *testing.T) {
 			var got, others []corev1.EnvVar
 			for _, envVar := range buildEnvVars(lt, cfg) {
 				switch {
-				case envVar.Name == EnvKafkaUsername || envVar.Name == EnvKafkaPassword:
+				case envVar.Name == envKafkaUsername || envVar.Name == envKafkaPassword:
 					got = append(got, envVar)
 				case strings.HasPrefix(envVar.Name, "KAFKA_"):
 					others = append(others, envVar)
@@ -97,11 +97,11 @@ func TestBuildEnvVars_KafkaCredentialsSecret(t *testing.T) {
 			}
 			assert.Equal(t, tt.want, got)
 			assert.Equal(t, []corev1.EnvVar{
-				{Name: EnvKafkaBootstrapServers, Value: "localhost:9092"},
-				{Name: EnvKafkaSecurityEnabled, Value: "false"},
-				{Name: EnvKafkaSecurityProtocol, Value: "SASL_PLAINTEXT"},
-				{Name: EnvKafkaSaslMechanism, Value: "SCRAM-SHA-512"},
-				{Name: EnvKafkaSaslJaasConfig},
+				{Name: envKafkaBootstrapServers, Value: "localhost:9092"},
+				{Name: envKafkaSecurityEnabled, Value: "false"},
+				{Name: envKafkaSecurityProtocol, Value: "SASL_PLAINTEXT"},
+				{Name: envKafkaSaslMechanism, Value: "SCRAM-SHA-512"},
+				{Name: envKafkaSaslJaasConfig},
 			}, others)
 		})
 	}
@@ -113,14 +113,14 @@ func TestBuildEnvVars_KafkaOverrideWithoutSecret(t *testing.T) {
 	cfg := newTestConfig()
 	cfg.KafkaUsername, cfg.KafkaPassword = "user", "password"
 	lt := newTestLocustTest()
-	lt.Spec.Env = &locustv2.EnvConfig{Variables: []corev1.EnvVar{{Name: EnvKafkaPassword, Value: "own-password"}}}
+	lt.Spec.Env = &locustv2.EnvConfig{Variables: []corev1.EnvVar{{Name: envKafkaPassword, Value: "own-password"}}}
 
 	envVars := buildEnvVars(lt, cfg)
 
 	assert.Equal(t, []corev1.EnvVar{
-		{Name: EnvKafkaUsername, Value: "user"},
-		{Name: EnvKafkaPassword, Value: "password"},
-		{Name: EnvKafkaPassword, Value: "own-password"},
+		{Name: envKafkaUsername, Value: "user"},
+		{Name: envKafkaPassword, Value: "password"},
+		{Name: envKafkaPassword, Value: "own-password"},
 	}, envVars[len(envVars)-3:])
 }
 

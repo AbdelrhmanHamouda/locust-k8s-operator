@@ -14,7 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package thresholds
+// Outside of the package, because the builder of the Job imports it.
+package thresholds_test
 
 import (
 	"context"
@@ -44,6 +45,7 @@ import (
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 // Set LOCUST_BIN to the path of a locust command to run the script in a real
@@ -144,14 +146,14 @@ def show(environment, **kwargs):
 				"        open('RESULT', 'w', encoding='utf-8').write('\\x01ü\"' * 20000)"),
 			message: "\x01ü\"\x01ü\""},
 		{name: "result cannot be written", thresholds: generous, script: userScript, result: "/no/such/directory/log",
-			exitCode: ExitNotEvaluated, noReport: true},
+			exitCode: thresholds.ExitNotEvaluated, noReport: true},
 		{name: "exit code of the user and no result", thresholds: generous, result: "/no/such/directory/log",
 			script:   userScript + fmt.Sprintf(hook, "environment.process_exit_code = 3"),
 			exitCode: 3, noReport: true},
 		{name: "bad limits", thresholds: generous, script: userScript, config: `{"version":1,"limits":{"p95":"fast"}}`,
-			exitCode: ExitNotEvaluated, errText: "ValueError: could not convert string to float: 'fast'"},
+			exitCode: thresholds.ExitNotEvaluated, errText: "ValueError: could not convert string to float: 'fast'"},
 		{name: "unknown limit", thresholds: generous, script: userScript, config: `{"version":1,"limits":{"p75":1}}`,
-			exitCode: ExitNotEvaluated, errText: "ValueError: unknown threshold 'p75'"},
+			exitCode: thresholds.ExitNotEvaluated, errText: "ValueError: unknown threshold 'p75'"},
 		{name: "no response times", thresholds: locustv2.ThresholdsConfig{P95: limit(time.Minute), FailureRatio: "50%"},
 			script: strings.Replace(userScript, `self.client.get("/")`,
 				`self.environment.events.request.fire(request_type="X", name="n", response_time=None, response_length=0, exception=None, context={})`, 1),
@@ -237,19 +239,19 @@ def show(environment, **kwargs):
 					OpenTelemetry: &locustv2.OpenTelemetryConfig{Enabled: true, Endpoint: "127.0.0.1:4317"}}
 			}
 			require.NoError(t, locustv2.ValidateThresholds(lt))
-			master := resources.BuildMasterJob(lt, &config.OperatorConfig{}, logr.Discard())
-			require.NoError(t, AddTo(master, lt.Spec.Thresholds))
+			master, err := resources.BuildMasterJob(lt, &config.OperatorConfig{}, logr.Discard())
+			require.NoError(t, err)
 
 			// What the kubelet does with the volume, but with another result file
 			const resultFile = `RESULT_FILE = "/dev/termination-log"`
 			text := master.Spec.Template.Annotations[locustv2.AnnotationThresholdsScript]
 			require.Contains(t, text, resultFile)
-			write(mounted, scriptFile, strings.Replace(text, resultFile, "RESULT_FILE = "+strconv.Quote(result), 1))
+			write(mounted, "locust_operator_thresholds.py", strings.Replace(text, resultFile, "RESULT_FILE = "+strconv.Quote(result), 1))
 			limits := master.Spec.Template.Annotations[locustv2.AnnotationThresholds]
 			if tt.config != "" {
 				limits = tt.config
 			}
-			write(mounted, configFile, limits)
+			write(mounted, "thresholds.json", limits)
 
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
@@ -313,11 +315,11 @@ def show(environment, **kwargs):
 			}
 
 			assert.LessOrEqual(t, len(message), 1365)
-			report, err := ParseReport(string(message))
+			report, err := thresholds.ParseReport(string(message))
 			require.NoError(t, err)
 			assert.EqualValues(t, tt.exitCode, report.ExitCode)
-			assertPrefixes(t, tt.exceeded, report.Exceeded(LimitsOf(master)))
-			assertPrefixes(t, tt.unknown, report.Unknown(LimitsOf(master)))
+			assertPrefixes(t, tt.exceeded, report.Exceeded(thresholds.LimitsOf(master)))
+			assertPrefixes(t, tt.unknown, report.Unknown(thresholds.LimitsOf(master)))
 			assertPrefixes(t, tt.problems, report.Problems())
 			assert.Equal(t, tt.terminated, report.Terminated)
 			assert.Equal(t, tt.errText, report.Error)
@@ -330,9 +332,11 @@ def show(environment, **kwargs):
 				assert.Contains(t, masterLog.String(), "Files: shop.py 0")
 			}
 			if len(tt.problems) == 0 && len(tt.unknown) == 0 && tt.errText == "" {
-				assert.Positive(t, report.requests)
-				assert.Positive(t, report.failures)
-				assert.GreaterOrEqual(t, report.values["p50"], 30.0)
+				results := report.Results()
+				assert.Positive(t, results.Requests)
+				assert.Positive(t, results.Failures)
+				require.NotNil(t, results.P50Milliseconds)
+				assert.GreaterOrEqual(t, *results.P50Milliseconds, int64(30))
 			}
 			assert.NotContains(t, workerLog.String(), "Result of the thresholds")
 		})

@@ -76,9 +76,16 @@ func TestBuild_Golden(t *testing.T) {
 		lt := &locustv2.LocustTest{}
 		require.NoError(t, yaml.UnmarshalStrict(text, lt), input)
 
+		master := buildMaster(t, lt, &goldenConfig)
+		if lt.Spec.Thresholds != nil {
+			annotations := master.Spec.Template.Annotations
+			require.NotEmpty(t, annotations[locustv2.AnnotationThresholdsScript])
+			annotations[locustv2.AnnotationThresholdsScript] = "(the script)"
+		}
+
 		for name, object := range map[string]any{
-			"service.yaml": BuildMasterService(lt, &goldenConfig),
-			"master.yaml":  BuildMasterJob(lt, &goldenConfig, logr.Discard()),
+			"service.yaml": BuildMasterService(lt, master, &goldenConfig),
+			"master.yaml":  master,
 			"worker.yaml":  BuildWorkerJob(lt, &goldenConfig, logr.Discard()),
 		} {
 			file := filepath.Join(dir, name)

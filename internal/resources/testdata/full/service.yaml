@@ -19,6 +19,7 @@ spec:
     port: 9999
     protocol: TCP
     targetPort: 0
+  publishNotReadyAddresses: true
   selector:
     performance-test-pod-name: team-a-shop-master
 status:

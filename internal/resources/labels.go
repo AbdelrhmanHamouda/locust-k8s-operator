@@ -40,9 +40,9 @@ func buildLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]strin
 	nodeName := NodeName(lt.Name, mode)
 
 	labels := map[string]string{
-		LabelApp:       lt.Name,
+		labelApp:       lt.Name,
 		LabelPodName:   nodeName,
-		LabelManagedBy: ManagedByValue,
+		labelManagedBy: managedByValue,
 		LabelTestName:  lt.Name,
 	}
 
@@ -53,7 +53,7 @@ func buildLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]strin
 		userLabels = lt.Spec.Master.Labels
 	}
 	for k, v := range userLabels {
-		if k == LabelPodName || k == LabelManagedBy || k == LabelTestName {
+		if k == LabelPodName || k == labelManagedBy || k == LabelTestName {
 			continue
 		}
 		labels[k] = v
@@ -72,9 +72,9 @@ func buildAnnotations(lt *locustv2.LocustTest, mode OperationalMode, cfg *config
 	if mode == Master {
 		userAnnotations = lt.Spec.Master.Annotations
 		if !isOTelEnabled(lt) {
-			annotations[AnnotationPrometheusScrape] = "true"
-			annotations[AnnotationPrometheusPath] = MetricsEndpointPath
-			annotations[AnnotationPrometheusPort] = fmt.Sprintf("%d", cfg.MetricsExporterPort)
+			annotations[annotationPrometheusScrape] = "true"
+			annotations[annotationPrometheusPath] = metricsEndpointPath
+			annotations[annotationPrometheusPort] = fmt.Sprintf("%d", cfg.MetricsExporterPort)
 		}
 	}
 	maps.Copy(annotations, userAnnotations)

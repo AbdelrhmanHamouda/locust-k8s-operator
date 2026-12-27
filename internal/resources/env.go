@@ -76,21 +76,21 @@ func buildEnvFrom(lt *locustv2.LocustTest) []corev1.EnvFromSource {
 // buildKafkaEnvVars creates the Kafka environment variables for the Locust container.
 func buildKafkaEnvVars(cfg *config.OperatorConfig) []corev1.EnvVar {
 	envVars := []corev1.EnvVar{
-		{Name: EnvKafkaBootstrapServers, Value: cfg.KafkaBootstrapServers},
-		{Name: EnvKafkaSecurityEnabled, Value: strconv.FormatBool(cfg.KafkaSecurityEnabled)},
-		{Name: EnvKafkaSecurityProtocol, Value: cfg.KafkaSecurityProtocol},
-		{Name: EnvKafkaSaslMechanism, Value: cfg.KafkaSaslMechanism},
-		{Name: EnvKafkaSaslJaasConfig, Value: cfg.KafkaSaslJaasConfig},
+		{Name: envKafkaBootstrapServers, Value: cfg.KafkaBootstrapServers},
+		{Name: envKafkaSecurityEnabled, Value: strconv.FormatBool(cfg.KafkaSecurityEnabled)},
+		{Name: envKafkaSecurityProtocol, Value: cfg.KafkaSecurityProtocol},
+		{Name: envKafkaSaslMechanism, Value: cfg.KafkaSaslMechanism},
+		{Name: envKafkaSaslJaasConfig, Value: cfg.KafkaSaslJaasConfig},
 	}
 	if cfg.KafkaCredentialsSecret == "" {
 		return append(envVars,
-			corev1.EnvVar{Name: EnvKafkaUsername, Value: cfg.KafkaUsername},
-			corev1.EnvVar{Name: EnvKafkaPassword, Value: cfg.KafkaPassword},
+			corev1.EnvVar{Name: envKafkaUsername, Value: cfg.KafkaUsername},
+			corev1.EnvVar{Name: envKafkaPassword, Value: cfg.KafkaPassword},
 		)
 	}
 	return append(envVars,
-		secretKeyEnvVar(EnvKafkaUsername, cfg.KafkaCredentialsSecret, cfg.KafkaUsernameKey),
-		secretKeyEnvVar(EnvKafkaPassword, cfg.KafkaCredentialsSecret, cfg.KafkaPasswordKey),
+		secretKeyEnvVar(envKafkaUsername, cfg.KafkaCredentialsSecret, cfg.KafkaUsernameKey),
+		secretKeyEnvVar(envKafkaPassword, cfg.KafkaCredentialsSecret, cfg.KafkaPasswordKey),
 	)
 }
 
