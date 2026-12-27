@@ -2,7 +2,8 @@
 # Installs the chart with each values file in its ci directory: the default values, a Role
 # for one namespace, and the webhook with a certificate from cert-manager. Runs tests with
 # the last two. "make test-e2e-helm" runs them with the default values.
-# Needs a cluster with cert-manager, without the chart, and with the image on its nodes.
+# Needs Go, and a cluster with cert-manager, without the chart, and with the image on its
+# nodes.
 # Usage: hack/chart-e2e.sh <image>:<tag>
 set -euo pipefail
 
@@ -36,16 +37,6 @@ fail() {
   return 1
 }
 
-# retry COMMAND...: until it succeeds, for about 4 minutes. A worker can connect 2 minutes
-# late, see docs/faq.md.
-retry() {
-  for _ in $(seq 120); do
-    if "$@"; then return; fi
-    sleep 2
-  done
-  fail "gave up: $*"
-}
-
 # install NAMESPACE VALUES_FILE
 install() {
   echo "--- $2"
@@ -61,13 +52,9 @@ uninstall() {
   helm uninstall locust-operator --namespace "$1" --wait --timeout 2m
 }
 
-# expect_success NAMESPACE NAME
-expect_success() {
-  kubectl -n "$1" wait "locusttests.v2.locust.io/$2" --for=condition=TestCompleted --timeout=4m
-  local phase
-  phase=$(kubectl -n "$1" get locusttests.v2.locust.io "$2" -o jsonpath='{.status.phase}')
-  [ "$phase" = Succeeded ] || fail "$2 is $phase"
-}
+# The charts install while this compiles
+go test -c -tags e2e -o bin/e2e.test ./test/e2e &
+compile=$!
 
 install locust-default default-values.yaml
 uninstall locust-default
@@ -79,34 +66,15 @@ for namespace in other locust-namespaced; do
   kubectl -n "$namespace" apply -f "$testdata/configmaps/thresholds.yaml" \
     -f "$testdata/v2/locusttest-thresholds-passed.yaml"
 done
-expect_success locust-namespaced e2e-thresholds-passed
+kubectl -n locust-namespaced wait locusttest/e2e-thresholds-passed --for=condition=TestCompleted --timeout=4m
+phase=$(kubectl -n locust-namespaced get locusttest e2e-thresholds-passed -o jsonpath='{.status.phase}')
+[ "$phase" = Succeeded ] || fail "e2e-thresholds-passed is $phase"
 status=$(kubectl -n other get locusttest e2e-thresholds-passed -o jsonpath='{.status}')
 jobs=$(kubectl -n other get jobs -o name)
 [ -z "$status$jobs" ] || fail "the test in another namespace was not ignored: $status $jobs"
 uninstall locust-namespaced
 
 install locust-webhook webhook-enabled-values.yaml
-# The API server may need a moment to reach the webhook
-refuses_invalid_test() {
-  local out
-  if out=$(kubectl -n locust-webhook create --dry-run=server \
-    -f "$testdata/v2/locusttest-invalid-thresholds.yaml" 2>&1); then
-    echo "accepted: $out"
-    return 1
-  fi
-  echo "$out"
-  [[ "$out" == *"denied the request"*"thresholds need the test script"* ]]
-}
-retry refuses_invalid_test
-
-kubectl -n locust-webhook apply -f "$testdata/configmaps/thresholds.yaml"
-retry kubectl -n locust-webhook apply -f "$testdata/v1/locusttest-finishes.yaml"
-command=$(kubectl -n locust-webhook get locusttests.v2.locust.io e2e-v1-finishes -o jsonpath='{.spec.master.command}')
-[[ "$command" == "-f /lotest/src/locustfile.py "* ]] || fail "the master command of the v1 test is '$command'"
-# A v1 test has an autoquit of 60 seconds. Quit it once it is over, to save time.
-load_is_over() {
-  [[ "$(kubectl -n locust-webhook logs job/e2e-v1-finishes-master 2>&1)" == *"--run-time limit reached"* ]]
-}
-retry load_is_over
-kubectl -n locust-webhook exec job/e2e-v1-finishes-master -- sh -c 'kill -INT 1'
-expect_success locust-webhook e2e-v1-finishes
+wait "$compile"
+# The test above had thresholds
+(cd test/e2e && E2E_INSTALL=any-install ../../bin/e2e.test -ginkgo.v -ginkgo.skip=Thresholds -ginkgo.timeout=5m)
