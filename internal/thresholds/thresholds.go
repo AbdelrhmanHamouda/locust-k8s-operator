@@ -45,6 +45,19 @@ const version = 1
 // work and the test script did not set an exit code itself.
 const ExitNotEvaluated = 70
 
+// What the operator adds to the master pod. A test with thresholds cannot use
+// these names itself.
+const (
+	// AnnotationLimits holds the limits, as JSON.
+	AnnotationLimits = "locust.io/thresholds"
+	// AnnotationScript holds the script that checks them.
+	AnnotationScript = "locust.io/thresholds-script"
+	// VolumeName is the volume that turns the annotations into files.
+	VolumeName = "locust-operator"
+	// MountPath is where the Locust container of the master has them.
+	MountPath = "/locust-operator"
+)
+
 const (
 	scriptFile = "locust_operator_thresholds.py"
 	configFile = "thresholds.json"
@@ -58,7 +71,7 @@ const (
 var script string
 
 // scriptPath is where the Locust container of the master finds the script.
-var scriptPath = path.Join(locustv2.ThresholdsMountPath, scriptFile)
+var scriptPath = path.Join(MountPath, scriptFile)
 
 // Limits are the thresholds of a test as numbers. The unit for the response time
 // is a millisecond, as in Locust, and that of the failure ratio is 1.
@@ -89,18 +102,18 @@ func AddTo(job *batchv1.Job, spec *locustv2.ThresholdsConfig) error {
 				return err
 			}
 			container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
-				Name:      locustv2.ThresholdsVolumeName,
-				MountPath: locustv2.ThresholdsMountPath,
+				Name:      VolumeName,
+				MountPath: MountPath,
 				ReadOnly:  true,
 			})
 		}
 	}
 	pod.Spec.Volumes = append(pod.Spec.Volumes, annotationVolume())
-	metav1.SetMetaDataAnnotation(&pod.ObjectMeta, locustv2.AnnotationThresholds, limits)
-	metav1.SetMetaDataAnnotation(&pod.ObjectMeta, locustv2.AnnotationThresholdsScript, script)
+	metav1.SetMetaDataAnnotation(&pod.ObjectMeta, AnnotationLimits, limits)
+	metav1.SetMetaDataAnnotation(&pod.ObjectMeta, AnnotationScript, script)
 	// The status depends on the limits that the Job was created with, not on what
 	// the spec says when it ends
-	metav1.SetMetaDataAnnotation(&job.ObjectMeta, locustv2.AnnotationThresholds, limits)
+	metav1.SetMetaDataAnnotation(&job.ObjectMeta, AnnotationLimits, limits)
 	return nil
 }
 
@@ -129,14 +142,14 @@ func encodeLimits(spec *locustv2.ThresholdsConfig) (string, error) {
 // volumes cannot change while the pod exists.
 func HasScript(pod *corev1.Pod) bool {
 	return slices.ContainsFunc(pod.Spec.Volumes, func(volume corev1.Volume) bool {
-		return volume.Name == locustv2.ThresholdsVolumeName && volume.DownwardAPI != nil
+		return volume.Name == VolumeName && volume.DownwardAPI != nil
 	})
 }
 
 // LimitsOf returns the thresholds that a Job was created with, or nil if it has
 // none. They are empty if the annotation is damaged or has an unknown version.
 func LimitsOf(job *batchv1.Job) Limits {
-	encoded, ok := job.Annotations[locustv2.AnnotationThresholds]
+	encoded, ok := job.Annotations[AnnotationLimits]
 	if !ok {
 		return nil
 	}
@@ -159,11 +172,11 @@ func annotationVolume() corev1.Volume {
 		}
 	}
 	return corev1.Volume{
-		Name: locustv2.ThresholdsVolumeName,
+		Name: VolumeName,
 		VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{
 			Items: []corev1.DownwardAPIVolumeFile{
-				file(scriptFile, locustv2.AnnotationThresholdsScript),
-				file(configFile, locustv2.AnnotationThresholds),
+				file(scriptFile, AnnotationScript),
+				file(configFile, AnnotationLimits),
 			},
 		}},
 	}

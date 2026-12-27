@@ -26,6 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 func TestValidateThresholds(t *testing.T) {
@@ -47,9 +48,9 @@ func TestValidateThresholds(t *testing.T) {
 		{name: "same names without thresholds", change: func(s *locustv2.LocustTestSpec) {
 			s.Thresholds = nil
 			s.Master.Command = "--headless"
-			s.Master.Annotations = map[string]string{locustv2.AnnotationThresholds: "mine"}
-			s.Volumes = []corev1.Volume{{Name: locustv2.ThresholdsVolumeName}}
-			s.VolumeMounts = []locustv2.TargetedVolumeMount{{VolumeMount: corev1.VolumeMount{Name: locustv2.ThresholdsVolumeName, MountPath: locustv2.ThresholdsMountPath}}}
+			s.Master.Annotations = map[string]string{thresholds.AnnotationLimits: "mine"}
+			s.Volumes = []corev1.Volume{{Name: thresholds.VolumeName}}
+			s.VolumeMounts = []locustv2.TargetedVolumeMount{{VolumeMount: corev1.VolumeMount{Name: thresholds.VolumeName, MountPath: thresholds.MountPath}}}
 		}},
 
 		{name: "no limit", change: func(s *locustv2.LocustTestSpec) { s.Thresholds = &locustv2.ThresholdsConfig{} }, want: "at least one of"},
@@ -68,12 +69,12 @@ func TestValidateThresholds(t *testing.T) {
 			s.Master.Command, s.Master.ExtraArgs = "-f", []string{"shop.py"}
 		}, want: "has no value"},
 		{name: "annotation with the limits", change: func(s *locustv2.LocustTestSpec) {
-			s.Master.Annotations = map[string]string{locustv2.AnnotationThresholds: "{}"}
+			s.Master.Annotations = map[string]string{thresholds.AnnotationLimits: "{}"}
 		}, want: "is reserved for thresholds"},
 		{name: "annotation with the script", change: func(s *locustv2.LocustTestSpec) {
-			s.Master.Annotations = map[string]string{locustv2.AnnotationThresholdsScript: ""}
+			s.Master.Annotations = map[string]string{thresholds.AnnotationScript: ""}
 		}, want: "is reserved for thresholds"},
-		{name: "volume", change: func(s *locustv2.LocustTestSpec) { s.Volumes = []corev1.Volume{{Name: locustv2.ThresholdsVolumeName}} },
+		{name: "volume", change: func(s *locustv2.LocustTestSpec) { s.Volumes = []corev1.Volume{{Name: thresholds.VolumeName}} },
 			want: `volume name "locust-operator" is reserved`},
 		{name: "volume mount", change: func(s *locustv2.LocustTestSpec) {
 			s.Volumes = []corev1.Volume{{Name: "data"}}
@@ -83,7 +84,7 @@ func TestValidateThresholds(t *testing.T) {
 			s.Env = &locustv2.EnvConfig{SecretMounts: []locustv2.SecretMount{{Name: "data", MountPath: "/locust-operator/thresholds.json"}}}
 		}, want: `secretMount path "/locust-operator/thresholds.json" conflicts`},
 		{name: "path of the test files", change: func(s *locustv2.LocustTestSpec) {
-			s.TestFiles = &locustv2.TestFilesConfig{SrcMountPath: locustv2.ThresholdsMountPath}
+			s.TestFiles = &locustv2.TestFilesConfig{SrcMountPath: thresholds.MountPath}
 		}, want: `testFiles path "/locust-operator" conflicts`},
 		{name: "path of the library", change: func(s *locustv2.LocustTestSpec) {
 			s.TestFiles = &locustv2.TestFilesConfig{LibMountPath: "/locust-operator/lib"}

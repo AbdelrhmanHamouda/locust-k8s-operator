@@ -203,7 +203,7 @@ func buildVolumes(lt *locustv2.LocustTest, nodeName string, mode OperationalMode
 			volumes = append(volumes, configMapVolume(nodeName, files.ConfigMapRef))
 		}
 		if files.LibConfigMapRef != "" {
-			volumes = append(volumes, configMapVolume(locustv2.LibVolumeName, files.LibConfigMapRef))
+			volumes = append(volumes, configMapVolume(LibVolumeName, files.LibConfigMapRef))
 		}
 	}
 	volumes = append(volumes, buildSecretVolumes(lt)...)
@@ -231,7 +231,7 @@ func buildVolumeMounts(lt *locustv2.LocustTest, nodeName string, mode Operationa
 			mounts = append(mounts, corev1.VolumeMount{Name: nodeName, MountPath: srcPath})
 		}
 		if files.LibConfigMapRef != "" {
-			mounts = append(mounts, corev1.VolumeMount{Name: locustv2.LibVolumeName, MountPath: libPath})
+			mounts = append(mounts, corev1.VolumeMount{Name: LibVolumeName, MountPath: libPath})
 		}
 	}
 	mounts = append(mounts, buildSecretVolumeMounts(lt)...)

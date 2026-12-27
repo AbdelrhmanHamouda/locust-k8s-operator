@@ -54,6 +54,14 @@ const (
 	masterReplicaCount = 1
 )
 
+// Names of the volumes that the operator adds to the pods. Users cannot use them.
+const (
+	// SecretVolumePrefix starts the names of the volumes for env.secretMounts.
+	SecretVolumePrefix = "secret-"
+	// LibVolumeName is the volume for testFiles.libConfigMapRef.
+	LibVolumeName = "locust-lib"
+)
+
 const MetricsExporterContainerName = "locust-metrics-exporter"
 
 const (

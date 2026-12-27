@@ -245,10 +245,10 @@ def show(environment, **kwargs):
 
 			// What the kubelet does with the volume, but with another result file
 			const resultFile = `RESULT_FILE = "/dev/termination-log"`
-			text := master.Spec.Template.Annotations[locustv2.AnnotationThresholdsScript]
+			text := master.Spec.Template.Annotations[thresholds.AnnotationScript]
 			require.Contains(t, text, resultFile)
 			write(mounted, "locust_operator_thresholds.py", strings.Replace(text, resultFile, "RESULT_FILE = "+strconv.Quote(result), 1))
-			limits := master.Spec.Template.Annotations[locustv2.AnnotationThresholds]
+			limits := master.Spec.Template.Annotations[thresholds.AnnotationLimits]
 			if tt.config != "" {
 				limits = tt.config
 			}
@@ -259,7 +259,7 @@ def show(environment, **kwargs):
 			start := func(job *batchv1.Job) (*exec.Cmd, *strings.Builder) {
 				args := job.Spec.Template.Spec.Containers[0].Args
 				for i := range args {
-					args[i] = strings.ReplaceAll(args[i], locustv2.ThresholdsMountPath+"/", mounted+"/")
+					args[i] = strings.ReplaceAll(args[i], thresholds.MountPath+"/", mounted+"/")
 				}
 				cmd := exec.CommandContext(ctx, locust, args...) //nolint:gosec // G204: chosen by whoever runs the test
 				log := &strings.Builder{}

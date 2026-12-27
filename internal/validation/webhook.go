@@ -31,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 )
 
 // log is for logging in this package.
@@ -206,20 +207,20 @@ func validateVolumes(lt *locustv2.LocustTest) error {
 // validateVolumeName checks if a volume name conflicts with operator-managed names.
 func validateVolumeName(lt *locustv2.LocustTest, name string) error {
 	// Check for reserved prefix
-	if strings.HasPrefix(name, locustv2.SecretVolumePrefix) {
-		return fmt.Errorf("volume name %q uses reserved prefix %q", name, locustv2.SecretVolumePrefix)
+	if strings.HasPrefix(name, resources.SecretVolumePrefix) {
+		return fmt.Errorf("volume name %q uses reserved prefix %q", name, resources.SecretVolumePrefix)
 	}
 
 	// Check for lib volume name
-	if name == locustv2.LibVolumeName {
+	if name == resources.LibVolumeName {
 		return fmt.Errorf("volume name %q is reserved by the operator", name)
 	}
 
-	// Check for CR-based names. These must be built with GeneratedNodeName —
+	// Check for CR-based names. These must be built with NodeName:
 	// the operator names its ConfigMap volume after the sanitized node name, so
 	// comparing against the raw CR name misses the conflict for dotted CR names.
-	masterName := locustv2.GeneratedNodeName(lt.Name, locustv2.NodeModeMaster)
-	workerName := locustv2.GeneratedNodeName(lt.Name, locustv2.NodeModeWorker)
+	masterName := resources.NodeName(lt.Name, resources.Master)
+	workerName := resources.NodeName(lt.Name, resources.Worker)
 	if name == masterName || name == workerName {
 		return fmt.Errorf("volume name %q conflicts with operator-generated name", name)
 	}
