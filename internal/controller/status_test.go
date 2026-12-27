@@ -114,6 +114,35 @@ func TestNextStatus_Initial(t *testing.T) {
 	}
 }
 
+func TestNextStatus_MessageWhileNotCompleted(t *testing.T) {
+	message := func(lt *locustv2.LocustTest, obs observation) string {
+		obs.now = testNow
+		return findCondition(nextStatus(lt, obs).Conditions, locustv2.ConditionTypeTestCompleted).Message
+	}
+	for _, tt := range []struct {
+		name   string
+		master locustv2.MasterSpec
+		want   string
+	}{
+		{"default", locustv2.MasterSpec{}, "Test is running"},
+		{"no autostart", locustv2.MasterSpec{Autostart: ptr.To(false)}, "Locust is running. You start the load in its web UI"},
+		{"no autostart, but headless", locustv2.MasterSpec{Autostart: ptr.To(false), ExtraArgs: []string{"--headless"}}, "Test is running"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := newStatusTestCR(locustv2.PhasePending)
+			lt.Spec.Master = tt.master
+			owned := ownedResources(t, lt)
+			master, worker := present("test-master", owned[1].(*batchv1.Job)), present("test-worker", owned[2].(*batchv1.Job))
+
+			assert.Equal(t, "Test has not started", message(lt, observation{master: master, worker: notCreated("test-worker")}))
+			assert.Equal(t, tt.want, message(lt, observation{master: master, worker: worker}))
+			// As an earlier operator left it
+			lt.Status.Phase = locustv2.PhaseRunning
+			assert.Equal(t, tt.want, message(lt, observation{master: master, worker: worker}))
+		})
+	}
+}
+
 func TestNextStatus_Phase(t *testing.T) {
 	const master, worker = "test-master", "test-worker"
 	running := func() *batchv1.Job { return jobWith(1) }

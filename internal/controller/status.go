@@ -39,6 +39,10 @@ import (
 )
 
 const (
+	msgTestRunning = "Test is running"
+	// msgStartedByHand is for autostart: false. The operator can't see whether
+	// somebody has started the load.
+	msgStartedByHand = "Locust is running. You start the load in its web UI"
 	msgTestSucceeded = "Test completed successfully"
 	msgTestFailed    = "Test failed"
 	// msgWorkersNotStarted is for a test whose workers still wait for the master.
@@ -331,6 +335,13 @@ func masterOutcome(lt *locustv2.LocustTest, obs observation, complete bool) outc
 	return end
 }
 
+func runningMessage(master *batchv1.Job) string {
+	if resources.StartsLoad(master) {
+		return msgTestRunning
+	}
+	return msgStartedByHand
+}
+
 func successMessage(exit *containerExit) string {
 	if exit == nil || exit.message == "" {
 		return msgTestSucceeded
@@ -432,6 +443,9 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 		st.Phase = locustv2.PhaseRunning
 		if st.StartTime == nil {
 			st.StartTime = &obs.now
+		}
+		if obs.master.job != nil {
+			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionFalse, locustv2.ReasonTestInProgress, runningMessage(obs.master.job))
 		}
 	}
 

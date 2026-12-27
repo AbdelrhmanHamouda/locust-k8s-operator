@@ -160,7 +160,7 @@ func checkValues(t *testing.T, example string, content map[string]any) {
 	require.NoError(t, err)
 	defaults := map[string]any{}
 	require.NoError(t, yaml.Unmarshal(text, &defaults))
-	// The schema of the chart accepts most unknown keys
+	// The schema of the chart accepts some keys that have no effect
 	require.Empty(t, unknownKeys(defaults, content), "The chart's values.yaml does not have these keys. "+
 		"If the example is not for the chart, see checkExample and notOurs")
 

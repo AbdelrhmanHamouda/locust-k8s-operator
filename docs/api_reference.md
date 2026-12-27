@@ -101,9 +101,9 @@ The operator sets `performance-test-name`, `performance-test-pod-name` and `mana
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `configMapRef` | string | No | - | ConfigMap containing test files |
-| `libConfigMapRef` | string | No | - | ConfigMap containing library files |
+| `libConfigMapRef` | string | No | - | ConfigMap containing library files, which the test script can `import`. The operator sets `PYTHONPATH` to `libMountPath` for this. If your image or `env.configMapRefs` sets `PYTHONPATH`, that value is replaced. Set the whole path in `env.variables` to keep it |
 | `srcMountPath` | string | No | `/lotest/src` | Mount path for test files |
-| `libMountPath` | string | No | `/opt/locust/lib` | Mount path for library files |
+| `libMountPath` | string | No | `/opt/locust/lib` | Mount path for library files. Only on `PYTHONPATH` if `libConfigMapRef` is set |
 
 #### SchedulingConfig
 
@@ -338,8 +338,8 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 
 | Status | Reason | Meaning |
 |--------|--------|---------|
-| `True` | `PodsHealthy` | All pods are healthy |
-| `True` | `PodsStarting` | Within 2-minute grace period (not yet checking) |
+| `True` | `PodsHealthy` | All pods are ready, or none has failed after the grace period |
+| `True` | `PodsStarting` | Within the 2-minute grace period, and not all pods are ready. Failures are not reported yet |
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
 | `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |
 | `False` | `SchedulingError` | Pod cannot be scheduled (node affinity, resources) |

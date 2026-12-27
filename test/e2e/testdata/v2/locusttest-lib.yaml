@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: e2e-lib-test
+data:
+  locustfile.py: |
+    from e2e_users import LibraryUser
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: e2e-lib-files
+data:
+  e2e_users.py: |
+    from locust import User, constant, task
+
+    class LibraryUser(User):
+        wait_time = constant(1)
+
+        @task
+        def nothing(self):
+            pass
+---
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-test-lib
+spec:
+  image: locustio/locust:2.48.0
+  testFiles:
+    configMapRef: e2e-lib-test
+    libConfigMapRef: e2e-lib-files
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1 --run-time 3s"
+    autoquit:
+      enabled: true
+      timeout: 0
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1

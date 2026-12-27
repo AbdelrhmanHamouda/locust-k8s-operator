@@ -28,6 +28,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -74,8 +75,9 @@ type PodFailureInfo struct {
 }
 
 // checkPodHealth analyzes the pods of the test and returns their health status, and
-// how long the startup grace period still lasts. If the worker Job failed, there is
-// no grace period: its pods can say why.
+// how long the startup grace period still lasts. If the worker Job failed or the master
+// Job finished, there is no grace period: no pod is starting up any more, and the pods
+// can say why.
 func checkPodHealth(ctx context.Context, lt *locustv2.LocustTest, obs observation, pods testPods) (PodHealthStatus, time.Duration) {
 	if pods.err != nil {
 		// Return healthy status to avoid blocking on transient errors
@@ -98,7 +100,8 @@ func checkPodHealth(ctx context.Context, lt *locustv2.LocustTest, obs observatio
 	// Check if we're still in the grace period
 	gracePeriodRemaining := podStartupGracePeriod - obs.now.Sub(findGracePeriodStart(pods.master, pods.worker))
 
-	if gracePeriodRemaining > 0 && obs.worker.finished() != batchv1.JobFailed {
+	if gracePeriodRemaining > 0 && obs.worker.finished() != batchv1.JobFailed &&
+		obs.master.finished() == "" && !allStarted(lt, obs, pods) {
 		logf.FromContext(ctx).V(1).Info("Pods in startup grace period", "remaining", gracePeriodRemaining)
 		return PodHealthStatus{
 			Healthy:       true,
@@ -135,6 +138,18 @@ func checkPodHealth(ctx context.Context, lt *locustv2.LocustTest, obs observatio
 		Message:    message,
 		FailedPods: failedPods,
 	}, 0
+}
+
+// allStarted reports whether the test has all its pods, and Locust became ready in
+// each of them or has ended without an error.
+func allStarted(lt *locustv2.LocustTest, obs observation, pods testPods) bool {
+	if len(pods.master) == 0 || obs.worker.job == nil || len(pods.worker) < int(ptr.Deref(obs.worker.job.Spec.Parallelism, 1)) {
+		return false
+	}
+	return !slices.ContainsFunc(slices.Concat(pods.master, pods.worker), func(pod corev1.Pod) bool {
+		locust := locustStatus(&pod)
+		return !locust.Ready && locust.State.Terminated == nil || analyzePodFailure(&pod, lt) != nil
+	})
 }
 
 // analyzePodFailure examines a single pod and returns failure info if the pod is unhealthy.

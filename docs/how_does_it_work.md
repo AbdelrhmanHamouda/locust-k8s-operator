@@ -155,7 +155,7 @@ Only pods that the Jobs of the test control count. Others are ignored, even if t
 
 ### Grace Period for Startup
 
-Pods take time to start (scheduling, image pulls, volume mounts), so the controller applies a **2-minute grace period** after the oldest pod is created. If the pods of the workers are created after that of the master, it counts from the oldest worker pod. During this window, pod failures are ignored to avoid false positives during normal startup. If the worker Job fails, the window ends early and the test fails at once.
+Pods take time to start (scheduling, image pulls, volume mounts), so the controller applies a **2-minute grace period** after the oldest pod is created. If the pods of the workers are created after that of the master, it counts from the oldest worker pod. During this window, pod failures are ignored to avoid false positives during normal startup. The window ends early once all pods are ready or the test is over. If the worker Job fails, the test fails at once.
 
 After the grace period expires, the controller analyzes these pods for:
 

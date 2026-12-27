@@ -79,6 +79,8 @@ const (
 	envKafkaPassword         = "KAFKA_PASSWORD"
 )
 
+const envPythonPath = "PYTHONPATH"
+
 const (
 	portNamePrefix  = "port"
 	metricsPortName = "prometheus-metrics"
