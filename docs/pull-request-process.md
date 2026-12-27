@@ -52,4 +52,4 @@ test: add integration tests for env injection
 
 ## CI Pipeline Checks
 
-All checks must pass before a pull request can be merged. The [CI test matrix](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md#ci-test-matrix) lists what each one runs. Besides the linter and the tests, CI installs the Helm chart on Kind, builds the documentation with `mkdocs build --strict`, and scans the operator image with Trivy.
+The required checks must pass before a pull request can be merged. The [CI test matrix](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md#ci-test-matrix) lists what each one runs. Besides the linter and the tests, CI installs the Helm chart on Kind and builds the documentation with `mkdocs build --strict`. If you change the dependencies, it also scans the operator image with Trivy. That check isn't required.

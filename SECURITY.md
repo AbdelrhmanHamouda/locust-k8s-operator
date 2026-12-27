@@ -63,8 +63,8 @@ We allow time for users to update before full public disclosure.
 
 ### Automated Security Scanning
 
-- **Pull requests**: Trivy scans the operator image built in CI. A CRITICAL or HIGH vulnerability blocks the pull request
-- **Every day at 6 AM UTC**: Trivy scans the published `latest` image and opens a GitHub issue for new vulnerabilities
+- **The next release**: Trivy scans an image built from the code, on every push to `master`, every day, and on pull requests that change the dependencies or the base image. The check fails on a CRITICAL or HIGH vulnerability. It isn't a required check, because a new CVE can fail it without any change to the code
+- **The current release**: Trivy scans the published `latest` image every day. One GitHub issue lists its vulnerabilities from MEDIUM up for as long as there are any, and gets a comment for a new CRITICAL or HIGH one
 - **Every week**: Dependabot updates Go modules, Docker base images and GitHub Actions
 
 The results of the scans are in the [GitHub Security tab](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/code-scanning).
@@ -90,7 +90,7 @@ The `Dockerfile` is only for local builds. It uses `gcr.io/distroless/static:non
 
 ### False Positive Management
 
-If a reported vulnerability is a false positive or does not affect our usage, we add it to `.trivyignore` with the reason and a review date, typically 3 to 6 months later.
+If a reported vulnerability is a false positive or does not affect our usage, we add it to `.trivyignore`, which both scans use, with the reason and a review date, typically 3 to 6 months later.
 
 ### Verifying Security Status
 
