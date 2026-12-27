@@ -1,277 +1,124 @@
-# Daily security scan of published Docker images
-name: 🔒 Daily Security Scan
+# Scans the operator image for known vulnerabilities with Trivy.
+#
+# Don't change the categories: GitHub's Security tab keeps the results per category,
+# and alerts under an old one would stay open.
+name: 🔒 Security Scan
 
 on:
+  # Only what decides which vulnerabilities the image can have
+  pull_request:
+    paths:
+      - go.mod
+      - go.sum
+      - .ko.yaml
+      - .trivyignore
+      - hack/scan-issue*.sh
+      - .github/workflows/security-scan-scheduled.yaml
+  push:
+    branches:
+      - master
   schedule:
-    # Run daily at 6 AM UTC
-    - cron: '0 6 * * *'
+    # Every day, because SECURITY.md promises to assess a new CVE within 24
+    # hours. Not on the hour, when GitHub starts scheduled runs late.
+    - cron: '23 5 * * *'
   workflow_dispatch: # Allow manual trigger
 
 permissions:
   contents: read
-  security-events: write
-  issues: write # Required for opening, updating and closing scan issues
 
 jobs:
-  scan-published-image:
-    name: 🔍 Scan published image
+  # What the next release would contain. Fails on CRITICAL and HIGH.
+  scan-built-image:
+    name: 🔒 Scan built image
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # For the upload to the Security tab
     env:
-      IMAGE: lotest/locust-k8s-operator:latest
+      IMAGE: lotest/locust-k8s-operator:scan # Not a published tag
+      CATEGORY: trivy-container-scan
+      ONLY_CRITICAL_AND_HIGH: true
+      EXIT_CODE: 1
     steps:
       - name: 📂 Checkout
         uses: actions/checkout@v7
 
-      # Reports every severity to the Security tab: for `format: sarif`,
-      # trivy-action ignores `severity` unless `limit-severities-for-sarif` is
-      # set, as in ci.yaml. The PR scan there only uploads CRITICAL and HIGH. The
-      # issue step below leaves out LOW and UNKNOWN.
-      - name: 🔍 Run Trivy scan on latest image
-        uses: aquasecurity/trivy-action@v0.36.0
-        id: trivy-scan
+      - name: 🧪 Test the script that reports findings
+        run: hack/scan-issue_test.sh
+
+      - name: 🔧 Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: 🛠️ Install ko
+        uses: ko-build/setup-ko@v0.10
+        with:
+          version: v0.19.2 # Keep in sync with release.yaml
+
+      - name: 🐳 Build operator image with ko
+        env:
+          KO_DOCKER_REPO: lotest/locust-k8s-operator
+        run: ko build ./cmd --local --bare --tags="${IMAGE##*:}"
+
+      # Both jobs use this step and the two below. Pinned to a commit like in
+      # release.yaml, Dependabot updates both.
+      #
+      # For SARIF, the action ignores `severity` unless
+      # `limit-severities-for-sarif` is `true`.
+      - &scan
+        name: 🔍 Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}
           format: sarif
           output: trivy-results.sarif
-          exit-code: 0 # Don't fail, the next steps report instead
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: ${{ env.ONLY_CRITICAL_AND_HIGH }}
+          exit-code: ${{ env.EXIT_CODE }}
 
-      - name: 📊 Upload Trivy results to GitHub Security tab
-        if: always()
+      # Without a result the scan itself has failed, and so has the job.
+      - &show
+        name: 📋 Show findings
+        if: ${{ !cancelled() && hashFiles('trivy-results.sarif') != '' }}
+        run: jq -r '.runs[].results[].message.text + "\n"' trivy-results.sarif
+
+      - &upload
+        name: 📊 Upload findings to GitHub Security tab
+        if: ${{ !cancelled() && hashFiles('trivy-results.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-results.sarif
-          category: trivy-daily-scan
+          category: ${{ env.CATEGORY }}
 
-      # Keeps at most one open scan issue, and only opens a new one when the
-      # set of findings changes:
-      #   - same findings as the open issue: edit its "Last seen" line in place
-      #     (an edit doesn't notify anyone, a daily comment does)
-      #   - different findings: open a fresh issue that says which ids are new
-      #     and which carried over, then close the old one pointing at it
-      #   - nothing found: close any open scan issue as resolved
-      # The finding set is identified by a fingerprint (a hash of the sorted
-      # vulnerability ids) kept in a hidden comment in the issue body.
-      # This step runs whether or not anything was found, and even if the
-      # SARIF upload failed, but not when the Trivy step failed: a missing
-      # scan must never close issues.
-      - name: 🚨 Sync scan issue
-        if: "!cancelled() && steps.trivy-scan.outcome == 'success'"
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const fs = require('fs');
-            const crypto = require('crypto');
+  # What users run: "latest" is always the newest stable release. Findings of
+  # every severity go to the Security tab, and an issue lists them from MEDIUM up.
+  scan-published-image:
+    name: 🔍 Scan published image
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    concurrency: scan-published-image # two at once would open two issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+      issues: write
+    env:
+      IMAGE: lotest/locust-k8s-operator:latest
+      CATEGORY: trivy-daily-scan
+      ONLY_CRITICAL_AND_HIGH: false
+      EXIT_CODE: 0 # The issue reports them
+    steps:
+      - name: 📂 Checkout
+        uses: actions/checkout@v7
 
-            const image = process.env.IMAGE;
-            const { owner, repo } = context.repo;
-            const today = new Date().toISOString().slice(0, 10);
-            const repoUrl = `${context.serverUrl}/${owner}/${repo}`;
-            const runUrl = `${repoUrl}/actions/runs/${context.runId}`;
+      - *scan
 
-            // Every scan issue carries both labels, and they're how we find
-            // the open ones again.
-            const LABELS = ['security', 'automated'];
-            const TITLE_PREFIX = '🚨 Trivy:';
-            // Hidden markers in the issue body.
-            const FINGERPRINT_RE = /<!-- trivy-fingerprint: ([0-9a-f]+) -->/;
-            const IDS_RE = /<!-- trivy-ids: ([^>]*) -->/;
-            const LAST_SEEN_RE = /^\*\*Last seen:\*\* .*$/m;
-            // Keep the table readable; the full list is in the Security tab.
-            const MAX_ROWS = 50;
+      - name: 🚨 Update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: hack/scan-issue.sh trivy-results.sarif
 
-            // Lower rank sorts first. Only these severities are reported;
-            // LOW and UNKNOWN stay in the Security tab only.
-            const SEVERITY_RANK = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
-            const SEVERITIES = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN']);
-            // Fallback when a rule has no severity tag (Trivy maps
-            // CRITICAL/HIGH to error, MEDIUM to warning, LOW/UNKNOWN to note).
-            const LEVEL_TO_SEVERITY = { error: 'HIGH', warning: 'MEDIUM', note: 'LOW' };
-
-            const shorten = (text, max) => text.length > max ? `${text.slice(0, max - 1)}…` : text;
-            const cell = (text) => text.replace(/\s+/g, ' ').replace(/\|/g, '\\|');
-
-            // ---- 1. Parse the SARIF into one finding per vulnerability id ----
-            let sarif;
-            try {
-              sarif = JSON.parse(fs.readFileSync('trivy-results.sarif', 'utf8'));
-            } catch (err) {
-              core.setFailed(`Could not read trivy-results.sarif: ${err.message}`);
-              return;
-            }
-            if (!Array.isArray(sarif.runs)) {
-              core.setFailed('SARIF file has no runs, leaving scan issues alone');
-              return;
-            }
-
-            // Trivy writes one result per vulnerable package location, so the
-            // same CVE often appears several times. Merge those by id.
-            const findings = new Map();
-            for (const run of sarif.runs) {
-              const rules = run.tool?.driver?.rules || [];
-              const ruleById = new Map(rules.map((rule) => [rule.id, rule]));
-              for (const result of run.results || []) {
-                const id = result.ruleId || rules[result.ruleIndex]?.id;
-                if (!id) continue;
-                const rule = ruleById.get(id) || {};
-                const severity = (rule.properties?.tags || []).find((tag) => SEVERITIES.has(tag))
-                  || LEVEL_TO_SEVERITY[result.level] || 'UNKNOWN';
-                if (!(severity in SEVERITY_RANK)) continue;
-
-                const message = result.message?.text || '';
-                const pkg = /^Package: (.+)$/m.exec(message)?.[1];
-                const found = findings.get(id);
-                if (found) {
-                  if (SEVERITY_RANK[severity] < SEVERITY_RANK[found.severity]) found.severity = severity;
-                  if (pkg) found.packages.add(pkg);
-                  continue;
-                }
-                findings.set(id, {
-                  id,
-                  severity,
-                  summary: shorten(rule.shortDescription?.text || message.split('\n')[0] || 'No description', 100),
-                  url: rule.helpUri,
-                  packages: new Set(pkg ? [pkg] : []),
-                });
-              }
-            }
-            const sorted = [...findings.values()].sort((a, b) =>
-              SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-
-            // ---- 2. Fingerprint the finding set ----
-            const ids = sorted.map((f) => f.id).sort();
-            const fingerprint = crypto.createHash('sha256').update(ids.join('\n')).digest('hex').slice(0, 12);
-            console.log(`${ids.length} finding(s), fingerprint ${fingerprint}`);
-
-            // ---- 3. Find open scan issues, newest first ----
-            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
-              owner,
-              repo,
-              state: 'open',
-              labels: LABELS.join(','),
-              per_page: 100,
-            });
-            const scanIssues = openIssues
-              .filter((issue) => !issue.pull_request)
-              .filter((issue) => FINGERPRINT_RE.test(issue.body || '')
-                || issue.title.startsWith(TITLE_PREFIX))
-              .sort((a, b) => b.number - a.number);
-
-            const fingerprintOf = (issue) => FINGERPRINT_RE.exec(issue.body || '')?.[1];
-            const idsOf = (issue) => (IDS_RE.exec(issue.body || '')?.[1] || '')
-              .split(',').map((id) => id.trim()).filter(Boolean);
-            const closeIssue = async (issue, comment, stateReason) => {
-              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: comment });
-              await github.rest.issues.update({
-                owner,
-                repo,
-                issue_number: issue.number,
-                state: 'closed',
-                state_reason: stateReason,
-              });
-              console.log(`Closed #${issue.number} (${stateReason})`);
-            };
-
-            // ---- 4a. Clean scan: close whatever is still open ----
-            if (sorted.length === 0) {
-              if (scanIssues.length === 0) {
-                console.log('No vulnerabilities and no open scan issues, nothing to do');
-              }
-              for (const issue of scanIssues) {
-                await closeIssue(
-                  issue,
-                  `Resolved: latest scan of \`${image}\` found nothing (${today}, [scan run](${runUrl})).`,
-                  'completed',
-                );
-              }
-              return;
-            }
-
-            const lastSeenLine = `**Last seen:** ${today} ([scan run](${runUrl}))`;
-
-            // ---- 4b. Same findings as an open issue: bump "Last seen" ----
-            const current = scanIssues.find((issue) => fingerprintOf(issue) === fingerprint);
-            if (current) {
-              const body = current.body || '';
-              const updated = LAST_SEEN_RE.test(body)
-                ? body.replace(LAST_SEEN_RE, () => lastSeenLine)
-                : `${body}\n\n${lastSeenLine}`;
-              await github.rest.issues.update({ owner, repo, issue_number: current.number, body: updated });
-              console.log(`Findings unchanged, updated "Last seen" on #${current.number}`);
-              // Shouldn't happen, but don't leave stray duplicates open.
-              for (const other of scanIssues.filter((issue) => issue !== current)) {
-                await closeIssue(other, `Superseded by #${current.number}.`, 'not_planned');
-              }
-              return;
-            }
-
-            // ---- 4c. Findings changed: open a fresh issue, close the old ----
-            const previousIds = new Set(scanIssues.flatMap(idsOf));
-            const previousRefs = scanIssues.map((issue) => `#${issue.number}`).join(', ');
-            const newCount = ids.filter((id) => !previousIds.has(id)).length;
-            const gone = [...previousIds].filter((id) => !findings.has(id)).sort();
-
-            const counts = Object.keys(SEVERITY_RANK)
-              .map((severity) => [severity, sorted.filter((f) => f.severity === severity).length])
-              .filter(([, n]) => n > 0)
-              .map(([severity, n]) => `${n} ${severity}`)
-              .join(', ');
-            const noun = sorted.length === 1 ? 'vulnerability' : 'vulnerabilities';
-
-            const changes = [];
-            if (scanIssues.length > 0) {
-              changes.push(`- Compared with ${previousRefs}: ${newCount} new, ${sorted.length - newCount} carried over.`);
-              if (gone.length > 0) changes.push(`- No longer reported: ${gone.join(', ')}.`);
-            }
-
-            const rows = sorted.slice(0, MAX_ROWS).map((f) => {
-              const id = f.url ? `[${f.id}](${f.url})` : f.id;
-              const status = previousIds.has(f.id) ? 'carried over' : '**new**';
-              const packages = cell([...f.packages].sort().join(', ') || '-');
-              return `| ${id} | ${f.severity} | ${status} | ${packages} | ${cell(f.summary)} |`;
-            });
-            if (sorted.length > MAX_ROWS) {
-              rows.push(`\n…and ${sorted.length - MAX_ROWS} more, see the Security tab.`);
-            }
-
-            const title = `${TITLE_PREFIX} ${sorted.length} ${noun} in latest image (${today})`;
-            const body = [
-              `Daily Trivy scan of \`${image}\` found ${sorted.length} ${noun} (${counts}).`,
-              ...(changes.length > 0 ? ['', ...changes] : []),
-              '',
-              '| ID | Severity | Status | Package | Summary |',
-              '| --- | --- | --- | --- | --- |',
-              ...rows,
-              '',
-              '### Next steps',
-              `1. Review the full results in the [Security tab](${repoUrl}/security/code-scanning)`,
-              '2. Update dependencies or the Go version as needed',
-              '3. Rebuild and push a new image',
-              '',
-              'This issue is kept up to date by the daily scan. If the findings change, it gets closed and replaced by a new one.',
-              '',
-              `**First seen:** ${today}`,
-              lastSeenLine,
-              '',
-              `<!-- trivy-fingerprint: ${fingerprint} -->`,
-              `<!-- trivy-ids: ${ids.join(',')} -->`,
-            ].join('\n');
-
-            const { data: created } = await github.rest.issues.create({ owner, repo, title, body, labels: LABELS });
-            console.log(`Opened #${created.number}: ${title}`);
-
-            for (const old of scanIssues) {
-              await closeIssue(
-                old,
-                `Superseded by #${created.number}: the findings changed in the ${today} scan.`,
-                'not_planned',
-              );
-            }
-
-      - name: 📦 Upload scan results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: trivy-daily-scan-${{ github.run_number }}
-          path: trivy-results.sarif
-          retention-days: 30
+      - *show
+      - *upload

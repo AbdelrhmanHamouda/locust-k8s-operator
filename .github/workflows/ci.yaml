@@ -13,7 +13,6 @@ on:
 # Sets default read-only permissions for the workflow.
 permissions:
   contents: read
-  security-events: write # Required for uploading SARIF to GitHub Security tab
 
 jobs:
   # ============================================
@@ -247,65 +246,3 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python -m mkdocs build --strict
-
-  # ============================================
-  # Security Scanning with Trivy
-  # ============================================
-  security-scan:
-    name: 🔒 Security scan
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: 📂 Checkout
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-
-      - name: 🔧 Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: 🛠️ Install ko
-        uses: ko-build/setup-ko@v0.10
-        with:
-          version: v0.19.2 # Keep in sync with release.yaml
-
-      - name: 🐳 Build operator image with ko
-        env:
-          KO_DOCKER_REPO: lotest/locust-k8s-operator
-        run: |
-          IMAGE_TAG=$(grep '^appVersion:' charts/locust-k8s-operator/Chart.yaml | awk '{print $2}' | tr -d '"')
-          ko build ./cmd --local --bare --tags="${IMAGE_TAG}"
-          echo "IMAGE_TAG=${IMAGE_TAG}" >> "$GITHUB_ENV"
-
-      # With `format: sarif`, trivy-action ignores `severity` unless
-      # `limit-severities-for-sarif` is exactly lowercase `true`. Without it, a
-      # LOW finding fails the build, against the policy in SECURITY.md. The price
-      # is that LOW and MEDIUM don't reach the Security tab from here. The daily
-      # scan reports them, but only for the released `:latest` image.
-      - name: 🔍 Run Trivy security scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: lotest/locust-k8s-operator:${{ env.IMAGE_TAG }}
-          format: sarif
-          output: trivy-results.sarif
-          severity: CRITICAL,HIGH
-          limit-severities-for-sarif: true
-          exit-code: 1 # Fail the build if CRITICAL/HIGH vulnerabilities are found
-
-      - name: 📊 Upload Trivy results to GitHub Security tab
-        if: always()
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: trivy-results.sarif
-          category: trivy-container-scan
-
-      - name: 📦 Upload Trivy scan artifacts on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: trivy-scan-results
-          path: trivy-results.sarif
-          retention-days: 7
