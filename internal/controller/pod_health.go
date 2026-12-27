@@ -45,6 +45,7 @@ const (
 	reasonCreateContainerConfigError = "CreateContainerConfigError"
 	reasonCrashLoopBackOff           = "CrashLoopBackOff"
 	msgAllPodsHealthy                = "All pods are healthy"
+	msgLocustFailed                  = "No problem with the pods. See TestCompleted for how Locust ended"
 )
 
 // maxNamedPods limits how many pods a condition message names. A test can have
@@ -64,6 +65,9 @@ type PodHealthStatus struct {
 	Message       string
 	FailedPods    []PodFailureInfo
 	InGracePeriod bool
+	// LocustFailed is set if Locust ended with an error on the master. That is the
+	// result of the test, not a problem of the pod.
+	LocustFailed bool
 }
 
 // PodFailureInfo contains details about a failed pod.
@@ -123,9 +127,10 @@ func checkPodHealth(ctx context.Context, lt *locustv2.LocustTest, obs observatio
 	// If no failures, all pods are healthy
 	if len(failedPods) == 0 {
 		return PodHealthStatus{
-			Healthy: true,
-			Reason:  locustv2.ReasonPodsHealthy,
-			Message: msgAllPodsHealthy,
+			Healthy:      true,
+			Reason:       locustv2.ReasonPodsHealthy,
+			Message:      msgAllPodsHealthy,
+			LocustFailed: locustFailed(lt, pods),
 		}, 0
 	}
 
@@ -133,17 +138,35 @@ func checkPodHealth(ctx context.Context, lt *locustv2.LocustTest, obs observatio
 	failureType, message := buildFailureMessage(failedPods)
 
 	return PodHealthStatus{
-		Healthy:    false,
-		Reason:     failureType,
-		Message:    message,
-		FailedPods: failedPods,
+		Healthy:      false,
+		Reason:       failureType,
+		Message:      message,
+		FailedPods:   failedPods,
+		LocustFailed: locustFailed(lt, pods),
 	}, 0
+}
+
+// locustFailed reports whether Locust ended with an error on the master.
+func locustFailed(lt *locustv2.LocustTest, pods testPods) bool {
+	return slices.ContainsFunc(pods.master, func(pod corev1.Pod) bool {
+		return isFailedResult(&pod, locustStatus(&pod), lt)
+	})
+}
+
+// isFailedResult reports whether this is the container that runs Locust on the master,
+// and Locust ended with an error by itself.
+func isFailedResult(pod *corev1.Pod, status corev1.ContainerStatus, lt *locustv2.LocustTest) bool {
+	if status.State.Terminated == nil || !isLocust(pod, status.Name) || status.Name != resources.NodeName(lt.Name, resources.Master) {
+		return false
+	}
+	exit := newContainerExit(pod, status.Name, status.State.Terminated)
+	return exit.ownError()
 }
 
 // allStarted reports whether the test has all its pods, and Locust became ready in
 // each of them or has ended without an error.
 func allStarted(lt *locustv2.LocustTest, obs observation, pods testPods) bool {
-	if len(pods.master) == 0 || obs.worker.job == nil || len(pods.worker) < int(ptr.Deref(obs.worker.job.Spec.Parallelism, 1)) {
+	if len(pods.master) == 0 || locustFailed(lt, pods) || obs.worker.job == nil || len(pods.worker) < int(ptr.Deref(obs.worker.job.Spec.Parallelism, 1)) {
 		return false
 	}
 	return !slices.ContainsFunc(slices.Concat(pods.master, pods.worker), func(pod corev1.Pod) bool {
@@ -182,6 +205,9 @@ func analyzePodFailure(pod *corev1.Pod, lt *locustv2.LocustTest) *PodFailureInfo
 
 	// Check main containers
 	for _, containerStatus := range pod.Status.ContainerStatuses {
+		if isFailedResult(pod, containerStatus, lt) {
+			continue
+		}
 		if failure := analyzeContainerStatus(pod, containerStatus, false, false, lt); failure != nil {
 			return failure
 		}

@@ -257,7 +257,8 @@ func decideOutcome(lt *locustv2.LocustTest, obs observation) (outcome, bool) {
 	}
 
 	podsFailed := obs.pods != nil && !obs.pods.Healthy && !obs.pods.InGracePeriod
-	if !podsFailed && obs.worker.finished() != batchv1.JobFailed {
+	locustFailed := obs.pods != nil && obs.pods.LocustFailed
+	if !podsFailed && !locustFailed && obs.worker.finished() != batchv1.JobFailed {
 		return outcome{}, false
 	}
 	end := outcome{phase: locustv2.PhaseFailed, reason: locustv2.ReasonResourcesFailed}
@@ -374,6 +375,8 @@ func podsHealthy(obs observation) (status metav1.ConditionStatus, reason, messag
 		return metav1.ConditionFalse, locustv2.ReasonMasterDisrupted, obs.stopped
 	case obs.pods == nil:
 		return "", "", ""
+	case obs.pods.Message == msgAllPodsHealthy && obs.masterExit.ownError():
+		return metav1.ConditionTrue, obs.pods.Reason, msgLocustFailed
 	case obs.pods.Healthy:
 		return metav1.ConditionTrue, obs.pods.Reason, obs.pods.Message
 	}

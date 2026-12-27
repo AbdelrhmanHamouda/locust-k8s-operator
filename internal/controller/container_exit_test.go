@@ -289,7 +289,21 @@ func TestReconcile_PodFailsBeforeItsJob(t *testing.T) {
 			master:        exited(1, "Error", testReason),
 			worker:        stillRunning,
 			wantCompleted: "Locust exited with code 1: " + testReason,
-			wantHealth:    "Container my-test-master exited with code 1: " + testReason,
+			wantHealth:    msgLocustFailed,
+		},
+		{
+			name:          "master out of memory",
+			master:        exited(137, "OOMKilled", ""),
+			worker:        stillRunning,
+			wantCompleted: "Locust exited with code 137 (OOMKilled, out of memory)",
+			wantHealth:    "Container my-test-master exited with code 137 (OOMKilled, out of memory)",
+		},
+		{
+			name:          "master and worker",
+			master:        exited(1, "Error", testReason),
+			worker:        exited(3, "Error", ""),
+			wantCompleted: "Locust exited with code 1: " + testReason,
+			wantHealth:    "1 pod(s) affected [my-test-worker-x7k2p]: Container my-test-worker exited with code 3",
 		},
 		{
 			name:          "worker",
@@ -313,8 +327,12 @@ func TestReconcile_PodFailsBeforeItsJob(t *testing.T) {
 			assert.Equal(t, locustv2.PhaseFailed, current.Status.Phase)
 			completed := findCondition(current.Status.Conditions, locustv2.ConditionTypeTestCompleted)
 			assert.Contains(t, completed.Message, tt.wantCompleted)
-			assert.Contains(t, findCondition(current.Status.Conditions, locustv2.ConditionTypePodsHealthy).Message, tt.wantHealth)
-			assert.Contains(t, collectEvents(recorder), "Warning TestFailed Load test execution failed: "+completed.Message)
+			healthy := findCondition(current.Status.Conditions, locustv2.ConditionTypePodsHealthy)
+			assert.Contains(t, healthy.Message, tt.wantHealth)
+			assert.Equal(t, tt.wantHealth == msgLocustFailed, healthy.Status == metav1.ConditionTrue)
+			events := collectEvents(recorder)
+			assert.Contains(t, events, "Warning TestFailed Load test execution failed: "+completed.Message)
+			assert.Equal(t, healthy.Status == metav1.ConditionFalse, strings.Contains(strings.Join(events, "\n"), "PodFailure"))
 		})
 	}
 }

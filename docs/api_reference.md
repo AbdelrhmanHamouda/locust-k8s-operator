@@ -338,12 +338,12 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 
 | Status | Reason | Meaning |
 |--------|--------|---------|
-| `True` | `PodsHealthy` | All pods are ready, or none has failed after the grace period |
+| `True` | `PodsHealthy` | All pods are ready, or none has failed after the grace period. If Locust ended with an error, such as a missed threshold, the message refers to `TestCompleted` |
 | `True` | `PodsStarting` | Within the 2-minute grace period, and not all pods are ready. Failures are not reported yet |
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
 | `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |
 | `False` | `SchedulingError` | Pod cannot be scheduled (node affinity, resources) |
-| `False` | `CrashLoopBackOff` | A container exited with an error. Locust itself is never restarted |
+| `False` | `CrashLoopBackOff` | A container exited with an error or was killed, for example because it ran out of memory. Locust itself is never restarted |
 | `False` | `InitializationError` | Init container failed |
 | `False` | `MasterDisrupted` | The master pod is being stopped, or was, before Locust ended. The message says why. The test fails once the pod has ended |
 

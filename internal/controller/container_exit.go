@@ -59,6 +59,7 @@ const msgPodDeleted = "The pod was deleted before Locust ended"
 
 // Exit codes of a process that was ended by a signal: 128 plus its number.
 const (
+	exitCodeSignal  = 128
 	exitCodeSIGKILL = 137
 	exitCodeSIGTERM = 143
 )
@@ -110,6 +111,12 @@ func newUnknownExit(pod *corev1.Pod) *containerExit {
 // disrupted reports whether the pod was stopped before Locust ended by itself.
 func (e *containerExit) disrupted() bool {
 	return e != nil && (e.podFailure != "" || e.stopped != "")
+}
+
+// ownError reports whether the process ended with an error by itself: it was started,
+// and neither killed nor out of memory.
+func (e *containerExit) ownError() bool {
+	return e != nil && !e.disrupted() && e.code > 0 && e.code < exitCodeSignal && (e.reason == "" || e.reason == "Error")
 }
 
 // withStop adds why the pod was stopped, if it was, unless the exit says more. The
