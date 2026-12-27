@@ -1,0 +1,81 @@
+name: ⬆️ Upgrade test
+
+# Upgrades the operator with Helm from the latest release to the build under test,
+# while load tests exist. The steps are in hack/upgrade-e2e.sh.
+#
+# Not a required status check, so it can have a path filter (unlike the E2E job,
+# see go-test-e2e.yml).
+on:
+  pull_request:
+    paths:
+      - 'api/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'charts/**'
+      - 'config/crd/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.ko.yaml'
+      - 'hack/upgrade-e2e.sh'
+      - 'config/samples/locust_v2_locusttest_quickstart.yaml'
+      - '.github/kind-config.yaml'
+      - '.github/workflows/upgrade-e2e.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade-e2e:
+    name: ⬆️ Upgrade from the latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Not the appVersion of the chart, which can be the tag of the released image
+      IMAGE: lotest/locust-k8s-operator:upgrade-e2e
+    steps:
+      - name: 📂 Checkout repo
+        uses: actions/checkout@v7
+
+      - name: 🌊 Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v3.22.0
+
+      - name: 🔧 Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: 🛠️ Install ko
+        uses: ko-build/setup-ko@v0.10
+        with:
+          version: v0.19.2 # Keep in sync with release.yaml
+
+      - name: ☸️ Create Kind cluster
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: locust-upgrade-e2e
+          config: .github/kind-config.yaml
+          wait: 120s
+
+      - name: 🐳 Build operator image and load it into the cluster
+        run: |
+          KO_DOCKER_REPO="${IMAGE%:*}" ko build ./cmd --local --bare --tags="${IMAGE##*:}"
+          kind load docker-image "$IMAGE" --name locust-upgrade-e2e
+
+      - name: ⬆️ Upgrade, roll back and upgrade again
+        run: hack/upgrade-e2e.sh "$IMAGE"
+
+      - name: 🩺 Dump cluster state
+        if: failure()
+        run: |
+          section() { echo "::group::$1"; shift; "$@" 2>&1 || true; echo "::endgroup::"; }
+          operator=app.kubernetes.io/instance=locust-operator
+          section "Helm history" helm history locust-operator -n locust-system
+          section "Jobs and pods" kubectl get jobs,pods -A -o wide
+          section "LocustTests" kubectl get locusttests -o yaml
+          section "Events" kubectl get events -A --sort-by=.lastTimestamp
+          section "Operator pods" kubectl describe pods -n locust-system -l "$operator"
+          section "Operator logs" kubectl logs -n locust-system -l "$operator" --prefix --tail=-1
+          section "Locust logs" kubectl logs -l managed-by=locust-k8s-operator --prefix --tail=100
