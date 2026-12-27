@@ -16,10 +16,7 @@ limitations under the License.
 
 package resources
 
-import locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
-
 const (
-	masterPort = locustv2.MasterPort
 	// masterBindPort is the secondary port for master binding.
 	masterBindPort = 5558
 	webUIPort      = 8089
@@ -57,10 +54,7 @@ const (
 	masterReplicaCount = 1
 )
 
-const (
-	MetricsExporterContainerName = "locust-metrics-exporter"
-	libVolumeName                = locustv2.LibVolumeName
-)
+const MetricsExporterContainerName = "locust-metrics-exporter"
 
 const (
 	exporterURIEnvVar  = "LOCUST_EXPORTER_URI"

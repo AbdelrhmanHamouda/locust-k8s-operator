@@ -34,7 +34,7 @@ func BuildMasterService(lt *locustv2.LocustTest, master *batchv1.Job, cfg *confi
 	nodeName := NodeName(lt.Name, Master)
 
 	var servicePorts []corev1.ServicePort
-	for _, port := range []int32{masterPort, masterBindPort} {
+	for _, port := range []int32{locustv2.MasterPort, masterBindPort} {
 		servicePorts = append(servicePorts, corev1.ServicePort{
 			Name:     fmt.Sprintf("%s%d", portNamePrefix, port),
 			Protocol: corev1.ProtocolTCP,

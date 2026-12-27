@@ -11,6 +11,7 @@ on:
       - 'internal/thresholds/**'
       - 'internal/locustargs/**'
       - 'internal/resources/**'
+      - 'internal/validation/**'
       - '.github/workflows/locust-versions.yaml'
   schedule:
     # Run weekly on Monday at 05:23 UTC

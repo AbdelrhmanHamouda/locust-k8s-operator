@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package v2
+package validation
 
 import (
 	"testing"
@@ -23,33 +23,35 @@ import (
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 )
 
 func TestValidateWorkerStartup(t *testing.T) {
 	timeout := func(d time.Duration) *metav1.Duration { return &metav1.Duration{Duration: d} }
 	tests := []struct {
 		name    string
-		startup *WorkerStartupConfig
+		startup *locustv2.WorkerStartupConfig
 		waits   bool
 		want    string // part of the error, "" if valid
 	}{
 		{name: "not set"},
-		{name: "empty", startup: &WorkerStartupConfig{}},
-		{name: "only a timeout", startup: &WorkerStartupConfig{Timeout: timeout(time.Minute)},
+		{name: "empty", startup: &locustv2.WorkerStartupConfig{}},
+		{name: "only a timeout", startup: &locustv2.WorkerStartupConfig{Timeout: timeout(time.Minute)},
 			want: "worker.startup.timeout needs worker.startup.policy MasterReady"},
 		{name: "master ready with a timeout", waits: true,
-			startup: &WorkerStartupConfig{Policy: StartupPolicyMasterReady, Timeout: timeout(time.Minute)}},
-		{name: "unknown policy", startup: &WorkerStartupConfig{Policy: "Later"},
+			startup: &locustv2.WorkerStartupConfig{Policy: locustv2.StartupPolicyMasterReady, Timeout: timeout(time.Minute)}},
+		{name: "unknown policy", startup: &locustv2.WorkerStartupConfig{Policy: "Later"},
 			want: `worker.startup.policy must be Parallel or MasterReady, not "Later"`},
-		{name: "zero", waits: true, startup: &WorkerStartupConfig{Policy: StartupPolicyMasterReady, Timeout: timeout(0)},
+		{name: "zero", waits: true, startup: &locustv2.WorkerStartupConfig{Policy: locustv2.StartupPolicyMasterReady, Timeout: timeout(0)},
 			want: "worker.startup.timeout must be greater than 0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lt := &LocustTest{ObjectMeta: metav1.ObjectMeta{Name: "test"}, Spec: LocustTestSpec{Worker: WorkerSpec{Startup: tt.startup}}}
+			lt := &locustv2.LocustTest{ObjectMeta: metav1.ObjectMeta{Name: "test"}, Spec: locustv2.LocustTestSpec{Worker: locustv2.WorkerSpec{Startup: tt.startup}}}
 			assert.Equal(t, tt.waits, lt.Spec.Worker.WaitsForMaster())
 
-			webhook := &LocustTestCustomValidator{}
+			webhook := &locustTestCustomValidator{}
 			_, createErr := webhook.ValidateCreate(t.Context(), lt)
 			_, updateErr := webhook.ValidateUpdate(t.Context(), lt, lt)
 			err := ValidateWorkerStartup(lt)
@@ -78,7 +80,7 @@ func TestValidateWorkerStartup_MasterBindPort(t *testing.T) {
 		command   string
 		extraArgs []string
 		variables []corev1.EnvVar
-		otel      *OpenTelemetryConfig
+		otel      *locustv2.OpenTelemetryConfig
 		want      string
 	}{
 		{name: "command", command: "--master-bind-port=6000", want: flag},
@@ -91,21 +93,21 @@ func TestValidateWorkerStartup_MasterBindPort(t *testing.T) {
 		{name: "the command line wins", command: "--master-bind-port=5557", variables: []corev1.EnvVar{variable("6000")}},
 
 		{name: "OpenTelemetry", want: otelEnv,
-			otel: &OpenTelemetryConfig{Enabled: true, Endpoint: "x", ExtraEnvVars: map[string]string{"LOCUST_MASTER_BIND_PORT": "6000"}}},
+			otel: &locustv2.OpenTelemetryConfig{Enabled: true, Endpoint: "x", ExtraEnvVars: map[string]string{"LOCUST_MASTER_BIND_PORT": "6000"}}},
 		{name: "OpenTelemetry, variables come later", variables: []corev1.EnvVar{variable("5557")},
-			otel: &OpenTelemetryConfig{Enabled: true, Endpoint: "x", ExtraEnvVars: map[string]string{"LOCUST_MASTER_BIND_PORT": "6000"}}},
+			otel: &locustv2.OpenTelemetryConfig{Enabled: true, Endpoint: "x", ExtraEnvVars: map[string]string{"LOCUST_MASTER_BIND_PORT": "6000"}}},
 		{name: "OpenTelemetry disabled",
-			otel: &OpenTelemetryConfig{ExtraEnvVars: map[string]string{"LOCUST_MASTER_BIND_PORT": "6000"}}},
+			otel: &locustv2.OpenTelemetryConfig{ExtraEnvVars: map[string]string{"LOCUST_MASTER_BIND_PORT": "6000"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lt := &LocustTest{ObjectMeta: metav1.ObjectMeta{Name: "test"}, Spec: LocustTestSpec{
-				Master:        MasterSpec{Command: tt.command, ExtraArgs: tt.extraArgs},
-				Worker:        WorkerSpec{Startup: &WorkerStartupConfig{Policy: StartupPolicyMasterReady}},
-				Env:           &EnvConfig{Variables: tt.variables},
-				Observability: &ObservabilityConfig{OpenTelemetry: tt.otel},
+			lt := &locustv2.LocustTest{ObjectMeta: metav1.ObjectMeta{Name: "test"}, Spec: locustv2.LocustTestSpec{
+				Master:        locustv2.MasterSpec{Command: tt.command, ExtraArgs: tt.extraArgs},
+				Worker:        locustv2.WorkerSpec{Startup: &locustv2.WorkerStartupConfig{Policy: locustv2.StartupPolicyMasterReady}},
+				Env:           &locustv2.EnvConfig{Variables: tt.variables},
+				Observability: &locustv2.ObservabilityConfig{OpenTelemetry: tt.otel},
 			}}
-			_, err := (&LocustTestCustomValidator{}).ValidateCreate(t.Context(), lt)
+			_, err := (&locustTestCustomValidator{}).ValidateCreate(t.Context(), lt)
 			assert.Equal(t, ValidateWorkerStartup(lt), err)
 			if tt.want == "" {
 				assert.NoError(t, err)
@@ -113,7 +115,7 @@ func TestValidateWorkerStartup_MasterBindPort(t *testing.T) {
 				assert.EqualError(t, err, tt.want)
 			}
 
-			lt.Spec.Worker.Startup.Policy = StartupPolicyParallel
+			lt.Spec.Worker.Startup.Policy = locustv2.StartupPolicyParallel
 			assert.NoError(t, ValidateWorkerStartup(lt), "any port is fine without MasterReady")
 		})
 	}

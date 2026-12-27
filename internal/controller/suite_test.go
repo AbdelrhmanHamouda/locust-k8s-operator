@@ -43,6 +43,7 @@ import (
 	locustv1 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v1"
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/validation"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -176,7 +177,7 @@ func startOperator() {
 		Recorder: k8sManager.GetEventRecorderFor("locust-controller"),
 	}).SetupWithManager(k8sManager)
 	Expect(err).NotTo(HaveOccurred())
-	Expect((&locustv2.LocustTest{}).SetupWebhookWithManager(k8sManager)).To(Succeed())
+	Expect(validation.SetupWebhookWithManager(k8sManager)).To(Succeed())
 
 	// Start manager in background goroutine
 	managerCtx, stop := context.WithCancel(ctx)

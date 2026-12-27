@@ -35,6 +35,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/validation"
 )
 
 // observeJobs finds out what happened to the two Jobs of a test. It returns an
@@ -142,11 +143,11 @@ func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.L
 	master := obs.master.job
 	var err error
 	if !obs.master.created {
-		if err = locustv2.ValidateWorkerStartup(lt); err != nil {
+		if err = validation.ValidateWorkerStartup(lt); err != nil {
 			obs.problem = invalidTest(locustv2.ReasonWorkerStartupInvalid, err)
 			return nil
 		}
-		if err = locustv2.ValidateThresholds(lt); err == nil {
+		if err = validation.ValidateThresholds(lt); err == nil {
 			master, err = resources.BuildMasterJob(lt, r.Config, log)
 		}
 		if err != nil {

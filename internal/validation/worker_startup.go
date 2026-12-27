@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package v2
+package validation
 
 import (
 	"errors"
@@ -22,48 +22,34 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
+	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/locustargs"
 )
 
-const (
-	// DefaultStartupTimeout is how long workers wait for the master if the test
-	// does not say so.
-	DefaultStartupTimeout = 5 * time.Minute
-
-	// MasterPort is where the master listens for workers.
-	MasterPort = 5557
-
-	envMasterBindPort = "LOCUST_MASTER_BIND_PORT"
-)
-
-// WaitsForMaster reports whether the workers start only once the master is ready.
-func (w *WorkerSpec) WaitsForMaster() bool {
-	return w.Startup != nil && w.Startup.Policy == StartupPolicyMasterReady
-}
+const envMasterBindPort = "LOCUST_MASTER_BIND_PORT"
 
 // ValidateWorkerStartup repeats the rules of the CRD for worker.startup, in case
 // the cluster has an incomplete one, and checks what MasterReady needs from the
 // rest of the spec. The webhook uses it, and the operator does too, because the
 // webhook is optional.
-func ValidateWorkerStartup(lt *LocustTest) error {
+func ValidateWorkerStartup(lt *locustv2.LocustTest) error {
 	startup := lt.Spec.Worker.Startup
 	if startup == nil {
 		return nil
 	}
 	switch startup.Policy {
-	case "", StartupPolicyParallel, StartupPolicyMasterReady:
+	case "", locustv2.StartupPolicyParallel, locustv2.StartupPolicyMasterReady:
 	default:
 		return fmt.Errorf("worker.startup.policy must be %s or %s, not %q",
-			StartupPolicyParallel, StartupPolicyMasterReady, startup.Policy)
+			locustv2.StartupPolicyParallel, locustv2.StartupPolicyMasterReady, startup.Policy)
 	}
 	if startup.Timeout != nil && startup.Timeout.Duration <= 0 {
 		return errors.New("worker.startup.timeout must be greater than 0")
 	}
 	if !lt.Spec.Worker.WaitsForMaster() {
 		if startup.Timeout != nil {
-			return fmt.Errorf("worker.startup.timeout needs worker.startup.policy %s", StartupPolicyMasterReady)
+			return fmt.Errorf("worker.startup.timeout needs worker.startup.policy %s", locustv2.StartupPolicyMasterReady)
 		}
 		return nil
 	}
@@ -73,20 +59,20 @@ func ValidateWorkerStartup(lt *LocustTest) error {
 // validateMasterBindPort refuses a master that listens on a port that the
 // readiness probe does not look at. A value that is not a number is left alone: it
 // is a reference to a variable, or Locust refuses it.
-func validateMasterBindPort(lt *LocustTest) error {
+func validateMasterBindPort(lt *locustv2.LocustTest) error {
 	name, value, places := masterBindPort(lt)
 	port, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil || port == MasterPort {
+	if err != nil || port == locustv2.MasterPort {
 		return nil
 	}
 	return fmt.Errorf("worker.startup.policy %s needs a master that listens on port %d, but %s is %d: remove it from %s",
-		StartupPolicyMasterReady, MasterPort, name, port, places)
+		locustv2.StartupPolicyMasterReady, locustv2.MasterPort, name, port, places)
 }
 
 // masterBindPort returns the setting that decides on which port the master
 // listens, its value, and where it can be. The value is empty if the spec does not
 // show it.
-func masterBindPort(lt *LocustTest) (name, value, places string) {
+func masterBindPort(lt *locustv2.LocustTest) (name, value, places string) {
 	// Locust prefers the command line to the environment
 	if value := locustargs.MasterBindPort(masterArgs(&lt.Spec.Master)); value != "" {
 		return locustargs.FlagMasterBindPort, value, "master.command and master.extraArgs"

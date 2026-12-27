@@ -18,13 +18,15 @@ package resources
 
 import (
 	corev1 "k8s.io/api/core/v1"
+
+	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 )
 
 // masterPorts returns the container ports for the master node.
 // Ports: 5557 (master), 5558 (bind), 8089 (web UI)
 func masterPorts() []corev1.ContainerPort {
 	return []corev1.ContainerPort{
-		{ContainerPort: masterPort},
+		{ContainerPort: locustv2.MasterPort},
 		{ContainerPort: masterBindPort},
 		{ContainerPort: webUIPort},
 	}

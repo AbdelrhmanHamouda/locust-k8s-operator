@@ -29,6 +29,27 @@ const (
 	NodeModeWorker = "worker"
 )
 
+// Names of the volumes that the operator adds to the pods. Users cannot use them.
+const (
+	// SecretVolumePrefix starts the names of the volumes for env.secretMounts.
+	SecretVolumePrefix = "secret-"
+	// LibVolumeName is the volume for testFiles.libConfigMapRef.
+	LibVolumeName = "locust-lib"
+)
+
+// What the operator adds to the master pod of a test with thresholds. A test
+// that has them cannot use these names itself.
+const (
+	// AnnotationThresholds holds the limits, as JSON.
+	AnnotationThresholds = "locust.io/thresholds"
+	// AnnotationThresholdsScript holds the script that checks them.
+	AnnotationThresholdsScript = "locust.io/thresholds-script"
+	// ThresholdsVolumeName is the volume that turns the annotations into files.
+	ThresholdsVolumeName = "locust-operator"
+	// ThresholdsMountPath is where the Locust container of the master has them.
+	ThresholdsMountPath = "/locust-operator"
+)
+
 // SanitizeResourceName converts a CR name into a form usable as a generated
 // Kubernetes resource name. CR names may contain dots (they are valid in
 // object names), but the operator's generated names — Services, Jobs, pod

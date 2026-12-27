@@ -46,6 +46,7 @@ import (
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/validation"
 )
 
 // Set LOCUST_BIN to the path of a locust command to run the script in a real
@@ -238,7 +239,7 @@ def show(environment, **kwargs):
 				lt.Spec.Observability = &locustv2.ObservabilityConfig{
 					OpenTelemetry: &locustv2.OpenTelemetryConfig{Enabled: true, Endpoint: "127.0.0.1:4317"}}
 			}
-			require.NoError(t, locustv2.ValidateThresholds(lt))
+			require.NoError(t, validation.ValidateThresholds(lt))
 			master, err := resources.BuildMasterJob(lt, &config.OperatorConfig{}, logr.Discard())
 			require.NoError(t, err)
 
