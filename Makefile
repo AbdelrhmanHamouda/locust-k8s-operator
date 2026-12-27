@@ -102,6 +102,7 @@ test: manifests generate fmt vet setup-envtest ## Run tests.
 	@rm -f cover.out.tmp
 
 # The e2e tests install cert-manager. CERT_MANAGER_INSTALL_SKIP=true skips that.
+# E2E_IMAGE is an operator image that the cluster already has. By default, they build one.
 KIND_CLUSTER ?= locust-k8s-operator-test-e2e
 
 .PHONY: setup-test-e2e
@@ -122,6 +123,11 @@ setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
 .PHONY: test-e2e
 test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Expected an isolated environment using Kind.
 	KIND_CLUSTER=$(KIND_CLUSTER) go test -tags e2e ./test/e2e/ -v -ginkgo.v -timeout 20m
+	$(MAKE) cleanup-test-e2e
+
+.PHONY: test-e2e-helm
+test-e2e-helm: setup-test-e2e ## Run the e2e tests for the Helm chart with its default values. Needs a new Kind cluster.
+	E2E_INSTALL=helm KIND_CLUSTER=$(KIND_CLUSTER) go test -tags e2e ./test/e2e/ -v -ginkgo.v -ginkgo.timeout 10m -timeout 11m
 	$(MAKE) cleanup-test-e2e
 
 .PHONY: cleanup-test-e2e

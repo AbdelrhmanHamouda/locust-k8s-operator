@@ -13,6 +13,10 @@ on:
       - 'internal/**'
       - 'test/**'
       - 'config/**'
+      - 'charts/**'
+      # test-e2e-helm runs the commands of these pages
+      - 'docs/getting_started/index.md'
+      - 'docs/faq.md'
       - 'go.mod'
       - 'go.sum'
       - 'Makefile'
@@ -65,3 +69,53 @@ jobs:
 
       - name: 🎯 Run E2E tests
         run: make test-e2e
+
+  test-e2e-helm:
+    name: 🌊 Run E2E Tests with the Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      KIND_CLUSTER: locust-k8s-operator-test-e2e
+      E2E_IMAGE: example.com/locust-k8s-operator:e2e
+    steps:
+      - name: 📥 Clone the code
+        uses: actions/checkout@v7
+
+      - name: 🔧 Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: ☸️ Create Kind cluster
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: ${{ env.KIND_CLUSTER }}
+          config: .github/kind-config.yaml
+          wait: 120s
+
+      - name: 🛠️ Install ko
+        uses: ko-build/setup-ko@v0.10
+        with:
+          version: v0.19.2 # Keep in sync with release.yaml
+
+      - name: 🐳 Build operator image with ko and load it
+        env:
+          KO_DOCKER_REPO: example.com/locust-k8s-operator
+        run: |
+          ko build ./cmd --local --bare --tags="${E2E_IMAGE##*:}"
+          kind load docker-image "$E2E_IMAGE" --name "$KIND_CLUSTER"
+
+      - name: 🌊 Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v3.22.0
+
+      - name: 🎯 Run E2E tests with the Helm chart
+        run: make test-e2e-helm
+
+      # The specs print the state themselves, but not if the install fails
+      - name: 🩺 Show the operator pods
+        if: failure()
+        run: |
+          kubectl describe pods -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
+          kubectl logs -n locust-system -l app.kubernetes.io/name=locust-k8s-operator --prefix --tail=100
