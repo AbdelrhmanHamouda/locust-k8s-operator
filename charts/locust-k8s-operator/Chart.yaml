@@ -116,6 +116,8 @@ annotations:
     - kind: fixed
       description: Tests with autostart set to false start
     - kind: fixed
+      description: A test with a value that the operator cannot read fails with a message, and the operator carries on with the others
+    - kind: fixed
       description: A test whose master pod is evicted fails instead of being reported as successful
     - kind: fixed
       description: Workers of a test that is created again no longer connect to its old master, which delayed the load

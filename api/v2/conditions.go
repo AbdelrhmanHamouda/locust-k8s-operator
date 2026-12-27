@@ -58,8 +58,9 @@ const (
 	// admission webhook that does not answer. The operator keeps trying.
 	ReasonResourceCreateFailed = "ResourceCreateFailed"
 	// ReasonResourceInvalid means that a field of a resource has a value the API
-	// server does not accept. The test has failed, unless both Jobs already exist
-	// and only the master Service is affected.
+	// server does not accept, or that the LocustTest itself has one that the operator
+	// cannot decode, or is too large. The test has failed, unless both Jobs already
+	// exist and only the master Service is affected.
 	ReasonResourceInvalid = "ResourceInvalid"
 	// ReasonNameConflict means that an object the test needs already exists and
 	// belongs to something else. The test has failed, unless both Jobs already

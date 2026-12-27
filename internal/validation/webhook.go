@@ -136,6 +136,11 @@ func pathConflicts(path1, path2 string) bool {
 
 // validateLocustTest runs all validation checks.
 func validateLocustTest(lt *locustv2.LocustTest) (admission.Warnings, error) {
+	// Nothing else can be checked without the spec
+	if lt.DecodeError != "" {
+		return nil, errors.New(lt.DecodeError)
+	}
+
 	for _, validate := range []func(*locustv2.LocustTest) error{
 		validateCRName,
 		validateSecretMounts,

@@ -21,8 +21,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
@@ -158,6 +160,21 @@ func checkValidation(t *testing.T, lt *locustv2.LocustTest, want string) {
 	}
 	assert.EqualError(t, createErr, want)
 	assert.EqualError(t, updateErr, want)
+}
+
+// Its spec is empty, so the other checks would let it through.
+func TestValidate_CannotBeDecoded(t *testing.T) {
+	webhook := &locustTestCustomValidator{}
+	lt := &locustv2.LocustTest{DecodeError: "not a quantity"}
+	_, err := webhook.ValidateCreate(t.Context(), lt)
+	require.EqualError(t, err, "not a quantity")
+	_, err = webhook.ValidateUpdate(t.Context(), lt, lt)
+	require.EqualError(t, err, "not a quantity")
+
+	// Its finalizers can still be removed
+	lt.DeletionTimestamp = ptr.To(metav1.Now())
+	_, err = webhook.ValidateUpdate(t.Context(), lt, lt)
+	assert.NoError(t, err)
 }
 
 func TestValidateDelete(t *testing.T) {

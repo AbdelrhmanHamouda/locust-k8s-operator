@@ -75,7 +75,9 @@ func TestBuild_Golden(t *testing.T) {
 		text, err := os.ReadFile(input) //nolint:gosec // G304: a file of this package
 		require.NoError(t, err)
 		lt := &locustv2.LocustTest{}
-		require.NoError(t, yaml.UnmarshalStrict(text, lt), input)
+		// Without UnmarshalJSON, which ignores unknown fields
+		type plain locustv2.LocustTest
+		require.NoError(t, yaml.UnmarshalStrict(text, (*plain)(lt)), input)
 
 		master := buildMaster(t, lt, &goldenConfig)
 		if lt.Spec.Thresholds != nil {

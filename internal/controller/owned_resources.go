@@ -138,6 +138,12 @@ func (r *LocustTestReconciler) observeJob(
 func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.LocustTest, obs *observation) error {
 	log := logf.FromContext(ctx)
 
+	// Without the spec, no Job can be built. A test that has both does not need it.
+	if lt.DecodeError != "" && (!obs.master.created || !obs.worker.created) {
+		obs.problem = invalidTest(locustv2.ReasonResourceInvalid, errors.New(lt.DecodeError))
+		return nil
+	}
+
 	// Before the Service, because an invalid test gets nothing. Once the Job exists,
 	// edits of the spec do not count. The webhook, which is optional, checks the same.
 	master := obs.master.job

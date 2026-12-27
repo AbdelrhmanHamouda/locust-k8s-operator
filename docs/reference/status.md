@@ -179,7 +179,11 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 
 ### `ResourceInvalid` { #ResourceInvalid }
 
-`Ready` is `False`. The API server rejected a field of a resource as invalid. The message has its answer, which names the field. Correct it in the LocustTest.
+`Ready` is `False`, for one of these reasons. The message says what is wrong.
+
+- The API server rejected a field of a resource as invalid. The message has its answer, which names the field.
+- The operator can't read a value in the LocustTest, for example the CPU limit `1e1.5`.
+- The spec is too large, for example because of more than about 400 environment variables. Put them into a ConfigMap and use [`configMapRefs`](../api_reference.md#spec.env.configMapRefs).
 
 ### `NameConflict` { #NameConflict }
 

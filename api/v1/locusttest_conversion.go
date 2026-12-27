@@ -17,6 +17,7 @@ limitations under the License.
 package v1
 
 import (
+	"errors"
 	"maps"
 	"slices"
 
@@ -88,6 +89,9 @@ func (src *LocustTest) ConvertTo(dstRaw conversion.Hub) error {
 // Note: This is a lossy conversion - v2-only spec fields are not preserved.
 func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 	src := srcRaw.(*v2.LocustTest)
+	if src.DecodeError != "" {
+		return errors.New(src.DecodeError)
+	}
 
 	// Metadata
 	dst.ObjectMeta = src.ObjectMeta
