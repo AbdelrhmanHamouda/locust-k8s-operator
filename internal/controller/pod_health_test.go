@@ -17,7 +17,6 @@ limitations under the License.
 package controller
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -25,11 +24,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
@@ -221,113 +219,110 @@ func TestBuildFailureMessage_ManyPods(t *testing.T) {
 
 func TestFindGracePeriodStart(t *testing.T) {
 	now := time.Now()
-	pod := func(job types.UID, age time.Duration) corev1.Pod {
-		return corev1.Pod{ObjectMeta: metav1.ObjectMeta{
-			CreationTimestamp: metav1.NewTime(now.Add(-age)),
-			OwnerReferences:   []metav1.OwnerReference{{UID: job, Controller: ptr.To(true)}},
-		}}
+	aged := func(ages ...time.Duration) []corev1.Pod {
+		pods := make([]corev1.Pod, len(ages))
+		for i, age := range ages {
+			pods[i].CreationTimestamp = metav1.NewTime(now.Add(-age))
+		}
+		return pods
 	}
 
 	t.Run("the oldest pod of a Job counts", func(t *testing.T) {
-		pods := []corev1.Pod{pod("master", 15*time.Minute), pod("master", 30*time.Minute), pod("master", 5*time.Minute)}
-		assert.Equal(t, now.Add(-30*time.Minute), findGracePeriodStart(pods))
+		assert.Equal(t, now.Add(-30*time.Minute), findGracePeriodStart(aged(15*time.Minute, 30*time.Minute, 5*time.Minute), nil))
 	})
 
 	t.Run("the Job that started last counts", func(t *testing.T) {
-		pods := []corev1.Pod{pod("worker", 5*time.Minute), pod("master", 30*time.Minute), pod("worker", 10*time.Minute)}
-		assert.Equal(t, now.Add(-10*time.Minute), findGracePeriodStart(pods))
+		assert.Equal(t, now.Add(-10*time.Minute), findGracePeriodStart(aged(30*time.Minute), aged(5*time.Minute, 10*time.Minute)))
+		assert.Equal(t, now.Add(-10*time.Minute), findGracePeriodStart(aged(5*time.Minute, 10*time.Minute), aged(30*time.Minute)))
 	})
 }
 
-// podOfTest returns a pod with the label of the test "my-test".
-func podOfTest(name string, age time.Duration, locust corev1.ContainerState) *corev1.Pod {
-	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:              name,
-			Namespace:         "default",
-			CreationTimestamp: metav1.NewTime(time.Now().Add(-age)),
-			Labels:            map[string]string{"performance-test-name": "my-test"},
-		},
-		Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: "locust", State: locust}}},
-	}
-}
-
 func TestCheckPodHealth(t *testing.T) {
+	lt := testInPhase(locustv2.PhaseRunning)
+	owned := ownedResources(t, lt)
+	worker := owned[2].(*batchv1.Job)
+	obs := observation{now: testNow, master: present("my-test-master", owned[1].(*batchv1.Job)), worker: present("my-test-worker", worker)}
+	workerPod := func(name string, age time.Duration, state corev1.ContainerState) corev1.Pod {
+		pod := locustPodOf(worker, state)
+		pod.Name, pod.CreationTimestamp = name, metav1.NewTime(testNow.Add(-age))
+		return *pod
+	}
 	failing := containerWaiting("CreateContainerConfigError", `configmap "test-configmap" not found`)
 	message := `ConfigMap not found (expected: test-configmap). configmap "test-configmap" not found`
+	deleted := workerPod("b", podStartupGracePeriod, failing)
+	failed := PodHealthStatus{
+		Reason: locustv2.ReasonPodConfigError,
+		Message: "ConfigurationError: 1 pod(s) affected [b]: " + message +
+			". Delete the LocustTest, create or correct the ConfigMap, then create the LocustTest again.",
+		FailedPods: []PodFailureInfo{{Name: "b", Job: "my-test-worker", FailureType: locustv2.ReasonPodConfigError, ErrorMessage: message}},
+	}
 
 	for _, tt := range []struct {
 		name        string
-		pods        []client.Object
+		pods        testPods
 		want        PodHealthStatus
-		wantRequeue bool
+		wantRequeue time.Duration
 	}{
 		{name: "no pods",
 			want: PodHealthStatus{Healthy: true, Reason: locustv2.ReasonPodsStarting, Message: "Waiting for pods to be created"}},
-		{name: "failing in the grace period", pods: []client.Object{podOfTest("a", 0, failing)},
+		{name: "an error that may pass", pods: testPods{err: errors.New("connection refused")},
+			want: PodHealthStatus{Healthy: true, Reason: locustv2.ReasonPodsHealthy, Message: "Pod health check pending"}},
+		{name: "failing in the grace period", pods: testPods{worker: []corev1.Pod{workerPod("b", podStartupGracePeriod-time.Second, failing)}},
 			want:        PodHealthStatus{Healthy: true, Reason: locustv2.ReasonPodsStarting, Message: "Pods are starting up", InGracePeriod: true},
-			wantRequeue: true},
-		{name: "healthy after the grace period", pods: []client.Object{podOfTest("a", 5*time.Minute, containerRunning)},
+			wantRequeue: time.Second},
+		{name: "healthy after the grace period", pods: testPods{worker: []corev1.Pod{workerPod("a", podStartupGracePeriod, containerRunning)}},
 			want: PodHealthStatus{Healthy: true, Reason: locustv2.ReasonPodsHealthy, Message: "All pods are healthy"}},
-		{name: "failing after the grace period",
-			pods: []client.Object{podOfTest("a", 5*time.Minute, containerRunning), podOfTest("b", 5*time.Minute, failing)},
-			want: PodHealthStatus{
-				Reason: locustv2.ReasonPodConfigError,
-				Message: "ConfigurationError: 1 pod(s) affected [b]: " + message +
-					". Delete the LocustTest, create or correct the ConfigMap, then create the LocustTest again.",
-				FailedPods: []PodFailureInfo{{Name: "b", FailureType: locustv2.ReasonPodConfigError, ErrorMessage: message}},
-			}},
+		{name: "failing after the grace period", want: failed, pods: testPods{worker: []corev1.Pod{
+			workerPod("a", podStartupGracePeriod, containerRunning), workerPod("b", podStartupGracePeriod, failing)}}},
+		{name: "failing while it is being deleted", want: failed, pods: testPods{worker: []corev1.Pod{*beingDeleted(&deleted)}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			reconciler, _ := newTestReconciler(tt.pods...)
-
-			status, requeueAfter := reconciler.checkPodHealth(t.Context(), newTestLocustTestCR("my-test", "default"), nil, false)
+			status, requeueAfter := checkPodHealth(t.Context(), lt, obs, tt.pods)
 
 			assert.Equal(t, tt.want, status)
-			if tt.wantRequeue {
-				assert.InDelta(t, podStartupGracePeriod, requeueAfter, float64(10*time.Second))
-			} else {
-				assert.Zero(t, requeueAfter)
-			}
+			assert.Equal(t, tt.wantRequeue, requeueAfter)
 		})
 	}
 }
 
 // Pods of a deleted test keep its labels until garbage collection is done with
-// them. They must not fail a new test with the same name.
-func TestCheckPodHealth_IgnoresPodsOfOtherJobs(t *testing.T) {
-	crashedPodOf := func(name string, job types.UID) *corev1.Pod {
-		pod := podOfTest(name, 5*time.Minute, exited(1, "Error", ""))
-		pod.OwnerReferences = []metav1.OwnerReference{
-			{APIVersion: "batch/v1", Kind: "Job", Name: "my-test-worker", UID: job, Controller: ptr.To(true)},
-		}
-		return pod
+// them, and anybody can create a pod with these labels.
+func TestReconcile_IgnoresFailedPodsOfOthers(t *testing.T) {
+	for name, owners := range map[string][]metav1.OwnerReference{
+		"no owner":               nil,
+		"owner is not a Job":     {{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: "a", UID: "a", Controller: ptr.To(true)}},
+		"Job of an earlier test": {{APIVersion: "batch/v1", Kind: "Job", Name: "my-test-worker", UID: "earlier", Controller: ptr.To(true)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lt := testInPhase(locustv2.PhaseRunning)
+			owned := ownedResources(t, lt)
+			objs := append(owned, lt)
+			for _, job := range owned[1:3] {
+				crashed := locustPodOf(job.(*batchv1.Job), exited(1, "Error", ""))
+				crashed.Name += "-copy"
+				crashed.OwnerReferences = owners
+				objs = append(objs, locustPodOf(job.(*batchv1.Job), stillRunning), crashed)
+			}
+			r, _ := newTestReconciler(objs...)
+
+			current, _, err := reconcileOnce(t, r, lt)
+			require.NoError(t, err)
+			assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+			healthy := findCondition(current.Status.Conditions, locustv2.ConditionTypePodsHealthy)
+			require.NotNil(t, healthy)
+			assert.Equal(t, msgAllPodsHealthy, healthy.Message)
+		})
 	}
-	lt := newTestLocustTestCR("my-test", "default")
-	reconciler, _ := newTestReconciler(crashedPodOf("old", "old-job"), crashedPodOf("own", "own-job"))
-
-	status, _ := reconciler.checkPodHealth(t.Context(), lt, []types.UID{"new-job"}, false)
-	assert.True(t, status.Healthy)
-
-	status, _ = reconciler.checkPodHealth(t.Context(), lt, []types.UID{"own-job"}, false)
-	require.Len(t, status.FailedPods, 1)
-	assert.Equal(t, "own", status.FailedPods[0].Name)
-	assert.Equal(t, "my-test-worker", status.FailedPods[0].Job)
 }
 
-type listErrorClient struct{ client.Client }
+// Without its Job, nobody can say whether a pod belongs to the test.
+func TestReconcile_IgnoresPodsOfMissingJob(t *testing.T) {
+	lt := testInPhase(locustv2.PhaseRunning)
+	owned := ownedResources(t, lt)
+	r, _ := newTestReconciler(owned[0], owned[1], lt, locustPodOf(owned[2].(*batchv1.Job), exited(1, "Error", "")))
 
-func (listErrorClient) List(context.Context, client.ObjectList, ...client.ListOption) error {
-	return errors.New("connection refused")
-}
-
-// An error that may pass must not fail the test.
-func TestCheckPodHealth_ListError(t *testing.T) {
-	reconciler, _ := newTestReconciler()
-	reconciler.Client = listErrorClient{reconciler.Client}
-
-	status, requeueAfter := reconciler.checkPodHealth(t.Context(), newTestLocustTestCR("my-test", "default"), nil, false)
-
-	assert.Equal(t, PodHealthStatus{Healthy: true, Reason: locustv2.ReasonPodsHealthy, Message: "Pod health check pending"}, status)
-	assert.Zero(t, requeueAfter)
+	current, result, err := reconcileOnce(t, r, lt)
+	require.NoError(t, err)
+	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+	assert.Equal(t, missingJobGracePeriod, result.RequeueAfter)
 }

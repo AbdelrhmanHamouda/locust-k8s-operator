@@ -25,10 +25,9 @@ import (
 	"strings"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -74,26 +73,11 @@ type PodFailureInfo struct {
 	ErrorMessage string
 }
 
-// checkPodHealth analyzes all pods owned by the LocustTest and returns their health status.
-// jobs are the UIDs of the test's Jobs. Pods of other Jobs carry the same label when
-// they are left over from an earlier test with the same name, and are ignored.
-// workerFailed says that the worker Job failed, which ends the grace period: its
-// pods can say why.
-// Returns PodHealthStatus and optional requeue duration (for grace period handling).
-func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.LocustTest, jobs []types.UID, workerFailed bool) (PodHealthStatus, time.Duration) {
-	log := logf.FromContext(ctx)
-
-	// List all pods owned by this LocustTest
-	podList := &corev1.PodList{}
-	listOpts := []client.ListOption{
-		client.InNamespace(lt.Namespace),
-		client.MatchingLabels{
-			resources.LabelTestName: lt.Name,
-		},
-	}
-
-	if err := r.List(ctx, podList, listOpts...); err != nil {
-		log.Error(err, "Failed to list pods for health check")
+// checkPodHealth analyzes the pods of the test and returns their health status, and
+// how long the startup grace period still lasts. If the worker Job failed, there is
+// no grace period: its pods can say why.
+func checkPodHealth(ctx context.Context, lt *locustv2.LocustTest, obs observation, pods testPods) (PodHealthStatus, time.Duration) {
+	if pods.err != nil {
 		// Return healthy status to avoid blocking on transient errors
 		return PodHealthStatus{
 			Healthy: true,
@@ -102,13 +86,8 @@ func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.
 		}, 0
 	}
 
-	podList.Items = slices.DeleteFunc(podList.Items, func(pod corev1.Pod) bool {
-		owner := metav1.GetControllerOf(&pod)
-		return owner != nil && owner.Kind == kindJob && !slices.Contains(jobs, owner.UID)
-	})
-
 	// No pods yet - this is normal during initial creation
-	if len(podList.Items) == 0 {
+	if len(pods.master)+len(pods.worker) == 0 {
 		return PodHealthStatus{
 			Healthy: true,
 			Reason:  locustv2.ReasonPodsStarting,
@@ -117,10 +96,10 @@ func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.
 	}
 
 	// Check if we're still in the grace period
-	gracePeriodRemaining := podStartupGracePeriod - time.Since(findGracePeriodStart(podList.Items))
+	gracePeriodRemaining := podStartupGracePeriod - obs.now.Sub(findGracePeriodStart(pods.master, pods.worker))
 
-	if gracePeriodRemaining > 0 && !workerFailed {
-		log.V(1).Info("Pods in startup grace period", "remaining", gracePeriodRemaining)
+	if gracePeriodRemaining > 0 && obs.worker.finished() != batchv1.JobFailed {
+		logf.FromContext(ctx).V(1).Info("Pods in startup grace period", "remaining", gracePeriodRemaining)
 		return PodHealthStatus{
 			Healthy:       true,
 			Reason:        locustv2.ReasonPodsStarting,
@@ -131,11 +110,9 @@ func (r *LocustTestReconciler) checkPodHealth(ctx context.Context, lt *locustv2.
 
 	// Analyze each pod for failures
 	var failedPods []PodFailureInfo
-	for _, pod := range podList.Items {
+	for _, pod := range slices.Concat(pods.master, pods.worker) {
 		if failure := analyzePodFailure(&pod, lt); failure != nil {
-			if owner := metav1.GetControllerOf(&pod); owner != nil {
-				failure.Job = owner.Name
-			}
+			failure.Job = metav1.GetControllerOfNoCopy(&pod).Name
 			failedPods = append(failedPods, *failure)
 		}
 	}
@@ -327,22 +304,17 @@ func mentionsSecret(message string) bool {
 // findGracePeriodStart returns when the grace period of a test began. The pods of
 // each Job get the whole period: workers that wait for the master are created long
 // after its pod.
-func findGracePeriodStart(pods []corev1.Pod) time.Time {
-	oldest := map[types.UID]time.Time{}
-	for i := range pods {
-		var job types.UID
-		if owner := metav1.GetControllerOfNoCopy(&pods[i]); owner != nil {
-			job = owner.UID
-		}
-		created := pods[i].CreationTimestamp.Time
-		if first, seen := oldest[job]; !seen || created.Before(first) {
-			oldest[job] = created
-		}
-	}
+func findGracePeriodStart(jobs ...[]corev1.Pod) time.Time {
 	var start time.Time
-	for _, created := range oldest {
-		if created.After(start) {
-			start = created
+	for _, pods := range jobs {
+		var oldest time.Time
+		for i := range pods {
+			if created := pods[i].CreationTimestamp.Time; i == 0 || created.Before(oldest) {
+				oldest = created
+			}
+		}
+		if oldest.After(start) {
+			start = oldest
 		}
 	}
 	return start

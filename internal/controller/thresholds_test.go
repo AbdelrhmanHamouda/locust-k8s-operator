@@ -345,6 +345,16 @@ func TestNewContainerExit_WithoutThresholds(t *testing.T) {
 	assert.Equal(t, containerExit{reason: "Completed", message: resultOf("0")}, exit)
 }
 
+// The results come from Locust only, whatever a sidecar writes.
+func TestNewContainerExit_ThresholdsAndSidecar(t *testing.T) {
+	_, _, jobs := createdJobs(t, withThresholds())
+	job := jobs["my-test-master"]
+	state := exited(0, "Completed", resultOf("0"))
+	pod := podOf(&job, state)
+	assert.NotNil(t, newContainerExit(pod, job.Name, state.Terminated).report)
+	assert.Equal(t, containerExit{reason: "Completed", message: resultOf("0")}, newContainerExit(pod, "injected", state.Terminated))
+}
+
 func createdJobs(t *testing.T, lt *locustv2.LocustTest) (*LocustTestReconciler, *locustv2.LocustTest, map[string]batchv1.Job) {
 	t.Helper()
 	lt.Status = locustv2.LocustTestStatus{}

@@ -189,6 +189,7 @@ func TestFindMasterExit(t *testing.T) {
 		wantErr     bool
 	}{
 		{name: "in the cache", cache: []client.Object{done}, api: []client.Object{done}, want: want},
+		{name: "being deleted", cache: []client.Object{beingDeleted(done)}, want: want},
 		{name: "deleted, but still in the cache", cache: []client.Object{done}, want: want},
 		{name: "cache behind, pod still running there", cache: []client.Object{running}, api: []client.Object{done}, want: want, wantAPIRead: 1},
 		{name: "cache behind, no pod there", api: []client.Object{done}, want: want, wantAPIRead: 1},
@@ -222,7 +223,9 @@ func TestFindMasterExit(t *testing.T) {
 			api := build(tt.api, tt.apiErr)
 			r := &LocustTestReconciler{Client: build(tt.cache, tt.cacheErr), APIReader: api}
 
-			exit, err := r.findMasterExit(context.Background(), lt, present(master.Name, master))
+			obs := observation{master: present(master.Name, master), worker: present(worker.Name, worker)}
+			cached := obs.listPods(context.Background(), r.Client)
+			exit, err := r.findMasterExit(context.Background(), lt, obs, cached)
 			assert.Equal(t, tt.want, exit)
 			assert.Equal(t, tt.wantErr, err != nil)
 			assert.Equal(t, tt.wantAPIRead, api.lists)
@@ -230,9 +233,35 @@ func TestFindMasterExit(t *testing.T) {
 	}
 
 	r := &LocustTestReconciler{}
-	exit, err := r.findMasterExit(context.Background(), lt, gone(master.Name, nil))
+	exit, err := r.findMasterExit(context.Background(), lt, observation{master: gone(master.Name, nil)}, testPods{})
 	require.NoError(t, err)
 	assert.Nil(t, exit)
+}
+
+// A failed list of the cached pods does not end the test. It only has to be tried
+// again if workers wait for the master.
+func TestReconcile_PodsCannotBeListed(t *testing.T) {
+	for _, waiting := range []bool{false, true} {
+		t.Run(fmt.Sprintf("workers wait: %v", waiting), func(t *testing.T) {
+			lt, phase := testInPhase(locustv2.PhaseRunning), locustv2.PhaseRunning
+			if waiting {
+				lt, phase = masterReadyTest(), locustv2.PhasePending
+			}
+			r, _ := newTestReconciler(append(ownedResources(t, lt), lt)...)
+			cache := &countingReader{Client: r.Client, err: errors.New("connection refused")}
+			r.Client = cache
+
+			current, _, err := reconcileOnce(t, r, lt)
+			if waiting {
+				require.ErrorIs(t, err, cache.err)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, phase, current.Status.Phase)
+			assert.Equal(t, "Pod health check pending", findCondition(current.Status.Conditions, locustv2.ConditionTypePodsHealthy).Message)
+			assert.Equal(t, 1, cache.lists)
+		})
+	}
 }
 
 // After the grace period a failed pod ends the test, often before the Job has
@@ -284,6 +313,13 @@ func TestReconcile_PodFailsBeforeItsJob(t *testing.T) {
 func failedJob(job *batchv1.Job) {
 	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue,
 		Reason: "BackoffLimitExceeded", Message: "Job has reached the specified backoff limit"}}
+}
+
+// beingDeleted returns the pod as it is while something still holds it back.
+func beingDeleted(pod *corev1.Pod) *corev1.Pod {
+	pod = pod.DeepCopy()
+	pod.DeletionTimestamp, pod.Finalizers = &testNow, []string{batchv1.JobTrackingFinalizer}
+	return pod
 }
 
 // locustPodOf is podOf with only the Locust container, older than the grace period.

@@ -27,7 +27,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -156,17 +155,6 @@ func (o observation) withWorkerFailure(message, shown string) string {
 		return message // it names them already
 	}
 	return strings.TrimSuffix(message, ".") + ". The worker Job also failed" + cause
-}
-
-// jobUIDs returns the UIDs of the test's Jobs.
-func (o observation) jobUIDs() []types.UID {
-	var uids []types.UID
-	for _, j := range []observedJob{o.master, o.worker} {
-		if j.job != nil {
-			uids = append(uids, j.job.UID)
-		}
-	}
-	return uids
 }
 
 // isTerminal reports whether a test in this phase has finished for good.
