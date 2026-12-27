@@ -448,40 +448,13 @@ func TestReconcile_FinalizerPatchKeepsConcurrentFinalizer(t *testing.T) {
 }
 
 func TestMapPodToLocustTest(t *testing.T) {
-	ofJob := metav1.OwnerReference{APIVersion: "batch/v1", Kind: "Job", Name: "my-test-master"}
-	ofReplicaSet := metav1.OwnerReference{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: "my-test-master"}
-	ofTest := metav1.OwnerReference{APIVersion: "locust.io/v2", Kind: "LocustTest", Name: "my-test"}
+	// The Job of the pod does not exist: the event counts even if the cache does not
+	// have the Job yet.
+	requests := mapPodToLocustTest(t.Context(), &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+		Name: "team-a-load-test-master-abc12", Namespace: "load-tests",
+		Labels:          map[string]string{"performance-test-name": "team-a.load-test"},
+		OwnerReferences: []metav1.OwnerReference{{APIVersion: "batch/v1", Kind: kindJob, Name: "team-a-load-test-master"}},
+	}})
 
-	for _, tt := range []struct {
-		name       string
-		podOwners  []metav1.OwnerReference
-		jobOwners  []metav1.OwnerReference
-		jobDeleted bool
-		found      bool
-	}{
-		{name: "pod of a test", podOwners: []metav1.OwnerReference{ofJob}, jobOwners: []metav1.OwnerReference{ofTest}, found: true},
-		{name: "pod with two owners", podOwners: []metav1.OwnerReference{ofReplicaSet, ofJob}, jobOwners: []metav1.OwnerReference{ofTest}, found: true},
-		{name: "pod without an owner", jobOwners: []metav1.OwnerReference{ofTest}},
-		{name: "pod of a ReplicaSet", podOwners: []metav1.OwnerReference{ofReplicaSet}, jobOwners: []metav1.OwnerReference{ofTest}},
-		{name: "pod of a Job that belongs to no test", podOwners: []metav1.OwnerReference{ofJob}},
-		{name: "pod of a deleted Job", podOwners: []metav1.OwnerReference{ofJob}, jobDeleted: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			var objects []client.Object
-			if !tt.jobDeleted {
-				objects = append(objects, &batchv1.Job{ObjectMeta: metav1.ObjectMeta{
-					Name: "my-test-master", Namespace: "load-tests", OwnerReferences: tt.jobOwners}})
-			}
-			reconciler, _ := newTestReconciler(objects...)
-
-			requests := reconciler.mapPodToLocustTest(t.Context(), &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
-				Name: "my-test-master-abc12", Namespace: "load-tests", OwnerReferences: tt.podOwners}})
-
-			var want []ctrl.Request
-			if tt.found {
-				want = []ctrl.Request{{NamespacedName: types.NamespacedName{Namespace: "load-tests", Name: "my-test"}}}
-			}
-			assert.Equal(t, want, requests)
-		})
-	}
+	assert.Equal(t, []ctrl.Request{{NamespacedName: types.NamespacedName{Namespace: "load-tests", Name: "team-a.load-test"}}}, requests)
 }

@@ -27,7 +27,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -46,11 +45,10 @@ import (
 )
 
 const (
-	finalizerName     = "locust.io/cleanup"
-	kindJob           = "Job"
-	kindService       = "Service"
-	kindLocustTest    = "LocustTest"
-	apiVersionBatchV1 = "batch/v1"
+	finalizerName  = "locust.io/cleanup"
+	kindJob        = "Job"
+	kindService    = "Service"
+	kindLocustTest = "LocustTest"
 
 	// waitForDeletionInterval is how often to look for an object of an earlier
 	// test that is being deleted. Its deletion event normally comes first.
@@ -75,7 +73,7 @@ type LocustTestReconciler struct {
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests/finalizers,verbs=update
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;patch;delete
-// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;delete
+// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 
@@ -263,50 +261,14 @@ func (r *LocustTestReconciler) patchFinalizers(
 	return r.Patch(ctx, lt, patch)
 }
 
-// mapPodToLocustTest maps a Pod event to the owning LocustTest reconcile request.
-// Pods are owned by Jobs (Pod→Job), and Jobs are owned by LocustTests (Job→LocustTest).
-// This function traverses the two-level owner reference chain: Pod → Job → LocustTest.
-func (r *LocustTestReconciler) mapPodToLocustTest(ctx context.Context, obj client.Object) []reconcile.Request {
-	log := logf.FromContext(ctx)
-
-	// Step 1: Find the owning Job from the pod's owner references
-	var jobName string
-	for _, ref := range obj.GetOwnerReferences() {
-		if ref.Kind == kindJob && ref.APIVersion == apiVersionBatchV1 {
-			jobName = ref.Name
-			break
-		}
-	}
-	if jobName == "" {
-		return nil
-	}
-
-	// Step 2: Fetch the Job to find the owning LocustTest
-	job := &batchv1.Job{}
-	if err := r.Get(ctx, client.ObjectKey{
-		Namespace: obj.GetNamespace(),
-		Name:      jobName,
-	}, job); err != nil {
-		log.V(1).Info("Failed to fetch Job for pod mapping", "pod", obj.GetName(), "job", jobName, "error", err)
-		return nil
-	}
-
-	// Step 3: Find the LocustTest owner from the Job's owner references
-	for _, ref := range job.GetOwnerReferences() {
-		if ref.Kind == kindLocustTest {
-			log.V(1).Info("Mapped pod to LocustTest", "pod", obj.GetName(), "job", jobName, "locustTest", ref.Name)
-			return []reconcile.Request{
-				{
-					NamespacedName: types.NamespacedName{
-						Namespace: obj.GetNamespace(),
-						Name:      ref.Name,
-					},
-				},
-			}
-		}
-	}
-
-	return nil
+// mapPodToLocustTest maps a Pod event to the test that the pod's label names. The
+// cache holds only pods with this label. If there is no such test, the reconcile
+// finds nothing and ends.
+func mapPodToLocustTest(_ context.Context, pod client.Object) []reconcile.Request {
+	return []reconcile.Request{{NamespacedName: client.ObjectKey{
+		Namespace: pod.GetNamespace(),
+		Name:      pod.GetLabels()[resources.LabelTestName],
+	}}}
 }
 
 // replacedPredicate lets an update through when it brings another object with the
@@ -340,7 +302,7 @@ func (r *LocustTestReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&corev1.Service{}). // Watch owned Services
 		Watches(                 // Watch pods via custom mapping (pods are owned by Jobs, not LocustTest)
 			&corev1.Pod{},
-			handler.EnqueueRequestsFromMapFunc(r.mapPodToLocustTest),
+			handler.EnqueueRequestsFromMapFunc(mapPodToLocustTest),
 		).
 		Named("locusttest").
 		Complete(r)

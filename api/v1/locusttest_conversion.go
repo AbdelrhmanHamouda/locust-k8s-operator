@@ -129,17 +129,7 @@ func (dst *LocustTest) ConvertFrom(srcRaw conversion.Hub) error {
 		dst.Spec.Tolerations = convertTolerationsToV1(src.Spec.Scheduling.Tolerations)
 	}
 
-	// The following v2-only fields are NOT preserved in v1:
-	// - master.resources, master.extraArgs
-	// - worker.resources, worker.extraArgs, worker.startup
-	// - testFiles.srcMountPath, testFiles.libMountPath
-	// - scheduling.nodeSelector
-	// - scheduling.runtimeClassName
-	// - env (configMapRefs, secretRefs, variables, secretMounts)
-	// - volumes, volumeMounts
-	// - security (podSecurityContext, containerSecurityContext)
-	// - observability (OpenTelemetry config)
-	// - thresholds
+	// v1 has no names for the other v2 fields, so they are lost.
 
 	return nil
 }
@@ -207,8 +197,9 @@ func convertAffinityToV1(src *corev1.Affinity) *LocustTestAffinity {
 		return nil
 	}
 
-	// Extract first term's match expressions into v1 format
-	// This is a lossy conversion - complex affinity rules may lose data
+	// v1 has one value per label and all labels must match. So this is lossy: other
+	// operators and further values are dropped, and terms that are alternatives (OR)
+	// become requirements that must all hold.
 	nodeReqs := make(map[string]string)
 	for _, term := range required.NodeSelectorTerms {
 		for _, expr := range term.MatchExpressions {

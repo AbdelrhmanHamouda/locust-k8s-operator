@@ -34,7 +34,8 @@ type testPods struct {
 
 // listPods returns the listed pods that the Jobs of the test control. The labels
 // are not enough: leftover pods of an earlier test with the same name have them,
-// and anybody can create a pod with them.
+// and anybody can create a pod with them. The cache has no pods without the label
+// LabelTestName.
 func (o observation) listPods(ctx context.Context, reader client.Reader, opts ...client.ListOption) testPods {
 	list := &corev1.PodList{}
 	if err := reader.List(ctx, list, opts...); err != nil {

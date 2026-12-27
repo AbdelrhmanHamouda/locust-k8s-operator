@@ -63,7 +63,8 @@ func buildLabels(lt *locustv2.LocustTest, mode OperationalMode) map[string]strin
 	}
 
 	// Merge user-defined labels, protecting operator-critical labels: the master
-	// Service selects on LabelPodName and the pod health check on LabelTestName.
+	// Service selects on LabelPodName, and the operator finds the pods of a test, and
+	// the test of a pod, by LabelTestName.
 	userLabels := lt.Spec.Worker.Labels
 	if mode == Master {
 		userLabels = lt.Spec.Master.Labels

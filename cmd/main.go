@@ -30,6 +30,8 @@ import (
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	utilvalidation "k8s.io/apimachinery/pkg/util/validation"
@@ -37,6 +39,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/certwatcher"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
@@ -47,6 +50,7 @@ import (
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/controller"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/validation"
 	// +kubebuilder:scaffold:imports
 )
@@ -266,14 +270,21 @@ func applyEnableWebhooksEnv(
 
 // cacheOptions makes the manager watch one namespace, or all of them if watchNamespace
 // is empty. Without the limit it lists every namespace, which a Role can't allow.
+// Of the pods it keeps only those of tests in memory, not all pods of the cluster.
 func cacheOptions(watchNamespace string) (cache.Options, error) {
+	testPods, err := labels.Parse(resources.LabelTestName) // the label exists
+	if err != nil {
+		return cache.Options{}, err
+	}
+	opts := cache.Options{ByObject: map[client.Object]cache.ByObject{&corev1.Pod{}: {Label: testPods}}}
 	if watchNamespace == "" {
-		return cache.Options{}, nil
+		return opts, nil
 	}
 	if errs := utilvalidation.IsDNS1123Label(watchNamespace); len(errs) > 0 {
 		return cache.Options{}, fmt.Errorf("%q is not a namespace name: %s", watchNamespace, strings.Join(errs, "; "))
 	}
-	return cache.Options{DefaultNamespaces: map[string]cache.Config{watchNamespace: {}}}, nil
+	opts.DefaultNamespaces = map[string]cache.Config{watchNamespace: {}}
+	return opts, nil
 }
 
 // configureTLS creates TLS options based on HTTP/2 setting
