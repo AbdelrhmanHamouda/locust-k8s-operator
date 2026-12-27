@@ -71,13 +71,16 @@ func (r *LocustTestReconciler) currentWorkerJob(ctx context.Context, cached *bat
 //
 // The Job itself records that and why its workers were started, so nothing is
 // lost if the operator stops before it has written the status.
-func (r *LocustTestReconciler) startWaitingWorkers(ctx context.Context, lt *locustv2.LocustTest, obs *observation) (time.Duration, error) {
+func (r *LocustTestReconciler) startWaitingWorkers(ctx context.Context, lt *locustv2.LocustTest, obs *observation, pods testPods) (time.Duration, error) {
 	if obs.master.job == nil {
 		return 0, nil
 	}
-	started, ready, err := r.findMasterPod(ctx, obs.master.job)
-	if err != nil || started == nil {
-		return 0, err
+	if pods.err != nil {
+		return 0, fmt.Errorf("failed to list the pods of Job %s: %w", obs.master.name, pods.err)
+	}
+	started, ready := pods.runningMaster()
+	if started == nil {
+		return 0, nil
 	}
 	if wait := started.Add(resources.WorkerStartupTimeout(obs.worker.job)).Sub(obs.now.Time); !ready && wait > 0 {
 		return wait, nil
@@ -105,27 +108,16 @@ func (r *LocustTestReconciler) startWaitingWorkers(ctx context.Context, lt *locu
 	return 0, nil
 }
 
-// findMasterPod returns when the Locust container of the master Job started, or nil
-// if it is not running, and whether its pod is ready. Cached pods are good enough:
-// a change is a new event.
-func (r *LocustTestReconciler) findMasterPod(ctx context.Context, master *batchv1.Job) (started *metav1.Time, ready bool, err error) {
-	pods := &corev1.PodList{}
-	if err := r.List(ctx, pods, client.InNamespace(master.Namespace),
-		client.MatchingLabels{resources.LabelPodName: master.Name}); err != nil {
-		return nil, false, fmt.Errorf("failed to list the pods of Job %s: %w", master.Name, err)
-	}
-	for _, pod := range pods.Items {
-		if !metav1.IsControlledBy(&pod, master) || !pod.DeletionTimestamp.IsZero() {
-			continue
-		}
-		for _, status := range pod.Status.ContainerStatuses {
-			// The Locust container has the same name as the Job
-			if status.Name == master.Name && status.State.Running != nil {
-				return &status.State.Running.StartedAt, isPodReady(&pod), nil
-			}
+// runningMaster returns when the Locust container of the master started, or nil if
+// it is not running, and whether its pod is ready. Cached pods are good enough: a
+// change is a new event.
+func (p testPods) runningMaster() (started *metav1.Time, ready bool) {
+	for _, pod := range p.master {
+		if running := locustStatus(&pod).State.Running; running != nil && pod.DeletionTimestamp.IsZero() {
+			return &running.StartedAt, isPodReady(&pod)
 		}
 	}
-	return nil, false, nil
+	return nil, false
 }
 
 func isPodReady(pod *corev1.Pod) bool {

@@ -173,6 +173,19 @@ func TestReconcile_WorkersWaitForMaster(t *testing.T) {
 	assert.Empty(t, eventsOf(r))
 }
 
+// The workers would start for a master that is about to stop.
+func TestReconcile_WorkersIgnoreMasterPodBeingDeleted(t *testing.T) {
+	r, lt := waitingTest(t)
+	pod := livePodOf(jobNamed(t, r, "my-test-master"), runningSince(6*time.Minute), true)
+	pod.Finalizers = []string{batchv1.JobTrackingFinalizer}
+	require.NoError(t, r.Create(context.Background(), pod))
+	require.NoError(t, r.Delete(context.Background(), pod))
+
+	lt, _, err := reconcileOnce(t, r, lt)
+	require.NoError(t, err)
+	assertWaiting(t, r, lt)
+}
+
 func TestReconcile_WorkersStartAfterTimeout(t *testing.T) {
 	r, lt := waitingTest(t)
 	setMasterPod(t, r, runningSince(6*time.Minute), false)

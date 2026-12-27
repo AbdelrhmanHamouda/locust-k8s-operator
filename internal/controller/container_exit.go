@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -26,7 +27,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
@@ -73,8 +73,7 @@ func newContainerExit(pod *corev1.Pod, name string, state *corev1.ContainerState
 	if !showsLogs(pod, name) {
 		exit.message = sanitise(state.Message)
 	}
-	// The Locust container is named after the Job, like the label
-	if thresholds.HasScript(pod) && name == pod.Labels[resources.LabelPodName] {
+	if thresholds.HasScript(pod) && isLocust(pod, name) {
 		exit.report, exit.reportError = thresholds.ParseReport(state.Message)
 		if exit.report != nil {
 			exit.message = sanitise(exit.report.UserMessage)
@@ -182,36 +181,33 @@ func (e containerExit) explanation() string {
 // be gone, or count as failed because it is being deleted while it still runs.
 // Nothing waits for that. If the API server could not be asked, the error is
 // returned as well, and the caller decides whether to try again.
-func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.LocustTest, master observedJob) (*containerExit, error) {
-	if master.job == nil {
+func (r *LocustTestReconciler) findMasterExit(ctx context.Context, lt *locustv2.LocustTest, obs observation, cached testPods) (*containerExit, error) {
+	if obs.master.job == nil {
 		return nil, nil
 	}
+	exit := cached.masterExit()
+	if exit != nil && !exit.unknown {
+		return exit, nil
+	}
+	current := obs.listPods(ctx, r.APIReader, client.InNamespace(lt.Namespace),
+		client.MatchingLabels{resources.LabelPodName: obs.master.name})
+	return cmp.Or(current.masterExit(), exit), current.err
+}
+
+// masterExit returns how Locust ended on the master as far as these pods tell, or
+// else why the pod failed, or nil.
+func (p testPods) masterExit() *containerExit {
 	var unknown *containerExit
-	var err error
-	for _, reader := range []client.Reader{r.Client, r.APIReader} {
-		pods := &corev1.PodList{}
-		if err = reader.List(ctx, pods, client.InNamespace(lt.Namespace),
-			client.MatchingLabels{resources.LabelPodName: master.name}); err != nil {
-			logf.FromContext(ctx).Error(err, "Failed to read the master pod")
-			continue
+	for _, pod := range p.master {
+		if locust := locustStatus(&pod); locust.State.Terminated != nil {
+			exit := newContainerExit(&pod, locust.Name, locust.State.Terminated)
+			return &exit
 		}
-		for _, pod := range pods.Items {
-			if !metav1.IsControlledBy(&pod, master.job) {
-				continue
-			}
-			for _, status := range pod.Status.ContainerStatuses {
-				// The Locust container has the same name as the Job
-				if status.Name == master.name && status.State.Terminated != nil {
-					exit := newContainerExit(&pod, status.Name, status.State.Terminated)
-					return &exit, nil
-				}
-			}
-			if exit := newUnknownExit(&pod); exit != nil {
-				unknown = exit
-			}
+		if exit := newUnknownExit(&pod); exit != nil {
+			unknown = exit
 		}
 	}
-	return unknown, err
+	return unknown
 }
 
 // sanitise makes text from elsewhere fit for a condition message: one line, no

@@ -41,6 +41,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
@@ -188,22 +189,24 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 		resourceErr = r.createMissing(ctx, lt, &obs)
 	}
 
+	var pods testPods
 	var podsRequeue time.Duration
 	if obs.master.created {
-		pods, requeueAfter := r.checkPodHealth(ctx, lt, obs.jobUIDs(), obs.worker.finished() == batchv1.JobFailed)
-		obs.pods, podsRequeue = &pods, requeueAfter
+		pods = obs.listPods(ctx, r.Client, client.InNamespace(lt.Namespace), client.MatchingLabels{resources.LabelTestName: lt.Name})
+		health, requeueAfter := checkPodHealth(ctx, lt, obs, pods)
+		obs.pods, podsRequeue = &health, requeueAfter
 	}
 	_, ended = decideOutcome(lt, obs)
 	var startupRequeue time.Duration
 	if ended {
-		obs.masterExit, err = r.findMasterExit(ctx, lt, obs.master)
+		obs.masterExit, err = r.findMasterExit(ctx, lt, obs, pods)
 		if err != nil && obs.master.finished() != "" && thresholds.LimitsOf(obs.master.job) != nil {
 			// An entrypoint of the image can hide the exit code of Locust. Then only the
 			// result in the pod says that a limit was exceeded.
 			return ctrl.Result{}, fmt.Errorf("failed to read the results of the test: %w", err)
 		}
 	} else if resourceErr == nil && obs.problem == nil && obs.worker.heldBack() {
-		startupRequeue, resourceErr = r.startWaitingWorkers(ctx, lt, &obs)
+		startupRequeue, resourceErr = r.startWaitingWorkers(ctx, lt, &obs, pods)
 	}
 
 	// Before the status, because a finished test is not looked at again
