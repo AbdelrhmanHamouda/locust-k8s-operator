@@ -42,7 +42,7 @@ const (
 	msgTestRunning = "Test is running"
 	// msgStartedByHand is for autostart: false. The operator can't see whether
 	// somebody has started the load.
-	msgStartedByHand = "Locust is running. You start the load in its web UI"
+	msgStartedByHand = "You start the load in Locust's web UI"
 	msgTestSucceeded = "Test completed successfully"
 	msgTestFailed    = "Test failed"
 	// msgWorkersNotStarted is for a test whose workers still wait for the master.

@@ -125,7 +125,7 @@ func TestNextStatus_MessageWhileNotCompleted(t *testing.T) {
 		want   string
 	}{
 		{"default", locustv2.MasterSpec{}, "Test is running"},
-		{"no autostart", locustv2.MasterSpec{Autostart: ptr.To(false)}, "Locust is running. You start the load in its web UI"},
+		{"no autostart", locustv2.MasterSpec{Autostart: ptr.To(false)}, "You start the load in Locust's web UI"},
 		{"no autostart, but headless", locustv2.MasterSpec{Autostart: ptr.To(false), ExtraArgs: []string{"--headless"}}, "Test is running"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

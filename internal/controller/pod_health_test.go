@@ -329,6 +329,11 @@ func TestCheckPodHealth_GracePeriodEndsEarly(t *testing.T) {
 			assert.Equal(t, status.InGracePeriod, requeueAfter > 0)
 		})
 	}
+
+	// Something refuses the worker Job, such as a quota
+	obs := observation{now: testNow, master: present(master.Name, master), worker: notCreated(worker.Name)}
+	status, _ := checkPodHealth(t.Context(), lt, obs, testPods{master: []corev1.Pod{ready(master)}})
+	assert.Equal(t, locustv2.ReasonPodsStarting, status.Reason)
 }
 
 // Pods of a deleted test keep its labels until garbage collection is done with
