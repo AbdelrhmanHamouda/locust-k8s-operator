@@ -99,7 +99,7 @@ The reason of the `TestCompleted` condition says what happened:
 
 `ThresholdsNotEvaluated` means that nobody knows whether the limits were met, so the test does not pass. The logs of the master pod say more.
 
-A test never passes without its results. If the master pod is gone before the operator could read it, for example with a [TTL of 0](configure-ttl.md#ttl-of-0), the test fails with `ThresholdsNotEvaluated`. If Locust failed anyway, the reason is `TestFailed`, and the message says that the results are not available.
+A test never passes without its results. If the master pod disappears while the operator is not running, for example with a [TTL of 0](configure-ttl.md#ttl-of-0), the test fails with `ThresholdsNotEvaluated`. If Locust failed anyway, the reason is `TestFailed`, and the message says that the results are not available.
 
 ## Add rules of your own
 
@@ -166,8 +166,8 @@ If the locustfile comes from an environment variable or a configuration file, ad
 - **The results cover what Locust has counted at the end.** With `--reset-stats`, that is the time after all users were started. If you start a test again in the web UI, it is the last run.
 - **Set a timeout for requests.** A request that still waits for an answer at the end is not counted, so a server that hangs does not show in the results. With `self.client.get("/", timeout=10)` it counts as failed after 10 seconds, and `failureRatio` can catch it.
 - **`autostart: false` works.** The limits are checked when Locust quits, not when a run stops. Such a test doesn't quit by itself, so [quit Locust on the master](../../faq.md#how-do-i-control-a-test-from-the-web-ui) to get a result.
-- **A master that is stopped early fails the test.** Kubernetes sends SIGTERM when it evicts or preempts the pod, or drains its node. The figures then cover only a part of the test, so it fails with `MasterDisrupted`, whatever they were. The same happens if somebody sends the signal.
-- **Without thresholds, an evicted test can look like a pass.** Locust exits with code 0 after SIGTERM if no request had failed. The test still fails with `MasterDisrupted` if Kubernetes recorded in the pod why it ended. It does not if the pod is gone too quickly, or, before Kubernetes 1.38, if the pod exceeded its own `ephemeral-storage` limit ([kubernetes/kubernetes#141483](https://github.com/kubernetes/kubernetes/issues/141483)).
+- **A master that is stopped early fails the test.** Kubernetes sends SIGTERM when it evicts or preempts the pod, or drains its node, and when somebody deletes the pod. The figures then cover only a part of the test, so it fails with `MasterDisrupted`, whatever they were. The same happens if somebody sends the signal.
+- **Without thresholds, an evicted test can look like a pass.** Locust exits with code 0 after SIGTERM if no request had failed. The operator sees that the pod is being stopped, so the test still fails with `MasterDisrupted`. It can pass if the operator was not running at that moment, for example because it was on the same drained node, or, before Kubernetes 1.38, if the pod exceeded its own `ephemeral-storage` limit ([kubernetes/kubernetes#141483](https://github.com/kubernetes/kubernetes/issues/141483)).
 - **Custom clients should report a response time.** If no request has one, a test with a limit for a percentile fails with `ThresholdsNotEvaluated`. Requests with `response_time=None` don't count for the percentiles. HTTP users always report a time.
 - **The limits are fixed once the test exists**, like the rest of the spec. To change them, delete the test and create it again.
 - **Some names are taken** in a test with thresholds: the volume `locust-operator`, everything below the path `/locust-operator`, and the annotations `locust.io/thresholds` and `locust.io/thresholds-script`. The script is in the second one, so `kubectl describe pod` shows it.

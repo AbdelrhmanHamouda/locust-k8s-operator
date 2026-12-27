@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -53,6 +54,8 @@ type observation struct {
 	now            metav1.Time
 	master, worker observedJob
 	masterExit     *containerExit   // how Locust or its pod ended on the master, nil if unknown
+	masterStop     *masterStop      // set while the master pod is being stopped
+	stopped        string           // why the master pod was stopped before Locust ended, "" if it was not
 	pods           *PodHealthStatus // nil if not checked
 	problem        *problem         // why a resource could not be created, if so
 }
@@ -216,7 +219,12 @@ func decideOutcome(lt *locustv2.LocustTest, obs observation) (outcome, bool) {
 		return outcome{phase: locustv2.PhaseFailed, reason: reason, message: message}, true
 	}
 
-	if result := obs.master.finished(); result != "" {
+	// The Job can count its pod as failed while Locust still stops and writes its
+	// result (before Kubernetes 1.31)
+	stopping := obs.masterStop != nil && obs.masterStop.left > 0
+	obs.masterExit = obs.masterExit.withStop(obs.stopped)
+
+	if result := obs.master.finished(); result != "" && !stopping {
 		return masterOutcome(lt, obs, result == batchv1.JobComplete), true
 	}
 
@@ -236,6 +244,14 @@ func decideOutcome(lt *locustv2.LocustTest, obs observation) (outcome, bool) {
 			"Job %q was deleted before the test finished. %s", j.name, msgRunAgain))
 	}
 
+	if stopping {
+		return outcome{}, false
+	}
+	if obs.masterStop != nil {
+		// From Kubernetes 1.31, the Job of a pod on a lost node does not finish
+		return masterOutcome(lt, obs, false), true
+	}
+
 	podsFailed := obs.pods != nil && !obs.pods.Healthy && !obs.pods.InGracePeriod
 	if !podsFailed && obs.worker.finished() != batchv1.JobFailed {
 		return outcome{}, false
@@ -243,7 +259,7 @@ func decideOutcome(lt *locustv2.LocustTest, obs observation) (outcome, bool) {
 	end := outcome{phase: locustv2.PhaseFailed, reason: locustv2.ReasonResourcesFailed}
 	if exit := obs.masterExit; exit != nil {
 		// The pod of a failed master is often seen before its Job fails
-		if exit.code != 0 || exit.podFailure != "" {
+		if exit.code != 0 || exit.disrupted() {
 			return masterOutcome(lt, obs, false), true
 		}
 		if exit.report != nil {
@@ -259,11 +275,21 @@ func decideOutcome(lt *locustv2.LocustTest, obs observation) (outcome, bool) {
 	return end, true
 }
 
+// recordedStop returns why the master pod was stopped, or "" if no earlier reconcile
+// wrote that down.
+func recordedStop(lt *locustv2.LocustTest) string {
+	c := meta.FindStatusCondition(lt.Status.Conditions, locustv2.ConditionTypePodsHealthy)
+	if c == nil || c.Reason != locustv2.ReasonMasterDisrupted {
+		return ""
+	}
+	return c.Message
+}
+
 // masterOutcome returns how a test ended whose master is done. complete says
 // whether its Job is.
 func masterOutcome(lt *locustv2.LocustTest, obs observation, complete bool) outcome {
 	reason := locustv2.ReasonResourcesFailed
-	if obs.masterExit != nil && obs.masterExit.podFailure != "" {
+	if obs.masterExit.disrupted() {
 		// Locust was stopped early, so its results are not those of the whole test.
 		// If it exits with 0, its Job can still be Failed or Complete: that depends
 		// on what the Job controller sees first.
@@ -327,6 +353,22 @@ func failureMessage(exit *containerExit, master observedJob) string {
 	}
 }
 
+// podsHealthy returns the new PodsHealthy condition, without a reason if it does not
+// change.
+func podsHealthy(obs observation) (status metav1.ConditionStatus, reason, message string) {
+	switch {
+	case obs.stopped != "":
+		// The pod can be gone before its Job finishes, and the operator can restart in
+		// between. So write down why now.
+		return metav1.ConditionFalse, locustv2.ReasonMasterDisrupted, obs.stopped
+	case obs.pods == nil:
+		return "", "", ""
+	case obs.pods.Healthy:
+		return metav1.ConditionTrue, obs.pods.Reason, obs.pods.Message
+	}
+	return metav1.ConditionFalse, obs.pods.Reason, obs.pods.Message
+}
+
 // nextStatus returns the status that follows from the current one and an
 // observation. It is the only place that decides the phase and the conditions,
 // and it has no side effects.
@@ -366,6 +408,8 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 		set(locustv2.ConditionTypeJobsCreated, metav1.ConditionFalse, locustv2.ReasonWorkerJobNotCreated, "Master Job created, worker Job not created yet")
 	}
 
+	// Here, because lt can be newer than the observation
+	obs.stopped = cmp.Or(obs.stopped, recordedStop(lt))
 	end, ended := decideOutcome(lt, obs)
 	// The Job decides, not the phase: an operator that does not know this feature
 	// sets the phase to Running without starting the workers.
@@ -421,12 +465,8 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 		}
 	}
 
-	if obs.pods != nil {
-		healthy := metav1.ConditionTrue
-		if !obs.pods.Healthy {
-			healthy = metav1.ConditionFalse
-		}
-		set(locustv2.ConditionTypePodsHealthy, healthy, obs.pods.Reason, obs.pods.Message)
+	if status, reason, message := podsHealthy(obs); reason != "" {
+		set(locustv2.ConditionTypePodsHealthy, status, reason, message)
 	}
 
 	// Set SpecDrifted condition when spec was modified on an immutable test (STAB-03)

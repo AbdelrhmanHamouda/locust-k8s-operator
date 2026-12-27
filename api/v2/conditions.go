@@ -106,7 +106,7 @@ const (
 const (
 	// ReasonMasterDisrupted means that Kubernetes or somebody else stopped the
 	// master before Locust ended by itself, for instance with an eviction. The test
-	// has failed.
+	// has failed. PodsHealthy has this reason too, already while the pod stops.
 	ReasonMasterDisrupted = "MasterDisrupted"
 	// ReasonThresholdsInvalid means that the operator cannot check the thresholds
 	// of this test, for instance because the master has no -f argument. The test

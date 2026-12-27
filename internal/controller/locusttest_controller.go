@@ -65,7 +65,7 @@ type LocustTestReconciler struct {
 	Config    *config.OperatorConfig
 	Recorder  record.EventRecorder
 
-	// deletedJobs is filled by the Job watch. Its zero value is ready to use.
+	// deletedJobs is filled by the Job and pod watches. Its zero value is ready to use.
 	deletedJobs deletedJobs
 }
 
@@ -191,6 +191,12 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 	var podsRequeue time.Duration
 	if obs.master.created {
 		pods = obs.listPods(ctx, r.Client, client.InNamespace(lt.Namespace), client.MatchingLabels{resources.LabelTestName: lt.Name})
+		r.deletedJobs.addMasterPod(client.ObjectKeyFromObject(lt), obs.master, &pods)
+		if obs.masterStop = pods.masterStop(obs.now); obs.masterStop != nil {
+			obs.stopped = obs.masterStop.why
+		} else {
+			obs.stopped = r.deletedJobs.whyStopped(client.ObjectKeyFromObject(lt), obs.master)
+		}
 		health, requeueAfter := checkPodHealth(ctx, lt, obs, pods)
 		obs.pods, podsRequeue = &health, requeueAfter
 	}
@@ -198,6 +204,9 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 	var startupRequeue time.Duration
 	if ended {
 		obs.masterExit, err = r.findMasterExit(ctx, lt, obs, pods)
+		if errors.Is(err, errPodEventPending) {
+			return ctrl.Result{RequeueAfter: time.Second}, nil
+		}
 		if err != nil && obs.master.finished() != "" && thresholds.LimitsOf(obs.master.job) != nil {
 			// An entrypoint of the image can hide the exit code of Locust. Then only the
 			// result in the pod says that a limit was exceeded.
@@ -232,9 +241,13 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 	case jobMissing:
 		return ctrl.Result{RequeueAfter: missingJobGracePeriod}, nil
 	default:
-		// Set while pods are in their startup grace period, and while workers wait
-		// for the master
-		return ctrl.Result{RequeueAfter: earliest(podsRequeue, startupRequeue)}, nil
+		// Set while pods are in their startup grace period, while workers wait for the
+		// master, and while the master pod is being stopped
+		requeue := earliest(podsRequeue, startupRequeue)
+		if obs.masterStop != nil {
+			requeue = earliest(requeue, obs.masterStop.left)
+		}
+		return ctrl.Result{RequeueAfter: requeue}, nil
 	}
 }
 
@@ -303,6 +316,20 @@ func (r *LocustTestReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(                 // Watch pods via custom mapping (pods are owned by Jobs, not LocustTest)
 			&corev1.Pod{},
 			handler.EnqueueRequestsFromMapFunc(mapPodToLocustTest),
+			builder.WithPredicates(predicate.Funcs{
+				CreateFunc: func(e event.CreateEvent) bool { // also for each pod after a restart
+					r.deletedJobs.recordStop(e.Object)
+					return true
+				},
+				UpdateFunc: func(e event.UpdateEvent) bool {
+					r.deletedJobs.recordStop(e.ObjectNew)
+					return true
+				},
+				DeleteFunc: func(e event.DeleteEvent) bool {
+					r.deletedJobs.recordPod(e)
+					return true
+				},
+			}),
 		).
 		Named("locusttest").
 		Complete(r)
