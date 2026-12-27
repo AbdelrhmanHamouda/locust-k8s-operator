@@ -17,7 +17,7 @@ keywords:
   - stress-testing
 
 type: application
-version: 2.4.22
+version: 2.4.23
 appVersion: "2.3.1"
 
 kubeVersion: ">= 1.29.0-0"
@@ -85,22 +85,26 @@ annotations:
       url: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues
   artifacthub.io/changes: |
     - kind: added
-      description: Artifact Hub metadata now lists the LocustTest CRD with an example resource, a category, and source and support links
-    - kind: security
-      description: Operator image picks up google.golang.org/grpc 1.84.0 (CVE-2026-84304, CVE-2026-84445, CVE-2026-84303) and OpenTelemetry-Go 1.47.0 (CVE-2026-81870)
-    - kind: security
-      description: Operator image now builds on Go 1.26.8, picking up the Go 1.26.7 crypto/tls, net/http, html/template, encoding/asn1, and net/url standard library fixes
+      description: Thresholds that let a test pass or fail on its error ratio and response times, with the figures in its status
+    - kind: added
+      description: Workers can wait until the master accepts connections
+    - kind: added
+      description: A ServiceMonitor for the operator, and a ServiceMonitor or PodMonitor for tests
+    - kind: added
+      description: Kafka credentials can come from a Secret in the namespace of the test instead of being written into the pod spec
+    - kind: added
+      description: The chart as a signed OCI artifact on ghcr.io, and provenance attestations for the operator image
     - kind: changed
-      description: Operator built against Kubernetes 1.37 client libraries (k8s.io/* v0.37.1) and controller-runtime v0.25.2
+      description: A test whose Job is deleted becomes Failed. The operator no longer runs the load a second time
     - kind: changed
-      description: CRD regenerated with controller-gen v0.22.0, adding the optional Kubernetes 1.37 core/v1 fields to embedded pod specs
+      description: The status says why a test failed, and connectedWorkers counts workers that are ready
     - kind: changed
-      description: Default metrics exporter image bumped to containersol/locust_exporter:v0.5.2
-    - kind: changed
-      description: Default OpenTelemetry collector image bumped to otel/opentelemetry-collector-contrib:0.162.0
+      description: Built with Go 1.27.5, the Kubernetes 1.37 client libraries and controller-runtime 0.25.3
     - kind: fixed
-      description: Chart README now documents the correct replicaCount name and default, memory limit, cert-manager default, and standalone OpenTelemetry collector
+      description: k8s.clusterRole.enabled=false works. The operator then handles only the tests in its own namespace
     - kind: fixed
-      description: Documentation corrected across the Helm deploy, API reference, FAQ, architecture, and kind validation guides, including broken links and stale version requirements
-    - kind: removed
-      description: Dead code from the original scaffolding and the Java-era port, including the internal/testdata package, unused constants, and orphaned e2e test helpers
+      description: Tests with autostart set to false start
+    - kind: fixed
+      description: Secrets with a dot or a long name, quoted arguments, and values of the v1 chart work
+    - kind: security
+      description: Updated Go, grpc and other dependencies, which clears all vulnerabilities that Trivy reported for the operator image of 2.3.1

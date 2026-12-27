@@ -19,7 +19,7 @@ Get started:
 {{- if .Values.webhook.enabled }}
 
 Webhook: ENABLED (requires cert-manager)
-  kubectl get certificate {{ include "locust-k8s-operator.fullname" . }}-webhook-cert -n {{ .Release.Namespace }}
+  kubectl get certificate {{ include "locust-k8s-operator.fullname" . }}-serving-cert -n {{ .Release.Namespace }}
 {{- end }}
 {{- if .Values.otelCollector.enabled }}
 
