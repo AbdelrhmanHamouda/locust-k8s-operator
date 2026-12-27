@@ -1,8 +1,14 @@
-# Documentation Preview Deployment for Pull Requests
+# Publishes a preview of the docs for each pull request that changes them, in
+# the directory pr-<number> of the gh-pages branch.
+#
+# Every run also removes the previews of pull requests that are no longer open.
+# GitHub starts no run for a pull request that is closed with conflicts, or that
+# no longer changes the docs. The next push to master removes those.
 name: 📚 Docs Preview
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches:
       - master
       - main
@@ -11,165 +17,141 @@ on:
       - 'mkdocs.yml'
       - 'overrides/**'
       - '.github/workflows/docs-preview.yml'
+  push:
+    branches:
+      - master
+      - main
 
-# Shared with docs-preview-cleanup.yml (same group string) so a build and the
-# cleanup for the same PR are serialized instead of racing on gh-pages.
-# cancel-in-progress is false so a build can never cancel a running cleanup.
-# A newer build still replaces an older *pending* one, so pushes do not pile up.
-# Because a queued build can start after the PR was closed (and after, or in
-# place of, the cleanup), the first step re-reads the PR state and the job
-# removes the preview instead of deploying it when the PR is no longer open.
+# The newest event of a pull request wins, also over a run that is publishing.
 concurrency:
-  group: docs-preview-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+  group: docs-preview-${{ github.event.pull_request.number || 'master' }}
+  cancel-in-progress: true
 
 jobs:
-  # Build and deploy docs preview for opened/updated PRs
-  build-preview:
+  # Runs the docs tools, so it has no write access.
+  build:
+    # The token of a pull request from a fork can't publish a preview.
+    if: >-
+      github.event_name == 'pull_request' && github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
+      contents: read
+    steps:
+      - name: 📂 Checkout PR code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # For the date of the last change on each page
+
+      - name: 🐍 Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.x
+
+      - name: 🏗️ Build documentation
+        run: |
+          pip install -r docs/requirements.txt
+          mkdocs build
+
+      - name: 📦 Hand over the site
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: site
+          retention-days: 1
+
+  preview:
+    needs: build
+    # Also without a build: after a push to master, or when a pull request is closed.
+    if: >-
+      !cancelled() && needs.build.result != 'failure' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # Leaves time to wait for a release
+    permissions:
+      actions: read         # See whether a release is running
       contents: write       # Push to gh-pages branch
       pull-requests: write  # Create/update preview comment
-    # SECURITY: This workflow only listens to `pull_request` (unprivileged). Cleanup on
-    # PR close runs from docs-preview-cleanup.yml under `pull_request_target`, which never
-    # checks out PR code. Keep the two apart so untrusted PR code never runs with a
-    # privileged token.
-    runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
+      PREVIEW: pr-${{ github.event.pull_request.number }}
     steps:
-      - name: 🔎 Check the PR is still open
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          state=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .state)
-          echo "PR #${PR_NUMBER} is ${state}"
-          echo "state=${state}" >> "$GITHUB_OUTPUT"
-
-      # Closed path: this run queued behind (or displaced) the cleanup. Do not
-      # deploy; make sure pr-N is gone instead. Only trusted gh-pages content
-      # is checked out here, never the PR head.
       - name: 📂 Checkout gh-pages branch
-        if: steps.pr.outputs.state != 'open'
         uses: actions/checkout@v7
         with:
           ref: gh-pages
           path: gh-pages
 
-      - name: 🧹 Remove preview of closed PR
-        if: steps.pr.outputs.state != 'open'
+      - name: 📦 Get the site
+        if: needs.build.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+
+      # Only touches pr-<number> directories. The docs of the last release, the
+      # Helm index and artifacthub-repo.yml are on the same branch.
+      - name: 📤 Update previews
         working-directory: gh-pages
+        shell: bash
         env:
-          PREVIEW_DIR: pr-${{ github.event.pull_request.number }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          if [ ! -d "$PREVIEW_DIR" ]; then
-            echo "PR is closed and $PREVIEW_DIR does not exist, nothing to do"
-            exit 0
+          # Git runs commands that a nested .git directory names. The docs have no hidden files.
+          if [ -d ../site ]; then
+            find ../site -mindepth 1 -name '.*' -prune -exec rm -rf {} +
           fi
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          git rm -r --quiet -- "$PREVIEW_DIR"
-          if git diff --cached --quiet; then
-            echo "Nothing to commit"
-            exit 0
-          fi
-          git commit -m "Clean up docs preview for PR #${PR_NUMBER}"
+
+          git config user.name "GitHub Action"
+          git config user.email "action@github.com"
+
+          # The release pushes to gh-pages as well, and doesn't try again.
+          while true; do
+            running="$(gh run list --workflow release.yaml --json status --jq 'any(.[]; .status != "completed")')"
+            [ "$running" = true ] || break
+            echo "Waiting for release.yaml to finish"
+            sleep 30
+          done
+
+          # Another preview can push first. Then start again from the new state.
           for attempt in 1 2 3 4 5; do
-            if git push origin HEAD:gh-pages; then
-              echo "Pushed cleanup of $PREVIEW_DIR on attempt $attempt"
+            git fetch --quiet --depth=1 origin gh-pages
+            git reset --quiet --hard FETCH_HEAD
+            open="$(gh pr list --state open --limit 1000 --json number --jq '.[] | "pr-\(.number)"')"
+
+            for dir in pr-*/; do
+              dir="${dir%/}"
+              if [[ "$dir" =~ ^pr-[0-9]+$ ]] && ! grep -qx "$dir" <<< "$open"; then
+                git rm -r --quiet "$dir"
+              fi
+            done
+            if [ -d ../site ] && grep -qx "$PREVIEW" <<< "$open"; then
+              rm -rf "$PREVIEW"
+              cp -R ../site "$PREVIEW"
+              git add "$PREVIEW"
+            fi
+
+            if git diff --cached --quiet; then
+              echo "Nothing to change"
               exit 0
             fi
-            echo "Push attempt $attempt failed; rebasing onto origin/gh-pages and retrying"
+            git diff --cached --name-only | cut -d/ -f1 | sort | uniq -c
+            git commit --quiet -m "Update docs previews"
+            if git push origin HEAD:gh-pages; then
+              exit 0
+            fi
             sleep $((attempt * 2))
-            git pull --rebase origin gh-pages
           done
-          echo "::error::Could not push cleanup of $PREVIEW_DIR to gh-pages after 5 attempts"
+          echo "::error::Could not push to gh-pages after 5 attempts"
           exit 1
 
-      - name: 📂 Checkout PR code
-        if: steps.pr.outputs.state == 'open'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-
-      - name: 🐍 Set up Python
-        if: steps.pr.outputs.state == 'open'
-        uses: actions/setup-python@v7
-
-
-      - name: 📦 Install dependencies
-        if: steps.pr.outputs.state == 'open'
-        run: |
-          pip install mkdocs-material
-          pip install mkdocs-git-revision-date-localized-plugin
-          pip install mkdocs-minify-plugin
-          pip install mkdocs-llmstxt
-
-      - name: 🏗️ Build documentation
-        if: steps.pr.outputs.state == 'open'
-        run: mkdocs build
-
-      - name: 📤 Deploy to GitHub Pages subdirectory
-        if: steps.pr.outputs.state == 'open'
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./site
-          destination_dir: pr-${{ github.event.number }}
-          keep_files: true
-          commit_message: 'Deploy docs preview for PR #${{ github.event.number }}'
-
       - name: 💬 Comment on PR with preview link
-        if: steps.pr.outputs.state == 'open'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const prNumber = context.payload.pull_request.number;
-            const previewUrl = `https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/pr-${prNumber}/`;
+        if: needs.build.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/${{ env.PREVIEW }}/
+        run: |
+          gh pr comment "${PREVIEW#pr-}" --edit-last --create-if-none --body "📚 Docs preview: ${URL}
 
-            // Find existing preview comment
-            // Paginate: the default page holds only 30 comments.
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: prNumber,
-              per_page: 100,
-            });
-
-            const botComment = comments.find(comment =>
-              comment.user.type === 'Bot' &&
-              comment.body.includes('📚 Documentation Preview')
-            );
-
-            const commentBody = `## 📚 Documentation Preview
-
-            Your documentation preview is ready! 🎉
-
-            🔗 **Preview URL:** ${previewUrl}
-
-            This preview will be automatically updated when you push new changes to this PR.
-            The preview will be cleaned up when the PR is merged or closed.
-
-            ---
-            <sub>🤖 This comment is automatically updated by the docs preview workflow.</sub>`;
-
-            if (botComment) {
-              // Update existing comment
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: botComment.id,
-                body: commentBody
-              });
-            } else {
-              // Create new comment
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: prNumber,
-                body: commentBody
-              });
-            }
+          It's updated when you push, and removed when the pull request is closed."

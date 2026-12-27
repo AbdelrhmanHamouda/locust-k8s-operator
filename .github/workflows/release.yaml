@@ -564,12 +564,7 @@ jobs:
           python-version: 3.x
 
       - name: 📦 Install dependencies
-        run: |
-          pip install \
-          mkdocs-material \
-          mkdocs-git-revision-date-localized-plugin \
-          mkdocs-minify-plugin \
-          mkdocs-llmstxt
+        run: pip install -r docs/requirements.txt
 
       - name: 🚀 Build documentation
         env:

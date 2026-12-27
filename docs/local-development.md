@@ -176,8 +176,7 @@ The documentation is in the `docs/` directory and is built with [MkDocs](https:/
 
 ```bash
 # Install MkDocs, the theme and the plugins used by mkdocs.yml
-pip install mkdocs-material mkdocs-git-revision-date-localized-plugin \
-  mkdocs-minify-plugin mkdocs-llmstxt
+pip install -r docs/requirements.txt
 
 # Serve documentation locally
 mkdocs serve

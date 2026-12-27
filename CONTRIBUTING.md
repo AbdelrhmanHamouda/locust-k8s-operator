@@ -34,4 +34,7 @@ These jobs run on every pull request:
 | `docs-test` | `ci.yaml` | `mkdocs build --strict` |
 | `test-e2e` | `go-test-e2e.yml` | `go mod tidy` check, then `make test-e2e` on Kind. The suite deploys with `make deploy-with-webhook`, not with Helm |
 
-Other workflows only run if you change files they depend on: `olm-bundle.yaml`, `olm-e2e.yaml`, `locust-versions.yaml`, `docs-preview.yml` and `security-scan-scheduled.yaml`. The last one scans the operator image with Trivy if you change its dependencies or base image. It can fail because of a vulnerability that became known today and has nothing to do with your change, so it doesn't block a pull request.
+Other workflows only run if you change files they depend on: `olm-bundle.yaml`, `olm-e2e.yaml`, `locust-versions.yaml`, `docs-preview.yml` and `security-scan-scheduled.yaml`.
+
+- `docs-preview.yml` links a preview of the docs in a comment. It doesn't run for forks.
+- `security-scan-scheduled.yaml` scans the operator image with Trivy if you change its dependencies or base image. It can fail because of a vulnerability that became known today and has nothing to do with your change, so it doesn't block a pull request.
