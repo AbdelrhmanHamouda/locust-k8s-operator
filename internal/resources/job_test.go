@@ -32,6 +32,7 @@ import (
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/thresholds"
 )
 
 func newTestLocustTest() *locustv2.LocustTest {
@@ -121,6 +122,17 @@ func TestBuildMasterJob_InvalidThresholds(t *testing.T) {
 	lt.Spec.Thresholds = &locustv2.ThresholdsConfig{FailureRatio: "1"} // no percentage
 	_, err := BuildMasterJob(lt, newTestConfig(), logr.Discard())
 	assert.Error(t, err)
+}
+
+// OpenTelemetry replaces the metrics exporter, not the thresholds.
+func TestBuildMasterJob_ThresholdsWithOpenTelemetry(t *testing.T) {
+	lt := newTestLocustTest()
+	lt.Spec.Observability = &locustv2.ObservabilityConfig{
+		OpenTelemetry: &locustv2.OpenTelemetryConfig{Enabled: true, Endpoint: "http://collector:4317"}}
+	lt.Spec.Thresholds = &locustv2.ThresholdsConfig{FailureRatio: "1%"}
+	master := buildMaster(t, lt, newTestConfig())
+	assert.True(t, thresholds.HasScript(&corev1.Pod{Spec: master.Spec.Template.Spec}))
+	assert.Equal(t, thresholds.Limits{"failureRatio": 0.01}, thresholds.LimitsOf(master))
 }
 
 func TestBuildJobs_KafkaCredentialsSecret(t *testing.T) {
