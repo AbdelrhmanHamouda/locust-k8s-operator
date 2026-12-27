@@ -68,10 +68,11 @@ var _ = Describe("v1 API Compatibility", Label(labelAnyInstall), Ordered, func()
 
 	It("should run it to completion", func() {
 		// A v1 test has an autoquit of 60 seconds. Quit it once it is over, to save time.
+		// Not with SIGINT: Locust can miss it, or exit with code 2 while the load stops.
 		Eventually(func() (string, error) {
 			return kubectl("logs", "job/"+name+"-master", "-n", namespace)
 		}, timeout, time.Second).Should(ContainSubstring("--run-time limit reached"))
-		_, err := kubectl("exec", "job/"+name+"-master", "-n", namespace, "--", "sh", "-c", "kill -INT 1")
+		_, err := kubectl("exec", "job/"+name+"-master", "-n", namespace, "--", "sh", "-c", "kill 1")
 		Expect(err).NotTo(HaveOccurred())
 
 		Eventually(func() (string, error) {

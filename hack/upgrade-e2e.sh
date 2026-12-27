@@ -137,7 +137,7 @@ upgrade
 check upgraded-again
 
 step "End the running test as in docs/faq.md"
-kubectl exec job/long-master -- sh -c 'kill -INT 1'
+kubectl exec job/long-master -- sh -c 'kill 1'
 wait_for long Succeeded
 
 step "The finished test has not run again"

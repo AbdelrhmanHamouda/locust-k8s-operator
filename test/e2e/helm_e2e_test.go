@@ -177,7 +177,11 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 	It("should check the thresholds of a test that is told to quit", func() {
 		const name = "e2e-quit"
 		waitForLoad(name)
-		quit(name)
+		// Locust can miss a SIGINT, so the FAQ says to repeat it
+		Eventually(func() string {
+			_, _ = kubectl("exec", "-n", testNamespace, "job/"+name+"-master", "--", "sh", "-c", "kill -INT 1")
+			return testField(name, ".status.phase")
+		}, time.Minute, 5*time.Second).ShouldNot(Equal("Running"))
 
 		expectEnd(name, "Succeeded", "TestSucceeded")
 		results := testField(name, ".status.results")
@@ -467,7 +471,7 @@ func runScript(dir, commands string) string {
 	return output
 }
 
-// quit ends a test as the FAQ says.
+// quit ends a test without thresholds as the FAQ says.
 func quit(name string) {
 	GinkgoHelper()
 	runScript(GinkgoT().TempDir(), strings.ReplaceAll(
