@@ -144,7 +144,7 @@ The operator has a **validating webhook** that checks create and update requests
 
 The Jobs own the pods, not the LocustTest (`LocustTest → Job → Pod`). When a pod changes, the controller follows the owners up to the LocustTest and reconciles it.
 
-Only pods that belong to the Jobs of the test count. Others are ignored even if they have the same labels, for example a copy made with `kubectl debug --copy-to=... --keep-labels`.
+Only pods that the Jobs of the test control count. Others are ignored, even if they have the label `performance-test-name` of the test.
 
 ### Grace Period for Startup
 
