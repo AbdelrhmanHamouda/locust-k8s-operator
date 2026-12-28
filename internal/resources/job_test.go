@@ -103,7 +103,7 @@ func TestBuildJob_SharesNoResourcesWithConfig(t *testing.T) {
 	lt := newTestLocustTest()
 	cfg := newTestConfig()
 
-	for _, job := range []*batchv1.Job{buildMaster(t, lt, cfg), BuildWorkerJob(lt, cfg, logr.Discard())} {
+	for _, job := range []*batchv1.Job{buildMaster(t, lt, cfg), BuildWorkerJob(lt, cfg, "", logr.Discard())} {
 		pod := job.Spec.Template.Spec
 		for _, container := range append(pod.InitContainers, pod.Containers...) {
 			for _, list := range []corev1.ResourceList{container.Resources.Requests, container.Resources.Limits} {
@@ -146,7 +146,7 @@ func TestBuildJobs_KafkaCredentialsSecret(t *testing.T) {
 
 	for _, job := range []*batchv1.Job{
 		buildMaster(t, lt, cfg),
-		BuildWorkerJob(lt, cfg, logr.Discard()),
+		BuildWorkerJob(lt, cfg, "", logr.Discard()),
 	} {
 		manifest, err := json.Marshal(job)
 		require.NoError(t, err)
@@ -177,9 +177,22 @@ func TestBuild_EmptySections(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lt := &locustv2.LocustTest{Spec: spec}
 			assert.Equal(t, buildMaster(t, none, cfg), buildMaster(t, lt, cfg))
-			assert.Equal(t, BuildWorkerJob(none, cfg, logr.Discard()), BuildWorkerJob(lt, cfg, logr.Discard()))
+			assert.Equal(t, BuildWorkerJob(none, cfg, "", logr.Discard()), BuildWorkerJob(lt, cfg, "", logr.Discard()))
 			assert.Equal(t, BuildMasterService(none, cfg), BuildMasterService(lt, cfg))
 		})
+	}
+}
+
+func TestBuildWorkerJob_MasterIP(t *testing.T) {
+	for _, ip := range []string{"10.96.0.7", "fd00::7"} {
+		worker := BuildWorkerJob(newTestLocustTest(), newTestConfig(), ip, logr.Discard())
+		assert.Equal(t, []corev1.HostAlias{{IP: ip, Hostnames: []string{"my-test-master"}}}, worker.Spec.Template.Spec.HostAliases)
+		assert.Equal(t, ip, MasterIP(worker, "my-test-master"))
+	}
+	for _, noIP := range []string{"", corev1.ClusterIPNone} {
+		worker := BuildWorkerJob(newTestLocustTest(), newTestConfig(), noIP, logr.Discard())
+		assert.Nil(t, worker.Spec.Template.Spec.HostAliases)
+		assert.Empty(t, MasterIP(worker, "my-test-master"))
 	}
 }
 

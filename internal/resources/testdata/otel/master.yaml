@@ -10,6 +10,7 @@ spec:
     metadata:
       labels:
         app: shop
+        locust.io/test-uid: uid-2
         managed-by: locust-k8s-operator
         performance-test-name: shop
         performance-test-pod-name: shop-master

@@ -101,6 +101,10 @@ spec:
           name: for-worker
           readOnly: true
           subPath: sub
+      hostAliases:
+      - hostnames:
+        - team-a-shop-master
+        ip: 10.96.0.7
       imagePullSecrets:
       - name: registry
       nodeSelector:

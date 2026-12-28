@@ -36,7 +36,7 @@ func buildWith(t *testing.T, startup *locustv2.WorkerStartupConfig) (master, wor
 	t.Helper()
 	lt, cfg := newTestLocustTest(), newTestConfig()
 	lt.Spec.Worker.Startup = startup
-	return buildMaster(t, lt, cfg), BuildWorkerJob(lt, cfg, logr.Discard())
+	return buildMaster(t, lt, cfg), BuildWorkerJob(lt, cfg, "", logr.Discard())
 }
 
 func TestWorkerStartup_MasterReady(t *testing.T) {

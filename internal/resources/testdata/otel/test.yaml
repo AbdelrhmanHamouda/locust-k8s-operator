@@ -1,6 +1,6 @@
 # OpenTelemetry, which replaces the metrics exporter. Most other fields are left out,
 # so the Jobs also show the defaults.
-metadata: {name: shop, namespace: load}
+metadata: {name: shop, namespace: load, uid: uid-2}
 spec:
   image: locust:v1
   master: {command: --headless}

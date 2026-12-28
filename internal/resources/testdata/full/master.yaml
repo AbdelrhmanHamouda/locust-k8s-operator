@@ -18,6 +18,7 @@ spec:
         prometheus.io/scrape: "true"
       labels:
         app: my-app
+        locust.io/test-uid: uid-1
         managed-by: locust-k8s-operator
         performance-test-name: team-a.shop
         performance-test-pod-name: team-a-shop-master

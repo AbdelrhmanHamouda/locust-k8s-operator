@@ -132,6 +132,43 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 		expectEnd(name, "Succeeded", "TestSucceeded")
 	})
 
+	// The FAQ says to run a test again like this. The master pod of the first test is then
+	// still there, and the DNS still has the address of the first Service.
+	It("should connect all workers at once if a test is created again", func() {
+		const name = "e2e-job-deleted"
+		waitForLoad(name)
+		_, err := kubectl("exec", "-n", testNamespace, "job/"+name+"-master", "--", "python", "-c",
+			"import socket; socket.getaddrinfo('"+name+"-master', 5557)") // fills the DNS cache
+		Expect(err).NotTo(HaveOccurred())
+		old := jobFields(name, "{.items[*].metadata.uid}")
+		_, err = kubectl("delete", "locusttest", name, "-n", testNamespace)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = kubectl("apply", "-n", testNamespace, "-f", testdata+"locusttests.yaml")
+		Expect(err).NotTo(HaveOccurred())
+
+		var jobs []string
+		Eventually(func() []string {
+			jobs = strings.Fields(jobFields(name, "{.items[*].metadata.uid}"))
+			return jobs
+		}, time.Minute, time.Second).Should(And(HaveLen(2), HaveEach(Not(BeElementOf(strings.Fields(old))))))
+		// Locust does this when all workers have connected
+		connected := regexp.MustCompile(`(?m)^(\S+) .*Sending spawn jobs`)
+		var log string
+		Eventually(func() string {
+			log, _ = kubectl("logs", "-n", testNamespace, "job/"+name+"-master", "--timestamps")
+			return log
+		}, endTimeout, time.Second).Should(MatchRegexp(connected.String()))
+
+		started, err := kubectl("get", "pods", "-n", testNamespace,
+			"-l", "batch.kubernetes.io/controller-uid in ("+strings.Join(jobs, ",")+")",
+			"-o", "jsonpath={.items[*].status.containerStatuses[*].state.running.startedAt}")
+		Expect(err).NotTo(HaveOccurred())
+		times := strings.Fields(started)
+		Expect(times).To(HaveLen(4))
+		Expect(parseTime(connected.FindStringSubmatch(log)[1])).To(
+			BeTemporally("<", parseTime(slices.Max(times)).Add(20*time.Second)))
+	})
+
 	It("should fail a test whose master Job is deleted, and not start it again", func() {
 		const name = "e2e-job-deleted"
 		waitForLoad(name)

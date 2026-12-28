@@ -87,7 +87,10 @@ There is no shell: backslashes and `#` are passed on as they are. If a quote is 
 
 #### Reserved labels
 
-The operator sets `performance-test-name`, `performance-test-pod-name` and `managed-by` on every pod and relies on them. Values for these keys in `labels` are ignored.
+The operator sets `performance-test-name`, `performance-test-pod-name` and `managed-by` on every pod, and `locust.io/test-uid` on the master pod. It relies on them. Values for these keys in `labels` are ignored.
+
+!!! warning "Known issue: the `app` label"
+    Every pod of a test also gets the label `app: <test-name>`. If a Service in the same namespace selects on that value, it sends traffic to the Locust pods too. Give the test another name than your application, or set your own `app` value in the `labels` of the master and the worker. If you need this changed, please [open an issue](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues).
 
 #### AutoquitConfig
 

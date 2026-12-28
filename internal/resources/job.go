@@ -18,6 +18,7 @@ package resources
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
@@ -50,18 +51,34 @@ func BuildMasterJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, logger 
 	return job, nil
 }
 
-// BuildWorkerJob creates a Kubernetes Job for the Locust worker nodes.
-func BuildWorkerJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, logger logr.Logger) *batchv1.Job {
+// BuildWorkerJob creates a Kubernetes Job for the Locust worker nodes. masterIP is the
+// cluster IP of the master Service. Without one, the workers look it up in the DNS.
+func BuildWorkerJob(lt *locustv2.LocustTest, cfg *config.OperatorConfig, masterIP string, logger logr.Logger) *batchv1.Job {
 	nodeName := NodeName(lt.Name, Worker)
 	masterHost := NodeName(lt.Name, Master)
 	otelEnabled := isOTelEnabled(lt)
 	command := buildWorkerCommand(lt.Spec.Worker.Command, masterHost, otelEnabled, lt.Spec.Worker.ExtraArgs, logger)
 
 	job := buildJob(lt, cfg, Worker, nodeName, command)
+	if masterIP != "" && masterIP != corev1.ClusterIPNone {
+		// If a test is created again with the same name, the DNS can still have the
+		// address of the old Service. A worker would hang there for up to 2 minutes.
+		job.Spec.Template.Spec.HostAliases = []corev1.HostAlias{{IP: masterIP, Hostnames: []string{masterHost}}}
+	}
 	if lt.Spec.Worker.WaitsForMaster() {
 		holdWorkersBack(job, lt.Spec.Worker.Startup)
 	}
 	return job
+}
+
+// MasterIP returns the address of the master that a worker Job was built with, or "".
+func MasterIP(worker *batchv1.Job, masterHost string) string {
+	for _, alias := range worker.Spec.Template.Spec.HostAliases {
+		if slices.Contains(alias.Hostnames, masterHost) {
+			return alias.IP
+		}
+	}
+	return ""
 }
 
 // buildJob is the internal function that constructs a Job for either master or worker.

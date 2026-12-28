@@ -26,7 +26,9 @@ const (
 const (
 	LabelTestName = "performance-test-name"
 	// LabelPodName is the label key for the pod name (used as service selector).
-	LabelPodName   = "performance-test-pod-name"
+	LabelPodName = "performance-test-pod-name"
+	// LabelTestUID is on the master pod. Its value is the UID of the LocustTest.
+	LabelTestUID   = "locust.io/test-uid"
 	labelManagedBy = "managed-by"
 	managedByValue = "locust-k8s-operator"
 	// labelAppManagedBy is the recommended Kubernetes label key for the managing

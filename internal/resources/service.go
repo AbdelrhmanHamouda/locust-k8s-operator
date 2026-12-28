@@ -63,6 +63,9 @@ func BuildMasterService(lt *locustv2.LocustTest, cfg *config.OperatorConfig) *co
 		Spec: corev1.ServiceSpec{
 			Selector: map[string]string{
 				LabelPodName: nodeName,
+				// If a test is deleted and created again with the same name, the master
+				// pod of the old one can still be there. Workers must not connect to it.
+				LabelTestUID: string(lt.UID),
 			},
 			Ports: servicePorts,
 			// Without an address, the Service refuses connections. If a worker tries to

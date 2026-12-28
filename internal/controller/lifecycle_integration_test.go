@@ -529,6 +529,15 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			Consistently(held("ready"), settle, interval).Should(Succeed())
 			before := getJob(Default, "ready-worker")
 
+			ip := service.Spec.ClusterIP
+			deleteNow(&corev1.Service{}, "ready-master")
+			Eventually(func(g Gomega) {
+				service = &corev1.Service{}
+				g.Expect(k8sClient.Get(ctx, key("ready-master"), service)).To(Succeed())
+				g.Expect(service.Spec.ClusterIP).To(Equal(ip))
+			}, timeout, interval).Should(Succeed())
+			Expect(before.Spec.Template.Spec.HostAliases).To(ConsistOf(HaveField("IP", ip)))
+
 			setMaster("ready", true)
 			expectStarted("ready", locustv2.ReasonResourcesCreated)
 			after := getJob(Default, "ready-worker")
@@ -746,11 +755,27 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		expectWorkers(2, metav1.ConditionTrue, "2/2 workers became ready")
 	})
 
+	getService := func(g Gomega, name string) *corev1.Service {
+		service := &corev1.Service{}
+		g.Expect(k8sClient.Get(ctx, key(name), service)).To(Succeed())
+		return service
+	}
+	// expectMasterIP checks that the workers know the IP of the master Service.
+	expectMasterIP := func(name string) string {
+		GinkgoHelper()
+		ip := getService(Default, name+"-master").Spec.ClusterIP
+		Expect(ip).NotTo(BeEmpty())
+		Expect(getJob(Default, name+"-worker").Spec.Template.Spec.HostAliases).To(Equal(
+			[]corev1.HostAlias{{IP: ip, Hostnames: []string{name + "-master"}}}))
+		return ip
+	}
+
 	It("creates a deleted Service again and leaves the Jobs alone", func() {
 		Expect(k8sClient.Create(ctx, newTest("service"))).To(Succeed())
 		setActive("service-master", 1)
 		expectPhase("service", locustv2.PhaseRunning)
 		master, worker := getJob(Default, "service-master"), getJob(Default, "service-worker")
+		ip := expectMasterIP("service")
 
 		deleteNow(&corev1.Service{}, "service-master")
 
@@ -758,9 +783,33 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			return k8sClient.Get(ctx, key("service-master"), &corev1.Service{})
 		}, timeout, interval).Should(Succeed())
 		Eventually(eventCount("service", "ResourceDeleted"), timeout, interval).Should(BeEquivalentTo(1))
+		Expect(expectMasterIP("service")).To(Equal(ip))
 		Expect(getJob(Default, "service-master").UID).To(Equal(master.UID))
 		Expect(getJob(Default, "service-worker").UID).To(Equal(worker.UID))
 		Expect(getTest(Default, "service").Status.Phase).To(Equal(locustv2.PhaseRunning))
+	})
+
+	It("creates a deleted Service with another IP if its own is taken", func() {
+		Expect(k8sClient.Create(ctx, newTest("ip"))).To(Succeed())
+		expectPhase("ip", locustv2.PhaseRunning)
+		ip := expectMasterIP("ip")
+
+		stopOperator()
+		func() {
+			defer startOperator() // the other specs need it, even if this one fails
+			deleteNow(&corev1.Service{}, "ip-master")
+			Eventually(func() error { // the IP is released a little later
+				return k8sClient.Create(ctx, &corev1.Service{
+					ObjectMeta: metav1.ObjectMeta{Name: "other", Namespace: namespace},
+					Spec:       corev1.ServiceSpec{ClusterIP: ip, Ports: []corev1.ServicePort{{Port: 80}}},
+				})
+			}, timeout, interval).Should(Succeed())
+		}()
+
+		Eventually(func(g Gomega) {
+			g.Expect(getService(g, "ip-master").Spec.ClusterIP).NotTo(Or(BeEmpty(), Equal(ip)))
+		}, timeout, interval).Should(Succeed())
+		expectReady(expectPhase("ip", locustv2.PhaseRunning), metav1.ConditionTrue, locustv2.ReasonResourcesCreated)
 	})
 
 	It("does not use the Jobs of another test whose name maps to the same names", func() {

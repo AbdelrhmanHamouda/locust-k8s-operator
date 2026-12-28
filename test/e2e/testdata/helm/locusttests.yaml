@@ -21,7 +21,7 @@ spec:
   testFiles:
     configMapRef: e2e-load
 ---
-# Runs until its master Job is deleted
+# Created twice. The second one runs until its master Job is deleted
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
@@ -38,7 +38,9 @@ spec:
         cpu: 50m
   worker:
     command: "-f /lotest/src/locustfile.py"
-    replicas: 1
+    replicas: 3
+    startup:
+      policy: MasterReady
     resources: *resources
   testFiles:
     configMapRef: e2e-load

@@ -142,7 +142,7 @@ func checkExample(t *testing.T, example string) {
 		master, err := resources.BuildMasterJob(lt, cfg, logr.Discard())
 		require.NoError(t, err)
 		require.NoError(t, strict.Create(t.Context(), master))
-		require.NoError(t, strict.Create(t.Context(), resources.BuildWorkerJob(lt, cfg, logr.Discard())))
+		require.NoError(t, strict.Create(t.Context(), resources.BuildWorkerJob(lt, cfg, "", logr.Discard())))
 	}
 }
 

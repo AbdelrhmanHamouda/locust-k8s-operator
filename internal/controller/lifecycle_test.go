@@ -88,7 +88,7 @@ func ownedResources(t *testing.T, lt *locustv2.LocustTest) []client.Object {
 	master, err := resources.BuildMasterJob(lt, cfg, logr.Discard())
 	require.NoError(t, err)
 	service := resources.BuildMasterService(lt, cfg)
-	worker := resources.BuildWorkerJob(lt, cfg, logr.Discard())
+	worker := resources.BuildWorkerJob(lt, cfg, "", logr.Discard())
 	master.UID, worker.UID = lt.UID+"-master", lt.UID+"-worker"
 	objs := []client.Object{service, master, worker}
 	for _, obj := range objs {
@@ -291,6 +291,23 @@ func TestReconcile_ServiceIsCreatedAgain(t *testing.T) {
 	assert.True(t, metav1.IsControlledBy(service, lt))
 	assert.Contains(t, collectEvents(recorder),
 		"Warning ResourceDeleted Service my-test-master was deleted and has been created again")
+}
+
+// Operators before 2.4 neither labelled the master pod with the UID of the test nor
+// told the workers the IP of the Service.
+func TestReconcile_ServiceOfOlderOperatorIsCreatedAgain(t *testing.T) {
+	lt := testInPhase(locustv2.PhaseRunning)
+	owned := ownedResources(t, lt)
+	master := owned[1].(*batchv1.Job)
+	delete(master.Spec.Template.Labels, resources.LabelTestUID)
+	r, _ := newTestReconciler(master, owned[2], lt)
+
+	_, _, err := reconcileOnce(t, r, lt)
+	require.NoError(t, err)
+	service := &corev1.Service{}
+	require.NoError(t, r.Get(context.Background(), keyOf(owned[0]), service))
+	assert.Equal(t, map[string]string{resources.LabelPodName: "my-test-master"}, service.Spec.Selector)
+	assert.Empty(t, service.Spec.ClusterIP)
 }
 
 // The cache still has the LocustTest from before its deletion, and garbage

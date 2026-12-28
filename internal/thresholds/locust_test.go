@@ -288,7 +288,7 @@ def show(environment, **kwargs):
 				return cmd, log
 			}
 			masterCmd, masterLog := start(master)
-			workerCmd, workerLog := start(resources.BuildWorkerJob(lt, &config.OperatorConfig{}, logr.Discard()))
+			workerCmd, workerLog := start(resources.BuildWorkerJob(lt, &config.OperatorConfig{}, "", logr.Discard()))
 			if tt.signal != 0 {
 				// Locust can take long to start on a busy machine
 				const patience = time.Minute

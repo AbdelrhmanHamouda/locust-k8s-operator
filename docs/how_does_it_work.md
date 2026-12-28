@@ -111,7 +111,7 @@ If the operator was not running when the Job was deleted, it cannot know how the
 
 The `JobsCreated` condition records which Jobs the operator has created. This is how it tells a deleted Job from one that it still has to create, also after a restart.
 
-The master Service holds no state. If it is deleted while the test is running, the operator creates it again. If that does not work, the test does not fail. `Ready` is `False` with the reason until it does.
+If the master Service is deleted while the test is running, the operator creates it again, if possible with the same IP. If that does not work, the test does not fail. `Ready` is `False` with the reason until it does.
 
 ### When a Resource Cannot Be Created
 
