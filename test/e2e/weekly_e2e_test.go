@@ -78,6 +78,10 @@ var _ = Describe("Upgrade from the last 1.x chart", Label(labelWeekly, "migratio
 		}, time.Minute, time.Second).Should(Equal("service/kubernetes\n"), "the operator 1.x has not cleaned up")
 
 		By("upgrading to this checkout")
+		values, err := os.ReadFile(filepath.Join(dir, "values-backup.yaml")) //nolint:gosec // A file of this test
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(filepath.Join(dir, "values.yaml"),
+			append(values, docBlock(migrationPage, "webhook:")...), 0o600)).To(Succeed())
 		const command = "helm upgrade locust-operator "
 		upgrade := docs("#### Upgrade Command")
 		Expect(upgrade).To(ContainSubstring(command + "locust-k8s-operator/locust-k8s-operator "))
