@@ -2,6 +2,124 @@ apiVersion: v1
 entries:
   locust-k8s-operator:
   - annotations:
+      artifacthub.io/category: integration-delivery
+      artifacthub.io/changes: |
+        - kind: added
+          description: Thresholds that let a test pass or fail on its error ratio and response times, with the figures in its status
+        - kind: added
+          description: Workers can wait until the master accepts connections
+        - kind: added
+          description: A ServiceMonitor for the operator, and a ServiceMonitor or PodMonitor for tests
+        - kind: added
+          description: Kafka credentials can come from a Secret in the namespace of the test instead of being written into the pod spec
+        - kind: added
+          description: The chart as a signed OCI artifact on ghcr.io, and provenance attestations for the operator image
+        - kind: changed
+          description: A test whose Job is deleted becomes Failed. The operator no longer runs the load a second time
+        - kind: changed
+          description: The status says why a test failed, and connectedWorkers counts workers that are ready
+        - kind: changed
+          description: Tests with OpenTelemetry report their own name and namespace instead of the service name locust
+        - kind: changed
+          description: Built with Go 1.27.5, the Kubernetes 1.37 client libraries and controller-runtime 0.25.3
+        - kind: changed
+          description: The operator keeps only the pods of tests in memory, not all pods of the cluster, and can no longer delete Services
+        - kind: changed
+          description: Helm refuses values that the chart does not know
+        - kind: fixed
+          description: k8s.clusterRole.enabled=false works. The operator then handles only the tests in its own namespace
+        - kind: fixed
+          description: Tests with autostart set to false start
+        - kind: fixed
+          description: A test script can import the files of testFiles.libConfigMapRef
+        - kind: fixed
+          description: Secrets with a dot or a long name, quoted arguments, and values of the v1 chart work
+        - kind: fixed
+          description: The PodDisruptionBudget ignores the OpenTelemetry collector, and unready operator pods no longer block a node drain
+        - kind: security
+          description: Updated Go, grpc and other dependencies, which clears all vulnerabilities that Trivy reported for the operator image of 2.3.1
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/crds: |
+        - kind: LocustTest
+          version: v2
+          name: locusttests.locust.io
+          displayName: Locust Test
+          description: A distributed Locust load test. The operator creates the master Job, worker Job and master Service, reports the run's phase and conditions, and cleans up when the test is deleted.
+      artifacthub.io/crdsExamples: |
+        - apiVersion: locust.io/v2
+          kind: LocustTest
+          metadata:
+            name: demo
+          spec:
+            image: locustio/locust:2.43.3
+            testFiles:
+              configMapRef: demo-test
+            master:
+              command: "--locustfile /lotest/src/demo_test.py --host http://my-service --users 100 --spawn-rate 10 --run-time 5m"
+              autoquit:
+                enabled: true
+                timeout: 60
+            worker:
+              command: "--locustfile /lotest/src/demo_test.py"
+              replicas: 4
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 256Mi
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Documentation
+          url: https://abdelrhmanhamouda.github.io/locust-k8s-operator/
+        - name: Getting Started
+          url: https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/
+        - name: Locust on Kubernetes guide
+          url: https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/
+        - name: Migration Guide (v1→v2)
+          url: https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/
+        - name: Source
+          url: https://github.com/AbdelrhmanHamouda/locust-k8s-operator
+        - name: Support
+          url: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/discussions
+        - name: GitHub Issues
+          url: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues
+      artifacthub.io/operator: "true"
+      artifacthub.io/operatorCapabilities: Basic Install
+      artifacthub.io/prerelease: "true"
+    apiVersion: v2
+    appVersion: 2.4.0-rc.1
+    created: "2026-12-28T11:35:47.721877964Z"
+    description: Production-ready Kubernetes operator for distributed Locust load
+      testing with native OpenTelemetry, high availability and v1 manifest support
+    digest: 718bd634a81239f76513b788f54773320c69130d1b2d21a679f51913df3b8020
+    home: https://github.com/AbdelrhmanHamouda/locust-k8s-operator
+    icon: https://raw.githubusercontent.com/AbdelrhmanHamouda/locust-k8s-operator/master/docs/assets/images/favicon.png
+    keywords:
+    - locust
+    - locust-operator
+    - locusttest
+    - load-testing
+    - performance-testing
+    - kubernetes-operator
+    - distributed-testing
+    - ci-cd
+    - opentelemetry
+    - observability
+    - stress-testing
+    kubeVersion: '>= 1.29.0-0'
+    maintainers:
+    - name: Abdelrhman Hamouda
+      url: https://github.com/AbdelrhmanHamouda
+    name: locust-k8s-operator
+    sources:
+    - https://github.com/AbdelrhmanHamouda/locust-k8s-operator
+    type: application
+    urls:
+    - https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases/download/locust-k8s-operator-2.4.0-rc.1/locust-k8s-operator-2.4.0-rc.1.tgz
+    version: 2.4.0-rc.1
+  - annotations:
       artifacthub.io/changes: |
         - kind: security
           description: Operator image now builds on Go 1.26.7, picking up the crypto/tls, net/http, html/template, encoding/asn1, and net/url standard library fixes
@@ -685,4 +803,4 @@ entries:
     urls:
     - https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases/download/locust-k8s-operator-0.1.0/locust-k8s-operator-0.1.0.tgz
     version: 0.1.0
-generated: "2026-08-30T01:24:39.007817109Z"
+generated: "2026-12-28T11:35:47.722014555Z"
