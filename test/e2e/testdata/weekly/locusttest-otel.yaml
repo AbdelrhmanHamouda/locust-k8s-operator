@@ -1,11 +1,9 @@
-# The test adds the other settings from an example in the docs. The image is built from
-# the Dockerfile there.
+# The test adds the image and the other settings from an example in the docs.
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
   name: e2e-otel
 spec:
-  image: example.com/locust-otel:e2e
   master:
     command: "-f /lotest/src/locustfile.py --users 1"
     resources: &resources
@@ -20,5 +18,3 @@ spec:
   observability:
     openTelemetry:
       endpoint: "http://locust-operator-otel-collector.locust-system:4317"
-      extraEnvVars:
-        OTEL_METRIC_EXPORT_INTERVAL: "5000" # instead of a minute

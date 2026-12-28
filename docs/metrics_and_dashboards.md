@@ -20,7 +20,7 @@ The operator also has [metrics of its own](#operator-metrics).
 
 ## OpenTelemetry Metrics & Traces
 
-Locust 2.42.4 and later can export traces and metrics with OpenTelemetry, and the operator can configure this. The official Locust images don't contain the OpenTelemetry packages, so you need [an image of your own](how-to-guides/observability/configure-opentelemetry.md#prerequisites). Without them there are no metrics at all.
+Locust 2.42.4 and later can export traces and metrics with OpenTelemetry, and the operator can configure this. You need [an image with the OpenTelemetry packages](how-to-guides/observability/configure-opentelemetry.md#prerequisites), such as `locustio/locust-otel`. Without them there are no metrics at all.
 
 See [Configure OpenTelemetry integration](how-to-guides/observability/configure-opentelemetry.md) for the settings of the LocustTest.
 
@@ -337,7 +337,7 @@ For the complete list, see the [locust_exporter documentation](https://github.co
 
 ### Known Limitations of the Exporter
 
-- **Percentiles stay at 0.** `locust_exporter` v0.5.2 reads the JSON keys `current_response_time_percentile_95` and `current_response_time_percentile_50`. Current Locust versions send a nested `current_response_time_percentiles` object instead, so the gauges `locust_requests_current_response_time_percentile_95` and `locust_requests_current_response_time_percentile_50` are always 0. For percentiles, use [OpenTelemetry](#opentelemetry-metrics-traces) or Locust's own report.
+- **Percentiles stay at 0.** `locust_exporter` v0.5.2 reads the JSON keys `current_response_time_percentile_95` and `current_response_time_percentile_50`. Current Locust versions send a nested `current_response_time_percentiles` object instead, so the gauges `locust_requests_current_response_time_percentile_95` and `locust_requests_current_response_time_percentile_50` are always 0. For percentiles, use [OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md#percentiles) or Locust's own report.
 - **Ramp-up isn't visible in the state.** The exporter looks for the old state name `hatching`, which Locust now calls `spawning`. During ramp-up `locust_running` is therefore 0, and `locust_workers_hatching_count` is always 0. Watch `locust_users` instead.
 - **Names become labels.** Request names and error texts are label values, so Prometheus stores them. Names with an ID in the URL create a new series for each ID, and a token in the URL ends up in Prometheus. Group such requests with Locust's `name=` argument.
 - **At most 500 endpoints and 500 errors.** Locust doesn't send more than that to the exporter. The `Aggregated` row still counts all requests.

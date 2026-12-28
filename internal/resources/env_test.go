@@ -164,7 +164,43 @@ func TestBuildOTelEnvVars_HTTP(t *testing.T) {
 		{Name: "OTEL_METRICS_EXPORTER", Value: "otlp"},
 		{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Value: "collector:4318"},
 		{Name: "OTEL_EXPORTER_OTLP_PROTOCOL", Value: "http/protobuf"},
+		{Name: "OTEL_RESOURCE_ATTRIBUTES", Value: "service.namespace=default"},
+		{Name: "OTEL_SERVICE_NAME", Value: "my-test"},
 	}, buildOTelEnvVars(lt))
+}
+
+// The kubelet takes the last of two variables with the same name, and the OpenTelemetry
+// SDK the last of two attributes with the same key.
+func TestBuildEnvVars_OTelNames(t *testing.T) {
+	const name, attributes = "OTEL_SERVICE_NAME", "OTEL_RESOURCE_ATTRIBUTES"
+	for _, tt := range []struct {
+		name      string
+		otelVars  map[string]string
+		variables []corev1.EnvVar
+		want      map[string][]string
+	}{
+		{name: "name set", otelVars: map[string]string{name: "shop"},
+			want: map[string][]string{name: {"shop"}, attributes: {"service.namespace=default"}}},
+		{name: "attributes set", otelVars: map[string]string{attributes: "team=a,service.namespace=mine"},
+			want: map[string][]string{name: {"my-test"}, attributes: {"service.namespace=default,team=a,service.namespace=mine"}}},
+		{name: "both set in env.variables", variables: []corev1.EnvVar{{Name: name, Value: "shop"}, {Name: attributes, Value: "team=a"}},
+			want: map[string][]string{name: {"my-test", "shop"}, attributes: {"service.namespace=default", "team=a"}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := newTestLocustTest()
+			lt.Spec.Env = &locustv2.EnvConfig{Variables: tt.variables}
+			lt.Spec.Observability = &locustv2.ObservabilityConfig{
+				OpenTelemetry: &locustv2.OpenTelemetryConfig{Enabled: true, ExtraEnvVars: tt.otelVars}}
+
+			got := map[string][]string{}
+			for _, envVar := range buildEnvVars(lt, newTestConfig()) {
+				if envVar.Name == name || envVar.Name == attributes {
+					got[envVar.Name] = append(got[envVar.Name], envVar.Value)
+				}
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 func TestSecretVolumeName(t *testing.T) {

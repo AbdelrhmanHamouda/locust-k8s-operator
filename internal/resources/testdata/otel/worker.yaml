@@ -50,6 +50,10 @@ spec:
           value: "2"
         - name: C
           value: "3"
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: service.namespace=load
+        - name: OTEL_SERVICE_NAME
+          value: shop
         - name: PYTHONPATH
           value: /opt/locust/lib
         image: locust:v1

@@ -21,6 +21,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	corev1 "k8s.io/api/core/v1"
@@ -33,6 +34,9 @@ const (
 	envOTelExporterEndpoint = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	envOTelExporterProtocol = "OTEL_EXPORTER_OTLP_PROTOCOL"
 	envOTelExporterInsecure = "OTEL_EXPORTER_OTLP_INSECURE"
+
+	envOTelServiceName        = "OTEL_SERVICE_NAME"
+	envOTelResourceAttributes = "OTEL_RESOURCE_ATTRIBUTES"
 )
 
 // Default OTel values
@@ -81,9 +85,16 @@ func buildOTelEnvVars(lt *locustv2.LocustTest) []corev1.EnvVar {
 		})
 	}
 
-	// Extra environment variables from spec (sorted for deterministic order)
-	for _, key := range slices.Sorted(maps.Keys(otelCfg.ExtraEnvVars)) {
-		envVars = append(envVars, corev1.EnvVar{Name: key, Value: otelCfg.ExtraEnvVars[key]})
+	// The name and the namespace tell the tests apart. Extra variables from the spec win:
+	// of two attributes with the same key, the SDK takes the last one.
+	extraVars := map[string]string{envOTelServiceName: lt.Name}
+	maps.Copy(extraVars, otelCfg.ExtraEnvVars)
+	extraVars[envOTelResourceAttributes] = strings.TrimSuffix(
+		"service.namespace="+lt.Namespace+","+extraVars[envOTelResourceAttributes], ",")
+
+	// Sorted for deterministic order
+	for _, key := range slices.Sorted(maps.Keys(extraVars)) {
+		envVars = append(envVars, corev1.EnvVar{Name: key, Value: extraVars[key]})
 	}
 
 	return envVars

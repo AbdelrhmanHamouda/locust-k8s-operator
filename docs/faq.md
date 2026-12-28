@@ -218,9 +218,9 @@ See [Configure resources](how-to-guides/configuration/configure-resources.md) fo
 
 ### Should I use OpenTelemetry or the metrics sidecar?
 
-**Use the sidecar, which is the default.** It exports Locust's own statistics for Prometheus, such as the number of users and the failures. Its response time percentiles are always 0, so take those from Locust's own report. See [Metrics & Dashboards](metrics_and_dashboards.md#locust-test-metrics).
+**Use the sidecar, which is the default.** It exports Locust's own statistics for Prometheus, such as the number of users and the failures. Its response time percentiles are always 0, so take those from Locust's own report or from OpenTelemetry. See [Metrics & Dashboards](metrics_and_dashboards.md#locust-test-metrics).
 
-Use OpenTelemetry if you need traces of the requests that `HttpUser` makes. You then don't get Locust's own statistics. See [Configure OpenTelemetry integration](how-to-guides/observability/configure-opentelemetry.md) for the set-up, which needs a Locust image of your own.
+Use OpenTelemetry if you need traces of the requests that `HttpUser` makes, or [percentiles in Prometheus](how-to-guides/observability/configure-opentelemetry.md#percentiles). It needs a collector and another Locust image. See [Configure OpenTelemetry integration](how-to-guides/observability/configure-opentelemetry.md) for the set-up.
 
 ## Operator Troubleshooting
 

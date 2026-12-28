@@ -33,6 +33,7 @@ Running tests carry on. Before you upgrade, check whether one of these applies t
 - **A script reads messages in the status.** They have changed. Use the phase and the reasons.
 - **You write to tests through `locust.io/v1`.** Wait until the rollout has finished. Until then, a write can erase the status, and a finished test can run again.
 - **Tests with a short TTL are about to end.** Wait for them, or they can end as `Failed`.
+- **You use OpenTelemetry.** `service.name` is now the name of the test instead of `locust`, and `service.namespace` its namespace. In Prometheus, `job` becomes `<namespace>/<service.name>`, also if you set `OTEL_SERVICE_NAME` yourself. Adjust your dashboards and alerts. If your image, a ConfigMap or a Secret sets `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES`, set it in [`extraEnvVars`](api_reference.md#opentelemetryconfig) instead.
 
 A test now also fails if a worker fails or its master pod is evicted. Everything that is new is in the [release notes](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases).
 

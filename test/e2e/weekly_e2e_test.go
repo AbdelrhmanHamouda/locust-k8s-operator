@@ -78,6 +78,10 @@ var _ = Describe("Upgrade from the last 1.x chart", Label(labelWeekly, "migratio
 		}, time.Minute, time.Second).Should(Equal("service/kubernetes\n"), "the operator 1.x has not cleaned up")
 
 		By("upgrading to this checkout")
+		values, err := os.ReadFile(filepath.Join(dir, "values-backup.yaml")) //nolint:gosec // A file of this test
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(filepath.Join(dir, "values.yaml"),
+			append(values, docBlock(migrationPage, "webhook:")...), 0o600)).To(Succeed())
 		const command = "helm upgrade locust-operator "
 		upgrade := docs("#### Upgrade Command")
 		Expect(upgrade).To(ContainSubstring(command + "locust-k8s-operator/locust-k8s-operator "))
@@ -244,14 +248,6 @@ var _ = Describe("Settings of the chart and of tests", Label(labelWeekly, "setti
 			helmChart("install", "-f", docFile(kafkaPage, `protocol: "SASL_SSL"`), "--set", "otelCollector.enabled=true")
 			apply("-f", testdataLoad, "-f", testdataWeekly+"locusttests-waiting.yaml",
 				"-f", testdataWeekly+"locusttest-runs.yaml")
-
-			By("building the Locust image with OpenTelemetry")
-			const image = "example.com/locust-otel:e2e"
-			build := exec.Command("docker", "build", "-t", image, "-")
-			build.Stdin = strings.NewReader(docBlock(otelPage, "FROM locustio/locust"))
-			_, err = utils.Run(build)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(utils.LoadImageToKindClusterWithName(image)).To(Succeed())
 			applyWithExamples(testNamespace, testdataWeekly+"locusttest-otel.yaml", docBlock(otelPage, "openTelemetry:"))
 		})
 
@@ -261,9 +257,10 @@ var _ = Describe("Settings of the chart and of tests", Label(labelWeekly, "setti
 			Eventually(func() (string, error) {
 				return kubectl("logs", "-n", operatorNamespace, "deployment/locust-operator-otel-collector", "--tail=-1")
 			}, endTimeout, time.Second).Should(And(
-				ContainSubstring("service.name: Str(my-load-test)"),
+				ContainSubstring("service.name: Str(e2e-otel)"),
+				ContainSubstring("service.namespace: Str("+testNamespace+")"),
 				ContainSubstring("environment: Str(staging)"),
-				MatchRegexp(`Name: http\.client\.(request\.)?duration`),
+				ContainSubstring("Name: locust.client.duration"),
 			))
 		})
 
