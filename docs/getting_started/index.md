@@ -1,10 +1,6 @@
 ---
 title: Quick Start
 description: Install the Locust Kubernetes Operator with Helm and run your first distributed Locust load test on Kubernetes in about five minutes.
-tags:
-  - quickstart
-  - tutorial
-  - getting started
 ---
 
 # Quick Start (5 minutes)

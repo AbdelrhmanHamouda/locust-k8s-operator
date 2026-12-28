@@ -1,12 +1,6 @@
 ---
 title: Install the operator with OLM
 description: Install, configure, upgrade and uninstall the Locust Kubernetes Operator with the Operator Lifecycle Manager (OLM), from the bundle of a GitHub release.
-tags:
-  - deployment
-  - olm
-  - installation
-  - kubernetes
-  - setup
 ---
 
 # Install with OLM

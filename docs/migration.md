@@ -1,11 +1,6 @@
 ---
 title: Upgrade Notes
 description: Per-release upgrade and migration notes for the Locust Kubernetes Operator
-tags:
-  - migration
-  - upgrade
-  - v2
-  - guide
 ---
 
 # Upgrade Notes

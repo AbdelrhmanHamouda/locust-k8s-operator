@@ -1,0 +1,20 @@
+{% from "partials/icon.html" import icon %}
+{#- The page tree: beside the page on wide screens, the menu on small ones. -#}
+{% macro link(item) -%}
+<a href="{{ item.url | url }}" {% if item.active %}class="md-nav__link--active" aria-current="page"{% endif %}>{{ item.title }}</a>
+{%- endmacro %}
+<nav class="tree" aria-label="Pages">
+  <button class="find" type="button" data-search>{{ icon("search") }}Search</button>
+  <ul>
+    {% for item in nav.items if item.url != nav.homepage.url and (item.title != "Project" or item.active) %}
+      {% if item.children %}
+        <li><details {% if item.active %}open{% endif %}>
+          <summary>{{ item.title }}{{ icon("chevron") }}</summary>
+          <ul>{% for child in item.children %}<li>{{ link(child) }}</li>{% endfor %}</ul>
+        </details></li>
+      {% else %}
+        <li>{{ link(item) }}</li>
+      {% endif %}
+    {% endfor %}
+  </ul>
+</nav>

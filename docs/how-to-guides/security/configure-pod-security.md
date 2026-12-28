@@ -1,12 +1,6 @@
 ---
 title: Configure pod security settings
 description: Understand and configure security contexts, RBAC, and network policies for operator and test pods
-tags:
-  - security
-  - pod security
-  - rbac
-  - network policy
-  - hardening
 ---
 
 # Configure pod security settings

@@ -1,12 +1,6 @@
 ---
 title: Install the operator with Helm
 description: Install, configure, upgrade and uninstall the Locust Kubernetes Operator with its Helm chart, including webhooks, cert-manager, Kafka and OpenTelemetry options.
-tags:
-  - deployment
-  - helm
-  - installation
-  - kubernetes
-  - setup
 ---
 
 # HELM Deployment Guide

@@ -1,10 +1,6 @@
 ---
 title: Frequently Asked Questions
 description: Common questions about running Locust on Kubernetes with the operator - updating tests, scaling workers, debugging pods and webhooks.
-tags:
-  - faq
-  - troubleshooting
-  - guide
 ---
 
 # Frequently Asked Questions

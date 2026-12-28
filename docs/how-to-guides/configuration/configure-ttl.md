@@ -1,11 +1,6 @@
 ---
 title: Configure automatic cleanup with TTL
 description: Automatically remove finished jobs and pods after tests complete
-tags:
-  - configuration
-  - cleanup
-  - ttl
-  - automation
 ---
 
 # Configure automatic cleanup with TTL

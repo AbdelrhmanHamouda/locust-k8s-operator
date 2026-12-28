@@ -1,0 +1,18 @@
+{% extends "main.html" %}
+{% block htmltitle %}<title>Page not found - {{ config.site_name }}</title>{% endblock %}
+{% block site_nav %}
+  <div class="md-sidebar md-sidebar--primary only-menu" data-md-component="sidebar" data-md-type="navigation">
+    <div class="md-sidebar__scrollwrap"><div class="md-sidebar__inner">{% include "partials/nav.html" %}</div></div>
+  </div>
+{% endblock %}
+{% block content %}
+  <h1>Page not found</h1>
+  <p>There is no page at this address. It may have moved, or the link that led here is out of date. Search for a word from the page, or continue here:</p>
+  <ul>
+    {% for item in nav.items if item.title != "Project" %}
+      {% set first = item.children | first if item.children else item %}
+      <li><a href="{{ first.url | url }}">{{ item.title }}</a></li>
+    {% endfor %}
+  </ul>
+  <p><button class="btn-quiet" type="button" data-search>Search the documentation</button></p>
+{% endblock %}

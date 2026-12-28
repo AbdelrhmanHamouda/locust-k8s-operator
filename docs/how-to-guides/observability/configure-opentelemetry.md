@@ -1,12 +1,6 @@
 ---
 title: Configure OpenTelemetry integration
 description: Enable native OpenTelemetry support for metrics and traces export from Locust tests
-tags:
-  - observability
-  - opentelemetry
-  - metrics
-  - traces
-  - monitoring
 ---
 
 # Configure OpenTelemetry integration

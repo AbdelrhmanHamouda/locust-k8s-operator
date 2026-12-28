@@ -1,10 +1,6 @@
 ---
 title: Use a private image registry
 description: Pull Locust images from private registries with authentication
-tags:
-  - configuration
-  - images
-  - security
 ---
 
 # Use a private image registry

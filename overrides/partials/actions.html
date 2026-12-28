@@ -1,0 +1,7 @@
+{% from "partials/icon.html" import icon %}
+{% if page.markdown_url %}
+  <div class="actions">
+    <button type="button" data-md-copy-url="{{ page.markdown_url | url }}">{{ icon("copy", "copy") }}{{ icon("done", "done") }}Copy as Markdown</button>
+    <a href="{{ page.markdown_url | url }}">View as Markdown</a>
+  </div>
+{% endif %}

@@ -1,11 +1,6 @@
 ---
 title: API Reference
 description: Field reference for the LocustTest custom resource (locust.io/v2) - master, worker, test files, env, volumes, scheduling, OpenTelemetry and status.
-tags:
-  - api
-  - reference
-  - crd
-  - specification
 ---
 
 # API Reference

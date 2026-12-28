@@ -1,15 +1,11 @@
 ---
 title: How-To Guides
 description: Task-oriented recipes for specific goals
-tags:
-  - how-to
-  - guides
-  - recipes
 ---
 
 # How-To Guides
 
-Each guide solves one task. To learn the basics first, start with the [tutorials](../tutorials/index.md).
+Each guide solves one task. To learn the basics first, start with the [quick start](../getting_started/index.md).
 
 ## Configuration
 

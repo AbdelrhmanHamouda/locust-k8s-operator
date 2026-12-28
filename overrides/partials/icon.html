@@ -1,0 +1,17 @@
+{#- The icons, all drawn with the same line on 16 x 16. -#}
+{% set icons = {
+  "search": '<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/>',
+  "moon": '<path d="M13.5 9.25A5.75 5.75 0 0 1 6.75 2.5a5.75 5.75 0 1 0 6.75 6.75z"/>',
+  "sun": '<circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1M8 13.5v1M1.5 8h1M13.5 8h1M3.4 3.4l.7.7M11.9 11.9l.7.7M3.4 12.6l.7-.7M11.9 4.1l.7-.7"/>',
+  "menu": '<path d="M2.5 5.5h11M2.5 10.5h11"/>',
+  "copy": '<rect x="5.75" y="5.75" width="7.5" height="7.5" rx="1.5"/><path d="M10.25 5.75v-1.5a1.5 1.5 0 0 0-1.5-1.5h-4.5a1.5 1.5 0 0 0-1.5 1.5v4.5a1.5 1.5 0 0 0 1.5 1.5h1.5"/>',
+  "done": '<path d="m3.5 8.5 3 3 6-7"/>',
+  "ok": '<circle cx="8" cy="8" r="6.25"/><path d="m5.5 8.25 1.75 1.75 3.25-3.75"/>',
+  "no": '<circle cx="8" cy="8" r="6.25"/><path d="m6 6 4 4m0-4-4 4"/>',
+  "arrow": '<path d="M3.25 8h9.5M9 4.25 12.75 8 9 11.75"/>',
+  "back": '<path d="M12.75 8h-9.5M7 4.25 3.25 8 7 11.75"/>',
+  "chevron": '<path d="m6 3.75 4.25 4.25L6 12.25"/>'
+} %}
+{% macro icon(name, class="") -%}
+<svg class="i {{ class }}" viewBox="0 0 16 16" aria-hidden="true">{{ icons[name] | safe }}</svg>
+{%- endmacro %}

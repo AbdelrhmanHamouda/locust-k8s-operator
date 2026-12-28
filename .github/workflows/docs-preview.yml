@@ -52,7 +52,7 @@ jobs:
       - name: 🏗️ Build documentation
         run: |
           pip install -r docs/requirements.txt
-          mkdocs build
+          zensical build
 
       - name: 📦 Hand over the site
         uses: actions/upload-artifact@v7

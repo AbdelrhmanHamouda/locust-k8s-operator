@@ -1,11 +1,6 @@
 ---
 title: Configure tolerations for tainted nodes
 description: Schedule pods on nodes with taints
-tags:
-  - scaling
-  - scheduling
-  - tolerations
-  - taints
 ---
 
 # Configure tolerations for tainted nodes

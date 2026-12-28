@@ -1,10 +1,6 @@
 ---
 title: Scale worker replicas for high load
 description: Size worker replicas based on measured throughput
-tags:
-  - scaling
-  - workers
-  - performance
 ---
 
 # Scale worker replicas for high load

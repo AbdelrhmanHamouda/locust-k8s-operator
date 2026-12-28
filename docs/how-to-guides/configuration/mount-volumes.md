@@ -1,10 +1,6 @@
 ---
 title: Mount volumes to test pods
 description: Attach data, certificates, or configuration files from various sources
-tags:
-  - configuration
-  - volumes
-  - storage
 ---
 
 # Mount volumes to test pods

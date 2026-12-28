@@ -1,220 +1,133 @@
-# yaml-language-server: $schema=https://squidfunk.github.io/mkdocs-material/schema.json
+# Configuration of the documentation site, which Zensical builds. Zensical reads
+# the format of MkDocs. Its own format, zensical.toml, can't read environment
+# variables, and extra.analytics below needs one.
 
-# Project information
 site_name: Locust Kubernetes Operator
 site_author: Abdelrhman Hamouda
 site_description: Kubernetes operator for Locust. Run distributed Locust load tests on Kubernetes as a LocustTest custom resource, installed with Helm and built for CI pipelines.
 
-# Repository
+# For canonical links, sitemap.xml, llms.txt and the Open Graph tags in
+# overrides/main.html.
+site_url: https://abdelrhmanhamouda.github.io/locust-k8s-operator/
+
 repo_name: locust-k8s-operator
 repo_url: https://github.com/AbdelrhmanHamouda/locust-k8s-operator
 
-# Site URL. Needed for instant navigation, canonical links, sitemap.xml and
-# the Open Graph tags in overrides/main.html. Keep the trailing slash.
-site_url: https://abdelrhmanhamouda.github.io/locust-k8s-operator/
+theme:
+  name: material
+  custom_dir: overrides
+  favicon: assets/images/favicon.svg
+  font: false # The fonts are in docs/assets/fonts, see site.css
+  features:
+    - content.action.copy
+    - content.code.copy
+    - content.tabs.link
+    - navigation.footer
+    - navigation.indexes
+    - navigation.path
+    - navigation.tracking
+    - search.highlight
+    - toc.follow
+  palette:
+    # The first one is the default. The colours are in site.css.
+    - scheme: slate
+      primary: custom
+      accent: custom
+    - scheme: default
+      primary: custom
+      accent: custom
 
-# Copyright
-copyright: Copyright &copy; 2026 Abdelrhman Hamouda
+extra_css:
+  - assets/stylesheets/site.css
 
-# Build hooks. analytics.py turns Google Analytics, the feedback widget and the
-# consent banner on or off, see extra.analytics below.
-hooks:
-  - overrides/hooks/analytics.py
+extra_javascript:
+  - assets/javascripts/site.js
 
-# Plugins
-# The packages and their versions are in docs/requirements.txt.
 plugins:
   - search
-  - git-revision-date-localized
-  - privacy
-  - tags
-  # Generates /llms.txt and Markdown copies of the listed pages for LLM tools.
+  - git-revision-date-localized:
+      type: custom
+      custom_format: "%-d %B %Y"
+  # Copies Mermaid, which draws the diagrams, into the site. The theme would load
+  # it from unpkg.com.
+  - privacy:
+      assets_include:
+        - unpkg.com/mermaid@*
+  - redirects:
+      redirect_maps:
+        features.md: index.md
+        tutorials/index.md: getting_started/index.md
+        advanced_topics.md: how-to-guides/index.md
+  # Generates llms.txt and a Markdown copy of each page listed here.
   - llmstxt:
       markdown_description: >-
         The Locust Kubernetes Operator runs distributed Locust load tests on
-        Kubernetes. A test is a LocustTest custom resource (locust.io/v2); the
+        Kubernetes. A test is a LocustTest custom resource (locust.io/v2). The
         operator creates the master and worker Jobs and the master Service,
         reports the phase (Pending, Running, Succeeded, Failed) and conditions,
-        and keeps the Jobs and pods until the LocustTest is deleted or a TTL
-        that you set expires. Installed with Helm.
+        and keeps the Jobs and pods until the LocustTest is deleted or its TTL
+        expires. A test with thresholds fails if a limit was missed. Installed
+        with Helm or OLM.
       sections:
-        Getting started:
-          - locust-on-kubernetes.md: How distributed Locust works on Kubernetes, deployment options, a full walkthrough, CI usage and scaling
+        Get started:
+          - index.md: What the operator does, how to install it, a test with limits and how to read its result
           - getting_started/index.md: Five-minute quick start
+          - tutorials/first-load-test.md: A realistic first load test
           - helm_deploy.md: Helm chart installation and values
           - olm.md: Installation with the Operator Lifecycle Manager
-        Reference:
-          - api_reference.md: LocustTest field reference
           - how_does_it_work.md: What the operator creates and how it runs a test
-          - features.md: Feature overview
-          - metrics_and_dashboards.md: Operator metrics, OpenTelemetry and Locust metrics
-          - security.md: RBAC, pod security and secrets
-          - migration.md: Upgrade notes for each version, including v1 to v2
-          - faq.md: Common questions and troubleshooting
-          - comparison.md: Comparison with the k6 operator and plain manifests
-        Tutorials:
-          - tutorials/first-load-test.md: A realistic first load test
-          - tutorials/ci-cd-integration.md: Running load tests from GitHub Actions
-          - tutorials/production-deployment.md: Resources, scheduling and observability for larger runs
-        How-to guides:
+          - locust-on-kubernetes.md: How distributed Locust works on Kubernetes, deployment options, a full walkthrough, CI usage and scaling
+        Guides:
           # The * matches subdirectories too.
           - how-to-guides/*.md
-        Contributing:
+          - tutorials/production-deployment.md: Resources, scheduling and observability for larger runs
+        Run in CI:
+          - tutorials/ci-cd-integration.md: Running load tests from GitHub Actions
+        Reference:
+          - api_reference.md: LocustTest field reference
+          - metrics_and_dashboards.md: Operator metrics, OpenTelemetry and Locust metrics
+          - security.md: RBAC, pod security, secrets, and how to verify the image and the chart
+          - migration.md: Upgrade notes for each version, including v1 to v2
+          - comparison.md: Comparison with the k6 operator and plain manifests
+        Troubleshooting:
+          - faq.md: Common questions and troubleshooting
+        Project:
+          - roadmap.md: What may come next
           - contribute.md: How to contribute
           - local-development.md: Development setup, building and testing the operator
           - integration-testing.md: Unit, integration and end-to-end tests
           - pull-request-process.md: What to check before opening a pull request
-  - minify:
-      minify_html: true
-      minify_js: true
-      minify_css: true
-      htmlmin_opts:
-        remove_comments: true
-        remove_empty_space: true
-      cache_safe: true
+          - releasing.md: How maintainers publish a release
+          - license.md: The licence
 
-# Configuration
-theme:
-  name: material
-  custom_dir: overrides
-  favicon: assets/images/favicon.png
-
-  icon:
-    logo: material/kubernetes
-    repo: material/github
-    # Tag icons (optional)
-    tag:
-      docs: fontawesome/solid/book
-      api: fontawesome/solid/code
-      tutorial: fontawesome/solid/graduation-cap
-      guide: fontawesome/solid/map
-
-  features:
-    # Search
-    - search.highlight
-    - search.share
-    - search.suggest
-
-    # Navigation
-    - navigation.tabs
-    - navigation.instant          # SPA-like behavior (no full page reloads)
-    - navigation.instant.prefetch # Predictive loading on hover
-    - navigation.instant.progress # Progress bar for slow connections
-    - navigation.path
-    - navigation.tracking
-    - navigation.top
-    - navigation.footer
-    - navigation.indexes
-    - navigation.prune
-
-    # Table of content
-    - toc.follow
-    - toc.integrate
-
-    # Code
-    - content.code.annotate
-    - content.code.copy
-
-    # Tabs
-    - content.tabs.link
-
-    # Other features
-    - header.autohide
-
-  palette:
-    # Palette toggle for light mode
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: green
-      accent: teal
-      toggle:
-        icon: material/weather-night
-        name: Switch to dark mode
-
-    # Palette toggle for dark mode
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
-      primary: green
-      accent: teal
-      toggle:
-        icon: material/weather-sunny
-        name: Switch to light mode
-
-# Extra CSS and JavaScript
-extra_css:
-  - assets/stylesheets/extra.css
-
-extra_javascript:
-  - assets/javascripts/schema-org.js
-
-# Customization
 extra:
-
-  # Tag configuration (optional - for tag icons)
-  tags:
-    Documentation: docs
-    API: api
-    Tutorial: tutorial
-    Guide: guide
-
-  # Google Analytics 4. The measurement ID comes from the GOOGLE_ANALYTICS_KEY
-  # environment variable, which the docs release job sets from a repository
-  # variable. Local, CI and PR preview builds leave it empty, and
-  # overrides/hooks/analytics.py then removes this block and the consent banner
-  # below. With an ID, nothing from Google loads until the visitor accepts.
+  # Google Analytics 4. The release job sets GOOGLE_ANALYTICS_KEY to a measurement
+  # ID. Local, CI and preview builds don't, and then the templates leave out the
+  # script, the feedback form and the consent banner. With an ID, nothing from
+  # Google loads until the visitor accepts.
   analytics:
     provider: google
     property: !ENV [GOOGLE_ANALYTICS_KEY, ""]
     feedback:
       title: Was this page helpful?
       ratings:
-        - icon: material/thumb-up-outline
-          name: This page was helpful
+        - name: "Yes"
           data: 1
-          note: >-
-            Thanks for letting us know.
-        - icon: material/thumb-down-outline
-          name: This page could be improved
+          note: Thanks for the answer.
+        - name: "No"
           data: 0
           note: >-
-            Thanks. If you've got a minute, tell us what was missing by
-            <a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/new?title=[Docs]+{title}&body={url}" target="_blank" rel="noopener">opening an issue</a>.
+            Thanks for the answer. To say what was missing,
+            <a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/new?title=[Docs]+{title}&body={url}">open an issue</a>.
+    # Not under extra.consent, because the theme would show the banner without an ID too.
+    consent:
+      title: Cookie consent
+      description: >-
+        If accepted, Google Analytics sets cookies and records the visit, such as
+        the pages that are opened and the words that are searched for. That shows
+        which parts of the docs need work. If rejected, nothing is loaded from Google.
 
-  # The buttons are in overrides/partials/consent.html.
-  consent:
-    title: Cookie consent
-    description: >-
-      If you accept, Google Analytics sets cookies and records your visit, such
-      as the pages you open and what you search for. That shows which parts of
-      the docs need work. The star count in the header is loaded from GitHub.
-      If you reject, neither is loaded.
-
-  social:
-
-    # DockerHub
-    - icon: fontawesome/brands/docker
-      link: https://hub.docker.com/r/lotest/locust-k8s-operator
-      name: Locust operator on DockerHub
-
-    # LinkedIn
-    - icon: fontawesome/brands/linkedin
-      link: https://www.linkedin.com/in/abdelrhman-ahmed91/
-      name: Abdelrhman Hamouda on LinkedIn
-
-    # GitHub
-    - icon: fontawesome/brands/github
-      link: https://github.com/AbdelrhmanHamouda
-      name: Abdelrhman Hamouda on GitHub
-
-    # Bug
-    - icon: fontawesome/solid/bug
-      link: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues
-      name: Report a bug!
-
-# Extensions
 markdown_extensions:
-
-  # Python Markdown
   - abbr
   - admonition
   - tables
@@ -223,24 +136,14 @@ markdown_extensions:
   - footnotes
   - md_in_html
   - toc:
-      permalink: ⚓
-      permalink_title: Anchor link to this section for reference
-
-  # Python Markdown Extensions
-  - pymdownx.arithmatex:
-      generic: true
+      permalink: "#"
+      permalink_title: Link to this section
   - pymdownx.betterem:
       smart_enable: all
   - pymdownx.caret
   - pymdownx.details
-  - pymdownx.emoji:
-      emoji_index: !!python/name:material.extensions.emoji.twemoji
-      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - pymdownx.highlight:
-      anchor_linenums: true
-      line_spans: __span
       pygments_lang_class: true
-  - pymdownx.critic
   - pymdownx.inlinehilite
   - pymdownx.keys
   - pymdownx.mark
@@ -256,68 +159,55 @@ markdown_extensions:
       custom_checkbox: true
   - pymdownx.tilde
 
-# Source files that aren't site pages. dockerhub.md is the Docker Hub
-# repository description. It's pasted there by hand. requirements.txt lists the
-# tools that build the site.
+# Not pages of the site. dockerhub.md is the description of the repository on
+# Docker Hub, where it's pasted by hand. requirements.txt lists what builds the site.
 exclude_docs: |
   dockerhub.md
   requirements.txt
 
-# Pages intentionally kept out of the nav (redirect stubs preserved for old inbound links)
-not_in_nav: |
-  advanced_topics.md
-
-# Page tree
+# The header shows the sections up to Troubleshooting. The pages of the section
+# Project are linked in the footer (overrides/partials).
 nav:
   - Home: index.md
-  - Getting Started:
-      - Quick Start: getting_started/index.md
-      - Locust on Kubernetes guide: locust-on-kubernetes.md
-      - Install the Operator: helm_deploy.md
+  - Get started:
+      - Quick start: getting_started/index.md
+      - First load test: tutorials/first-load-test.md
+      - Install with Helm: helm_deploy.md
       - Install with OLM: olm.md
-  - Tutorials:
-      - Overview: tutorials/index.md
-      - "Your First Load Test (10 min)": tutorials/first-load-test.md
-      - "CI/CD Integration (15 min)": tutorials/ci-cd-integration.md
-      - "Production Deployment (20 min)": tutorials/production-deployment.md
-  - How-To Guides:
+      - How it works: how_does_it_work.md
+      - Locust on Kubernetes: locust-on-kubernetes.md
+  - Guides:
       - Overview: how-to-guides/index.md
-      - Configuration:
-          - Configure resource limits: how-to-guides/configuration/configure-resources.md
-          - Use a private registry: how-to-guides/configuration/use-private-registry.md
-          - Mount volumes: how-to-guides/configuration/mount-volumes.md
-          - Configure Kafka integration: how-to-guides/configuration/configure-kafka.md
-          - Configure automatic cleanup: how-to-guides/configuration/configure-ttl.md
-          - Set pass/fail thresholds: how-to-guides/configuration/set-thresholds.md
-      - Observability:
-          - Configure OpenTelemetry: how-to-guides/observability/configure-opentelemetry.md
-          - Monitor test status: how-to-guides/observability/monitor-test-status.md
-      - Scaling:
-          - Scale worker replicas: how-to-guides/scaling/scale-workers.md
-          - Use node affinity: how-to-guides/scaling/use-node-affinity.md
-          - Configure tolerations: how-to-guides/scaling/configure-tolerations.md
-          - Use node selector: how-to-guides/scaling/use-node-selector.md
-          - Use a runtime class: how-to-guides/scaling/use-runtime-class.md
-      - Security:
-          - Inject secrets: how-to-guides/security/inject-secrets.md
-          - Configure pod security: how-to-guides/security/configure-pod-security.md
-      - Testing & Validation:
-          - Validate with Kind: how-to-guides/validate-with-kind.md
+      - Set pass/fail thresholds: how-to-guides/configuration/set-thresholds.md
+      - Monitor test status: how-to-guides/observability/monitor-test-status.md
+      - Configure resources: how-to-guides/configuration/configure-resources.md
+      - Scale workers: how-to-guides/scaling/scale-workers.md
+      - Use a node selector: how-to-guides/scaling/use-node-selector.md
+      - Use node affinity: how-to-guides/scaling/use-node-affinity.md
+      - Configure tolerations: how-to-guides/scaling/configure-tolerations.md
+      - Use a runtime class: how-to-guides/scaling/use-runtime-class.md
+      - Configure automatic cleanup: how-to-guides/configuration/configure-ttl.md
+      - Mount volumes: how-to-guides/configuration/mount-volumes.md
+      - Use a private registry: how-to-guides/configuration/use-private-registry.md
+      - Inject secrets: how-to-guides/security/inject-secrets.md
+      - Configure pod security: how-to-guides/security/configure-pod-security.md
+      - Configure Kafka: how-to-guides/configuration/configure-kafka.md
+      - Configure OpenTelemetry: how-to-guides/observability/configure-opentelemetry.md
+      - Production deployment: tutorials/production-deployment.md
+      - Validate with Kind: how-to-guides/validate-with-kind.md
+  - Run in CI: tutorials/ci-cd-integration.md
   - Reference:
-      - API Reference: api_reference.md
-      - Metrics & Dashboards: metrics_and_dashboards.md
-      - FAQ: faq.md
-  - Explanation:
-      - How It Works: how_does_it_work.md
-      - Features Overview: features.md
-      - Compare Alternatives: comparison.md
-      - Security Model: security.md
+      - API reference: api_reference.md
+      - Metrics and dashboards: metrics_and_dashboards.md
+      - Security: security.md
       - Upgrade notes: migration.md
-  - Roadmap: roadmap.md
-  - Contributing:
-      - Overview: contribute.md
-      - Integration Testing: integration-testing.md
-      - Local Development: local-development.md
-      - Pull Request Process: pull-request-process.md
+      - Comparison: comparison.md
+  - Troubleshooting: faq.md
+  - Project:
+      - Contributing: contribute.md
+      - Local development: local-development.md
+      - Testing: integration-testing.md
+      - Pull requests: pull-request-process.md
       - Releasing: releasing.md
-  - License: license.md
+      - Roadmap: roadmap.md
+      - Licence: license.md

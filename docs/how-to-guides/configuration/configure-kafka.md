@@ -1,11 +1,6 @@
 ---
 title: Configure Kafka and AWS MSK integration
 description: Set up authenticated Kafka access for event-driven testing
-tags:
-  - configuration
-  - kafka
-  - aws msk
-  - integration
 ---
 
 # Configure Kafka and AWS MSK integration

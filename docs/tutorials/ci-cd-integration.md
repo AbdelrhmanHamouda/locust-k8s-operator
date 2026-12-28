@@ -1,11 +1,6 @@
 ---
 title: CI/CD Integration (15 minutes)
 description: Automate load tests in GitHub Actions pipelines
-tags:
-  - tutorial
-  - ci-cd
-  - automation
-  - github-actions
 ---
 
 # CI/CD Integration (15 minutes)

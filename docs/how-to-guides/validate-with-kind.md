@@ -1,11 +1,6 @@
 ---
 title: Validate with Kind Cluster
 description: Complete guide to validating the Locust K8s Operator deployment on a local Kind cluster
-tags:
-  - validation
-  - testing
-  - kind
-  - local-development
 ---
 
 # Validate with Kind Cluster

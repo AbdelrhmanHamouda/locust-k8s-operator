@@ -1,12 +1,11 @@
-<div align="center" style="margin: 2rem 0;">
-  <img src="docs/assets/images/logo.gif"
-       alt="Locust Kubernetes Operator Logo"
-       width="120"
-       height="120"
-       style="border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); margin-bottom: 0.1rem;">
-</div>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/logo-dark.svg">
+    <img src="docs/assets/images/logo-light.svg" alt="Locust Kubernetes Operator logo" width="96" height="96">
+  </picture>
+</p>
 
-<h1 align="center" style="margin-top: 0.01rem;">Locust Kubernetes Operator</h1>
+<h1 align="center">Locust Kubernetes Operator</h1>
 
 <p align="center">
 Kubernetes operator for <a href="https://github.com/locustio/locust">Locust</a>. Run distributed Locust load tests on Kubernetes as a <code>LocustTest</code> custom resource, from a laptop cluster or a CI pipeline.
@@ -23,8 +22,6 @@ Docs: [abdelrhmanhamouda.github.io/locust-k8s-operator](https://abdelrhmanhamoud
 [![Codacy Badge][code-quality]][code-quality-url]
 [![Documentation][docs]][docs-url]
 [![Docker Pulls][docker-pulls]][docker-url]
-
-![](docs/assets/images/run-anywhere.png)
 
 ## At a Glance
 
@@ -44,7 +41,7 @@ It runs on any cluster with Kubernetes 1.29 or newer.
 
 **Kafka and AWS MSK.** Test event-driven systems, including clusters that need authentication. This needs [an image with a Kafka client](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-kafka/#prerequisites).
 
-Each test has its own Jobs, pods and Service, so you can run several at once, and an optional TTL removes the Jobs and pods of finished runs. The [features page](https://abdelrhmanhamouda.github.io/locust-k8s-operator/features/) covers the full list.
+Each test has its own Jobs, pods and Service, so you can run several at once, and an optional TTL removes the Jobs and pods of finished runs. The [guides](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/) show how to set up each of these.
 
 ## Quick Start
 
@@ -97,8 +94,8 @@ Open source licensed under Apache-2.0 license (see LICENSE file for details).
 [code-quality]: https://app.codacy.com/project/badge/Grade/70b76e69dbde4a9ebfd36ad5ccf6de78?branch=master
 [code-quality-url]: https://app.codacy.com/gh/AbdelrhmanHamouda/locust-k8s-operator/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade
 [//]: # (Documentation badge)
-[docs]: https://img.shields.io/badge/Documentation-gh--pages-green
+[docs]: https://img.shields.io/badge/Documentation-gh--pages-62666d
 [docs-url]:https://abdelrhmanhamouda.github.io/locust-k8s-operator/
 [//]: # (Docker badge)
 [docker-url]: https://hub.docker.com/r/lotest/locust-k8s-operator
-[docker-pulls]:https://img.shields.io/docker/pulls/lotest/locust-k8s-operator?style=flat&logo=docker&logoColor=green&label=Image%20Pulls&color=green&link=https%3A%2F%2Fhub.docker.com%2Fr%2Flotest%2Flocust-k8s-operator
+[docker-pulls]:https://img.shields.io/docker/pulls/lotest/locust-k8s-operator?style=flat&logo=docker&logoColor=white&label=Image%20Pulls&color=62666d&link=https%3A%2F%2Fhub.docker.com%2Fr%2Flotest%2Flocust-k8s-operator

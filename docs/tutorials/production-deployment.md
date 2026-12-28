@@ -1,13 +1,6 @@
 ---
 title: Production Deployment (20 minutes)
 description: Configure production-grade load tests with resources, scheduling, and observability
-tags:
-  - tutorial
-  - production
-  - opentelemetry
-  - resources
-  - affinity
-  - scaling
 ---
 
 # Production Deployment (20 minutes)

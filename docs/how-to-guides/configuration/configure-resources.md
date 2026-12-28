@@ -1,10 +1,6 @@
 ---
 title: Configure resource limits and requests
 description: Control CPU and memory allocation for Locust pods
-tags:
-  - configuration
-  - resources
-  - performance
 ---
 
 # Configure resource limits and requests

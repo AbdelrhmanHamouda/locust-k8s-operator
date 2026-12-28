@@ -1,11 +1,6 @@
 ---
 title: Set pass/fail thresholds
 description: Fail a load test that is too slow or has too many errors, and read its results from the status
-tags:
-  - configuration
-  - thresholds
-  - results
-  - ci/cd
 ---
 
 # Set pass/fail thresholds

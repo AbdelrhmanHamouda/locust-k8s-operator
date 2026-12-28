@@ -29,9 +29,10 @@ venv/
 Thumbs.db
 .DS_Store
 
-# mkdocs
+# Documentation
 .docs-venv
 .cache
+/site/
 
 # Trivy security scanner
 .trivycache/

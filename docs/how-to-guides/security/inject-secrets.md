@@ -1,11 +1,6 @@
 ---
 title: Inject secrets and configuration into test pods
 description: Inject credentials and configuration into Locust test pods using ConfigMaps, Secrets, and environment variables
-tags:
-  - security
-  - secrets
-  - environment variables
-  - configuration
 ---
 
 # Inject secrets and configuration into test pods

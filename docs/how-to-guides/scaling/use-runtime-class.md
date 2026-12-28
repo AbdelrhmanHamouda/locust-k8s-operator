@@ -1,11 +1,6 @@
 ---
 title: Use a runtime class for sandboxed pods
 description: Run Locust pods with an alternative container runtime such as gVisor or Kata Containers
-tags:
-  - scaling
-  - scheduling
-  - runtime class
-  - security
 ---
 
 # Use a runtime class for sandboxed pods

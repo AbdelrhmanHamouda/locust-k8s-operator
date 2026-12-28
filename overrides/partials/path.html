@@ -1,0 +1,4 @@
+{#- Only the section. The page itself follows as the heading. -#}
+<nav class="path" aria-label="Section">
+  {% for item in page.ancestors | reverse %}<span>{{ item.title }}</span>{% endfor %}
+</nav>

@@ -1,12 +1,6 @@
 ---
 title: Monitor test status and health
 description: Track test progress, phase transitions, conditions, and pod health using kubectl
-tags:
-  - observability
-  - monitoring
-  - status
-  - health checks
-  - ci/cd
 ---
 
 # Monitor test status and health

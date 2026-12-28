@@ -1,0 +1,260 @@
+/* The home page. Colours, copy buttons, header and footer are in site.css. */
+.home{color:var(--text)}
+.home :where(h1,h2,h3,p,ul,li,figure,pre){margin:0;padding:0;list-style:none}
+.md-main__inner:has(>.home){max-width:none;margin:0;padding:0}
+.md-main__inner>.home{width:100%}
+/* On this page there is no menu to keep in reach. */
+@media (min-width:861px){body:has(.home) .md-header{position:static}}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 16px;border-radius:20px;background:var(--btn);color:var(--btn-text);font-size:15px;font-weight:510;letter-spacing:-.011em;transition:background .15s}
+.btn:hover{background:var(--btn-hover)}
+.btn:focus-visible{border-radius:20px}
+
+/* ---------- hero ---------- */
+.hero{position:relative;padding-top:40px}
+.hero>.wrap,.run{z-index:1}.hero>.wrap{position:relative}
+.swarm{position:absolute;z-index:0;top:0;right:0;width:calc(100% - max(48px,(100% - 1344px)/2) - 592px);height:456px;-webkit-mask:linear-gradient(90deg,transparent,#000 24%),linear-gradient(transparent,#000 84px);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 24%) intersect,linear-gradient(transparent,#000 84px);pointer-events:none}
+.swarm>*{position:absolute;inset:0;width:100%;height:100%}
+.js .swarm:not(.flat) svg{display:none}
+.swarm svg{fill:none;stroke:var(--text)}.swarm .y{stroke:var(--swarm);stroke-width:1.4}
+/* Weight and tracking are set by eye: Inter 4 with optical size runs lighter and tighter than Inter 3 */
+.home h1{font-size:56px;line-height:58px;font-weight:550;letter-spacing:-.018em;text-wrap:balance;max-width:13em}
+.lead{margin-top:16px;max-width:33em;font-size:17px;line-height:28px;letter-spacing:-.012em;color:var(--sec);text-wrap:pretty}
+.acts{display:flex;align-items:center;gap:12px;margin:24px 0 0 -2px}
+.cmd{display:inline-flex;align-items:center;gap:12px;height:40px;padding:0 14px 0 18px;border-radius:20px;border:1px solid var(--line);background:var(--fill);font:400 13px/20px var(--md-code-font-family);color:var(--mid);transition:background .15s}
+.cmd:hover{background:var(--bar)}
+.cmd:focus-visible{border-radius:20px}
+.cmd .i{color:var(--sec)}
+
+/* ---------- the run ---------- */
+.run{position:relative;max-width:1320px;margin:32px auto 0;--n:var(--scale);--side:440px}
+@media (max-width:1440px){.run{margin:32px 60px 0}}
+.stage{position:relative;display:grid;grid-template-columns:var(--side) 1fr;padding:8px;border-radius:18px;background:var(--code-bg)}
+.stage::before,.view::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(var(--edge),var(--line) 120px);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+.file-h,.view-h{display:flex;align-items:center;height:44px;font-weight:510;font-size:13px;color:var(--mid)}
+.file{position:relative;min-width:0}
+.file-h{justify-content:space-between;padding:0 12px}
+.cp{display:none;place-items:center;width:32px;height:32px;margin-right:-4px;border-radius:8px;color:var(--sec);transition:color .15s,background .15s}
+.js .cp{display:grid}
+.cp:hover{color:var(--text);background:var(--fill)}
+.cp:focus-visible{border-radius:8px;outline-offset:-2px}
+.run .yml{padding:8px 0}
+.run figcaption{max-width:52em;margin:20px 20px 0}
+.run figcaption code{font-family:inherit}
+
+.cl{display:flex;height:22px;font:400 12px/22px var(--md-code-font-family);color:var(--code-text);white-space:pre}
+/* The load is yellow, and so are the arguments that ask for it. The limits that held are green. */
+.cl[data-k=load] :is(.no,.flag,.num){color:var(--ink)}
+.cl[data-k=load] .no{margin-left:-4px;padding:0 4px;border-radius:2px;background:linear-gradient(var(--swarm),var(--swarm)) 0 50%/100% 18px no-repeat}
+.cl:is([data-k=p95],[data-k=fail]) :is(.l,.s,.num){color:var(--green)}
+/* The load bar and the two limits stand at the height of their lines in the file, so a straight hairline joins the two. */
+.file .cl{padding-left:12px}
+.file .cl:focus-visible{outline-offset:-2px}
+.file .cl[data-k]::after{content:"";flex:1;height:1px;margin:11px 0 0 12px;background:var(--wire)}
+.load::before,.out .lim::before{content:"";position:absolute;height:1px;left:-40px;background:var(--wire)}
+.load::before{top:16px;width:calc(40px + var(--from)/var(--n)*100%)}
+.out .lim::before{top:11px;width:32px}
+
+.view{position:relative;border-radius:12px;background:linear-gradient(160deg,var(--p3),var(--p2) 45%);min-width:0}
+.view-h{padding:0 40px}
+.view-b{padding:36px 40px 24px}
+.chart{position:relative}
+.axis{position:relative;height:20px;font:400 12px/16px var(--md-code-font-family);color:var(--sec)}
+.axis span{position:absolute;left:calc(var(--t)/var(--n)*100%);padding-left:6px}
+.grid{position:absolute;inset:0 0 auto 0;height:362px;-webkit-mask:linear-gradient(#000 50%,transparent);mask:linear-gradient(#000 50%,transparent)}
+.grid i{position:absolute;top:0;bottom:0;width:1px;left:calc(var(--t)/var(--n)*100%);background:var(--line-soft)}
+.rows{position:relative;display:grid;gap:18px;padding-top:11px}
+.row{position:relative;height:32px}
+.bar{position:absolute;inset:0 calc(100% - var(--e)/var(--n)*100%) 0 calc(var(--s)/var(--n)*100%);display:flex;justify-content:space-between;align-items:center;padding:0 10px;border-radius:6px;background:var(--bar);box-shadow:inset 0 0 0 1px var(--bar-line);font:400 12px/16px var(--md-code-font-family);color:var(--mid)}
+.bar .d{color:var(--sec)}
+.row:first-child .bar{padding-right:16px}
+.load{height:86px}
+.load .bar{bottom:auto;height:32px;background:var(--swarm);box-shadow:inset 0 0 0 1px var(--rim);color:var(--ink)}
+.load .bar .d{color:var(--ink)}
+.users{position:absolute;inset:40px 0 0}
+/* ten users, two more in each second, as the file asks for */
+.users i{position:absolute;top:calc(var(--i)*5px);height:1px;left:calc((var(--from) + var(--j))/var(--n)*100%);right:calc(100% - var(--to)/var(--n)*100%);background:var(--swarm);box-shadow:0 1px 0 color-mix(in srgb,var(--rim) 55%,transparent)}
+
+/* the calm end: two limits, and the verdict at the foot of the line that comes down from the end of the LocustTest */
+.out{position:relative;display:flex;margin-top:51px;min-height:65px}
+.lims{width:384px;flex:none}
+/* A limit, to scale: the mark stands at two thirds, in the passed run and in the failed one */
+.lim{position:relative;display:grid;grid-template-columns:56px 1fr;align-items:center;height:22px;font:400 12px/16px var(--md-code-font-family);color:var(--sec)}
+.ln{position:relative;height:1px;background:var(--line)}
+.ln i{position:absolute;top:0;left:0;height:1px;width:calc(var(--v)*66.6667%);background:currentColor}
+.ln .m::after{content:"";position:absolute;right:-3px;top:-3px;width:7px;height:7px;border-radius:50%;background:currentColor}
+.ln .t{left:66.6667%;top:-6px;width:1px;height:13px;background:var(--mid)}
+.ln span{position:absolute;left:66.6667%;bottom:1px;padding-left:8px;color:var(--mid)}
+.fin{position:absolute;top:-3px;right:calc(100% - var(--end)/var(--n)*100% - 7.5px);text-align:right;font-size:13px;line-height:20px;color:var(--sec);font-variant-numeric:tabular-nums}
+.fin b{display:flex;justify-content:flex-end;align-items:center;gap:8px;height:28px;font-weight:510;color:var(--text)}
+.fin span{display:block}
+.end{position:absolute;top:47px;height:324px;left:calc(var(--end)/var(--n)*100%);width:1px;margin-left:-1px;background:var(--green)}
+.end::before{content:"";position:absolute;left:-3px;top:-3px;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px var(--bar)}
+
+/* cause and effect: point at a line of the file, or at what it causes, and both come to the front */
+.file .cl,.row,.lim,.fin,.end{transition:opacity .2s}
+.file .cl::after,.load::before,.out .lim::before{transition:background .2s}
+.run[data-on] :is(.file .cl,.row,.lim,.fin,.end):not(.on){opacity:.3}
+.run .on.cl::after,.run .on::before{background:currentColor}
+.run .on.load,.run .on.cl[data-k=load]{color:var(--ring)}
+.run .on.lim::before,.run .on.cl:is([data-k=p95],[data-k=fail])::after{background:var(--green)}
+
+/* ---------- the run draws itself once, in the order in which it happened ---------- */
+.wait :is(.bar,.users i,.ln){clip-path:inset(-40px 100% -40px -8px)}
+.wait .end{clip-path:inset(-8px -8px 100% -8px)}
+.wait .fin{opacity:0}
+.draw .bar{animation:grow .6s cubic-bezier(.22,1,.36,1) var(--w,0s) both}
+.draw .row:nth-child(2) .bar{--w:.12s}.draw .row:nth-child(3) .bar,.draw .row:nth-child(4) .bar{--w:.24s}.draw .load .bar{--w:.38s}
+.draw .users i{animation:grow .5s cubic-bezier(.22,1,.36,1) calc(.42s + var(--j)*.06s) both}
+.draw .ln{animation:grow .4s cubic-bezier(.22,1,.36,1) .85s both}
+.draw .lim+.lim .ln{animation-delay:.95s}
+.draw .end{animation:drop .3s cubic-bezier(.22,1,.36,1) 1.05s both}
+.draw .fin{animation:show .3s ease-out 1.3s both}
+@keyframes grow{from{clip-path:inset(-40px 100% -40px -8px)}to{clip-path:inset(-40px -8px -40px -8px)}}
+@keyframes drop{from{clip-path:inset(-8px -8px 100% -8px)}to{clip-path:inset(-8px -8px 0 -8px)}}
+@keyframes show{from{opacity:0}}
+
+/* ---------- sections ---------- */
+.home section+section{padding-top:104px}
+.home h2{font-size:28px;line-height:36px;font-weight:550;letter-spacing:-.012em;text-wrap:balance}
+.home h2 span{display:block;color:var(--sec)}
+.home h2 code{font-family:inherit}
+.cap{font-size:17px;line-height:26px;font-weight:450;letter-spacing:-.012em;color:var(--sec);text-wrap:pretty}
+.cap b{font-weight:510;color:var(--text)}
+.more{display:inline-flex;align-items:center;gap:6px;color:var(--sec);transition:color .15s}
+.more:hover{color:var(--text)}
+.more:hover{text-underline-offset:4px;text-decoration:underline}
+.box{position:relative;max-width:1320px;margin:32px auto 0;border-radius:12px}
+.box::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--line);pointer-events:none}
+@media (max-width:1440px){.box{margin:32px 60px 0}}
+
+/* the failed run */
+.reason{display:grid;grid-template-columns:1fr 560px;gap:72px;align-items:center}
+.reason .cap{margin-top:16px;max-width:31em}.reason .cap+.cap{margin-top:12px}
+.miss :is(.l,.num){color:var(--red)}
+
+.sheet{border-radius:12px;background:var(--code-bg);box-shadow:inset 0 0 0 1px var(--line);padding:12px 0}
+.yml{scrollbar-width:thin;scrollbar-color:var(--wire) transparent}
+.yml:focus-visible{border-radius:8px}
+.sheet .cl{padding-left:18px}
+
+/* pipeline */
+.pair{display:grid;grid-template-columns:3fr 2fr}
+.cell{min-width:0;padding:22px 20px 24px}
+.cell+.cell{border-left:1px solid var(--line)}
+.cell .cap{margin-top:14px;font-size:15px;line-height:24px;letter-spacing:-.009em}
+.cell .more{margin-left:8px;color:var(--text)}
+.more .i{color:var(--sec)}
+.cell{display:flex;flex-direction:column}
+.cell .cap{margin-top:auto;padding-top:14px}
+.cell.shell{padding:0}
+.shell .file-h{padding:0 16px 0 20px;border-bottom:1px solid var(--line);border-radius:12px 0 0;background:var(--code-bg)}
+.term{padding:14px 20px 16px;border-bottom:1px solid var(--line);background:var(--code-bg);font:400 13px/24px var(--md-code-font-family);color:var(--code-text)}
+.term p{white-space:pre-wrap;overflow-wrap:anywhere;padding-left:2ch;text-indent:-2ch}
+.term :is(.prompt,.said){color:var(--code-dim)}
+.term .flag{white-space:nowrap}
+.term .said{padding-left:0;text-indent:0;margin-bottom:8px}
+.shell .cap{margin:0;padding:18px 20px 22px}
+.exit{font-size:14px;line-height:20px;font-weight:510}
+.exit li{display:flex;align-items:center;gap:10px;height:32px}
+.exit code{margin-left:auto;font-size:13px;font-weight:400;color:var(--sec)}
+
+/* trust */
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:32px;margin-top:32px;font-size:15px;line-height:24px;letter-spacing:-.009em}
+.facts li{display:flex;flex-direction:column;align-items:flex-start;padding-top:14px;border-top:1px solid var(--line)}
+.facts h3{font-size:15px;line-height:24px;font-weight:510;letter-spacing:-.009em}
+.facts p{margin:4px 0 12px;color:var(--sec);text-wrap:pretty}
+.facts .more{margin-top:auto;color:var(--text)}
+.facts.three{grid-template-columns:repeat(3,1fr)}
+.add{margin-top:28px;font-size:13px;color:var(--sec)}
+.add a{color:var(--mid);text-decoration:underline;text-decoration-color:var(--wire);text-underline-offset:4px}
+.add a:hover{color:var(--text)}
+
+/* ---------- 1024 ---------- */
+@media (max-width:1180px){
+  .run{--side:400px}
+  .run .cl{font-size:11px}
+  .view-h{padding:0 24px}
+  .view-b{padding:36px 24px 20px}
+  .load::before,.out .lim::before{left:-24px}
+  .load::before{width:calc(24px + var(--from)/var(--n)*100%)}
+  .out .lim::before{width:16px}
+  .out{display:block}
+  .end{height:383px}
+  .fin{position:relative;top:0;right:auto;margin:12px calc(100% - var(--end)/var(--n)*100% - 7.5px) 0 0}
+  .reason{grid-template-columns:1fr 440px;gap:40px}
+  .facts{gap:24px}
+  .pair{grid-template-columns:2fr 1fr}
+}
+
+/* ---------- phone ---------- */
+@media (max-width:860px){
+  .hero{padding-top:32px}
+  .swarm{position:relative;order:2;width:auto;height:208px;margin:4px 0 -36px;-webkit-mask:linear-gradient(transparent,#000 64px,#000 164px,transparent 184px);mask:linear-gradient(transparent,#000 64px,#000 164px,transparent 184px)}
+  .hero{display:flex;flex-direction:column}
+  .run{order:3}
+  .home h1{font-size:40px;line-height:44px}
+  .lead{margin-top:16px;font-size:17px;line-height:26px}
+  .acts{flex-direction:column;align-items:stretch;margin:24px 0 0}
+  .btn,.cmd{height:44px;border-radius:22px}
+  .cmd{justify-content:space-between}
+
+  .run{display:flex;flex-direction:column;margin:0 12px;--n:var(--end)}
+  .stage{display:contents}
+  .stage::before{display:none}
+  .view{order:1}
+  .view-h{padding:0 16px}
+  .view-b{padding:12px 16px 24px}
+  .axis span{padding-left:0;transform:translateX(-50%)}
+  .axis span:first-child{transform:none}
+  .grid{top:20px;height:288px;-webkit-mask:linear-gradient(#000 60%,transparent);mask:linear-gradient(#000 60%,transparent)}
+  .grid i:nth-child(even){display:none}
+  .rows{gap:8px;padding-top:12px}
+  .row{height:36px}
+  .bar,.load .bar,.row:first-child .bar{position:static;height:20px;padding:0;background:none;box-shadow:none;align-items:center}
+  .bar span{position:relative;background:var(--p2);padding-right:8px}
+  .bar .d{padding:0 0 0 8px;margin-right:12px}
+  .bar::before{content:"";position:absolute;top:24px;height:12px;left:calc(var(--s)/var(--n)*100%);right:calc(100% - var(--e)/var(--n)*100%);border-radius:4px;background:var(--bar);box-shadow:inset 0 0 0 1px var(--bar-line)}
+  .load{height:90px}
+  .load .bar::before{background:var(--swarm);box-shadow:inset 0 0 0 1px var(--rim)}
+  .load .bar,.load .bar .d{color:var(--text)}
+  .load::before,.out .lim::before,.file .cl::after{display:none}
+  .users{inset:44px 0 0}
+  .lims{width:auto}
+  .out{margin-top:20px}
+  .end{top:62px;height:322px}
+  .end::before{box-shadow:0 0 0 3px var(--p2)}
+  .out .lims{padding-right:24px}
+  .fin{margin:16px 0 0;text-align:left}
+  .fin b{justify-content:space-between;margin-right:-7.5px}
+  .fin span{display:inline}
+  .file{order:2;margin:12px 0 0;border-radius:12px;background:var(--code-bg);box-shadow:inset 0 0 0 1px var(--line)}
+  .file-h{padding:0 16px}
+  .cp{width:40px;height:40px;margin-right:-12px}
+  .run .yml{padding:0 0 12px}
+  .run .cl{font-size:11.5px}
+  .cl{height:20px;line-height:20px}
+  .run figcaption{order:3;margin:20px 12px 0}
+
+  .home section+section{padding-top:80px}
+  .home h2{font-size:26px;line-height:32px}
+  .cap{font-size:17px;line-height:26px}
+  .box{margin:32px 12px 0}
+  .reason{display:block}.reason .sheet{margin:32px -12px 0}
+  .sheet{padding:12px 0}
+  .yml{overflow-x:auto;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 20px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 20px),transparent)}
+  .yml .cl{width:max-content;min-width:100%;padding:0 32px 0 16px}
+  .pair{grid-template-columns:1fr}
+  .cell{padding:16px 16px 20px}
+  .cell+.cell{border-left:0;border-top:1px solid var(--line)}
+  .cell .more{margin-left:0}
+  .shell .file-h{border-radius:12px 12px 0 0;padding:0 16px}
+  .term{padding:12px 16px 14px;font-size:12px;line-height:20px}
+  .shell .cap{padding:16px 16px 20px}
+  .facts{display:block;margin-top:32px}
+  .facts li{display:grid;grid-template-columns:1fr auto;column-gap:16px;padding:14px 0}
+  .facts li:last-child{border-bottom:1px solid var(--line)}
+  .facts p{grid-row:2;grid-column:1;margin:0}
+  .facts .more{grid-row:1/3;grid-column:2;align-self:center;padding:14px 0 14px 28px}
+  .facts .more span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}

@@ -1,11 +1,6 @@
 ---
 title: Security Best Practices
 description: RBAC configuration, secret management, and security hardening for the Locust Kubernetes Operator
-tags:
-  - security
-  - rbac
-  - secrets
-  - guide
 ---
 
 # Security Best Practices

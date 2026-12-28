@@ -1,10 +1,6 @@
 ---
 title: Use node affinity for dedicated test nodes
 description: Target specific nodes using labels and affinity rules
-tags:
-  - scaling
-  - scheduling
-  - node affinity
 ---
 
 # Use node affinity for dedicated test nodes

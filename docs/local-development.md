@@ -172,15 +172,15 @@ make uninstall
 
 ## Writing Documentation
 
-The documentation is in the `docs/` directory and is built with [MkDocs](https://www.mkdocs.org/) and [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/). Each stable release updates the [site](https://abdelrhmanhamouda.github.io/locust-k8s-operator/). CI builds it for every pull request.
+The documentation is in the `docs/` directory and is built with [Zensical](https://zensical.org/). Its settings are in `mkdocs.yml`, and the templates are in `overrides/`. Each stable release updates the [site](https://abdelrhmanhamouda.github.io/locust-k8s-operator/). CI builds it for every pull request.
 
 ```bash
-# Install MkDocs, the theme and the plugins used by mkdocs.yml
+# Install Zensical
 pip install -r docs/requirements.txt
 
 # Serve documentation locally
-mkdocs serve
+zensical serve
 
 # Build documentation as CI does
-mkdocs build --strict
+zensical build --strict
 ```

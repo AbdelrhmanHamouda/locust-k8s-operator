@@ -1,11 +1,6 @@
 ---
 title: Your First Load Test
 description: Learn how distributed load testing works by building a realistic test from scratch
-tags:
-  - tutorial
-  - distributed testing
-  - load testing
-  - beginners
 ---
 
 # Your First Load Test (10 minutes)

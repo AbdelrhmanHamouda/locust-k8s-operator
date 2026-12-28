@@ -46,10 +46,10 @@ test: add integration tests for env injection
 ### Documentation
 
 - API changes are in `docs/api_reference.md`
-- New features are in `docs/features.md` or in the relevant section of `docs/how-to-guides/`
+- New features are in the relevant section of `docs/how-to-guides/`
 - Changes to the Helm chart are in `docs/helm_deploy.md`
 - Breaking changes are noted in the description of the pull request
 
 ## CI Pipeline Checks
 
-The required checks must pass before a pull request can be merged. The [CI test matrix](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md#ci-test-matrix) lists what each one runs. Besides the linter and the tests, CI installs the Helm chart on Kind and builds the documentation with `mkdocs build --strict`. If you change the dependencies, it also scans the operator image with Trivy. That check isn't required.
+The required checks must pass before a pull request can be merged. The [CI test matrix](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md#ci-test-matrix) lists what each one runs. Besides the linter and the tests, CI installs the Helm chart on Kind and builds the documentation with `zensical build --strict`. If you change the dependencies, it also scans the operator image with Trivy. That check isn't required.

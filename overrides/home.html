@@ -1,0 +1,185 @@
+{% extends "main.html" %}
+{% from "partials/icon.html" import icon %}
+
+{#- One line of a code block on this page. The highlighter wraps the keys in "nt". -#}
+{% macro code_line(line, class="", key=none) -%}
+<div class="cl {{ class }}" {% if key %}data-k="{{ key.key }}" tabindex="0" role="group" aria-label="{{ key.label }}"{% endif %}>{{ line }}</div>
+{%- endmacro %}
+
+{#- The code block of index.md with this title, as highlighted lines -#}
+{% macro code_block(title) -%}
+{{ ((page.content | split('<span class="filename">' ~ title ~ '</span>'))[1] | split("<code>"))[1] | split("</code>") | first | trim }}
+{%- endmacro %}
+
+{% macro copy_icons() %}{{ icon("copy", "copy") }}{{ icon("done", "done") }}{% endmacro %}
+
+{% macro more(url, text) -%}
+<a class="more" href="{{ url | url }}"><span>{{ text }}</span>{{ icon("arrow") }}</a>
+{%- endmacro %}
+
+{% block htmltitle %}<title>{{ config.site_name }}: run Locust load tests on Kubernetes</title>{% endblock %}
+
+{% block extrahead %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/home.css' | url }}">
+  <script type="application/ld+json">
+    {{- {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": config.site_name,
+      "description": config.site_description,
+      "url": config.site_url,
+      "image": config.site_url ~ "assets/images/og.png",
+      "thumbnailUrl": config.site_url ~ "assets/images/favicon.png",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "Performance Testing",
+      "operatingSystem": "Kubernetes",
+      "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+      "author": {"@type": "Person", "name": config.site_author, "url": "https://github.com/AbdelrhmanHamouda"},
+      "codeRepository": config.repo_url,
+      "programmingLanguage": "Go",
+      "license": "https://opensource.org/licenses/Apache-2.0",
+      "keywords": ["kubernetes", "locust", "load testing", "performance testing", "operator", "cloud-native", "distributed testing"]
+    } | tojson -}}
+  </script>
+{% endblock %}
+
+{% block site_nav %}
+  <div class="md-sidebar md-sidebar--primary only-menu" data-md-component="sidebar" data-md-type="navigation">
+    <div class="md-sidebar__scrollwrap"><div class="md-sidebar__inner">{% include "partials/nav.html" %}</div></div>
+  </div>
+{% endblock %}
+
+{% block container %}
+{% set run = page.meta.run %}
+{% set load = run.load %}
+{% set whole = run.bars | first %}
+<div class="home">
+<a id="__skip" tabindex="-1"></a>
+<section class="hero">
+  <div class="swarm" id="swarm" aria-hidden="true">{% include "partials/swarm.html" %}</div>
+  <div class="wrap">
+    <h1>Run Locust load tests on Kubernetes</h1>
+    <p class="lead">Describe the test and its limits in a custom resource. The operator runs it in the cluster and fails the test if a limit was missed, so it can serve as a quality gate in a pipeline.</p>
+    <div class="acts">
+      <a class="btn" href="{{ 'getting_started/' | url }}">Get started</a>
+      <button class="cmd" type="button" data-clipboard-target="#install" aria-label="Copy the two install commands">helm install locust-operator …{{ copy_icons() }}</button>
+      <pre id="install" hidden>{{ code_block("Install") }}</pre>
+    </div>
+  </div>
+
+  <figure class="run" id="run" aria-label="Recorded run of the test checkout, {{ run.date }}" style="--scale:{{ run.scale }};--end:{{ whole.to }};--from:{{ load.from }};--to:{{ load.to }}">
+    <div class="stage">
+      <div class="file">
+        <div class="file-h">checkout.yaml<button class="cp" type="button" data-clipboard-target="#file" aria-label="Copy checkout.yaml">{{ copy_icons() }}</button></div>
+        <pre id="file" hidden>{{ code_block("checkout.yaml") }}</pre>
+        <div class="yml highlight language-yaml" role="region" aria-label="checkout.yaml">
+          {%- for line in code_block("checkout.yaml") | lines %}
+            {%- set found = namespace(key=none) %}
+            {%- for key in run.lines if key.has in line %}{% set found.key = key %}{% endfor %}
+            {{- code_line(line, "", found.key) }}
+          {%- endfor -%}
+        </div>
+      </div>
+      <div class="view">
+        <div class="view-h">Recorded run, {{ run.date }}</div>
+        <div class="view-b">
+          <div class="chart">
+            <div class="grid" aria-hidden="true">{% for t in range(0, whole.to | int, 5) %}<i style="--t:{{ t }}"></i>{% endfor %}</div>
+            <div class="axis" aria-hidden="true">{% for t in range(0, whole.to | int, 10) %}<span style="--t:{{ t }}">{{ t }}s</span>{% endfor %}</div>
+            <div class="rows">
+              {% for bar in run.bars %}
+                <div class="row"><div class="bar" style="--s:{{ bar.from }};--e:{{ bar.to }}"><span class="n">{{ bar.name }}</span><span class="d">{{ (bar.to - bar.from) | round(1) }}s</span></div></div>
+              {% endfor %}
+              <div class="row load" data-k="load">
+                <div class="bar" style="--s:{{ load.from }};--e:{{ load.to }}"><span class="n">load</span><span class="d">{{ (load.to - load.from) | round(1) }}s</span></div>
+                <div class="users" role="img" aria-label="Ten users, two more in each second, as configured">{% for i in range(load.users) %}<i style="--i:{{ i }};--j:{{ i // load.spawn_rate }}"></i>{% endfor %}</div>
+              </div>
+            </div>
+            <div class="end" aria-hidden="true"></div>
+            <div class="out">
+              <div class="lims">
+                {% for limit in run.limits %}
+                  <div class="lim" data-k="{{ limit.key }}" role="img" aria-label="{{ limit.label }}"><span>{{ limit.name }}</span><div class="ln"><i class="t"></i><span>{{ limit.limit }}</span><i class="m ok" style="--v:{{ limit.measured / limit.of }}"></i></div></div>
+                {% endfor %}
+              </div>
+              <p class="fin"><b>Succeeded{{ icon("ok", "ok") }}</b>{% for part in run.message %}<span>{{ part }}</span> {% endfor %}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption class="cap"><b>Manage only the <code>LocustTest</code>.</b> The operator creates the Jobs for the master and the workers and the Service between them, and follows the test until it’s done.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="used">
+  <div class="wrap">
+    <h2 id="used">Used in public repositories of Red Hat, SAS and Microsoft. <span>More than 97,000 image pulls since 2022.</span></h2>
+    <ul class="facts three">
+      <li><h3>Red Hat</h3><p>The performance team tests Red Hat Developer Hub with it.</p>{{ more("https://github.com/redhat-performance/backstage-performance/blob/710a46100e9abfddd2e7e1b1a50a347943358d92/Makefile#L192-L205", "backstage-performance") }}</li>
+      <li><h3>SAS</h3><p>Validation scenarios for SAS Viya run on it.</p>{{ more("https://github.com/sassoftware/sas-validation-scenarios/blob/645b92ef18328c1e31055f26c43a61d25901e6a5/documentation/GETTING-STARTED-WITH-LOCUST-ON-KUBERNETES.md", "sas-validation-scenarios") }}</li>
+      <li><h3>Microsoft</h3><p>The experiments of a research paper on autonomic computing use it to generate load.</p>{{ more("https://github.com/microsoft/ACV/blob/aa5f007fd03bf8584a8273316e989507b973c8f3/self_managing_systems/microservice/paper_artifact_arXiv_2407_14402/scripts/setup.sh#L22-L31", "ACV") }}</li>
+    </ul>
+    <p class="add">Using it too? Add a line to <a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/ADOPTERS.md">ADOPTERS.md</a>.</p>
+  </div>
+</section>
+
+<section aria-labelledby="why">
+  <div class="wrap reason">
+    <div>
+      <h2 id="why">The status explains why a test failed</h2>
+      <p class="cap">If a limit was missed, the operator writes the numbers and the reason to the CR. Both are still there after the pods are gone.</p>
+      <p class="cap">This is the same test as above, against a version of the service that takes {{ page.meta.failed.answer }} to answer.</p>
+    </div>
+    <div class="sheet"><div class="yml highlight language-yaml" role="region" aria-label="Status of the failed test">
+      {%- for line in code_block("Status of the failed test") | lines %}
+        {{- code_line(line, "miss" if ">phase<" in line or ">message<" in line else "") }}
+      {%- endfor -%}
+    </div></div>
+  </div>
+</section>
+
+<section aria-labelledby="ci">
+  <div class="wrap"><h2 id="ci">Use it in any pipeline. <span>All it needs is <code>kubectl</code> and access to the cluster.</span></h2></div>
+  <div class="box pair">
+    <div class="cell shell">
+      <div class="file-h">shell<button class="cp" type="button" data-clipboard-target="#commands" aria-label="Copy the three commands">{{ copy_icons() }}</button></div>
+      <pre id="commands" hidden>{{ code_block("shell") }}</pre>
+      <div class="term highlight language-bash">
+        {% for line in code_block("shell") | lines %}
+          <p><span class="prompt" aria-hidden="true">$ </span><span class="line">{{ line }}</span></p>
+          {% if run.output[loop.index0] %}<p class="said">{{ run.output[loop.index0] }}</p>{% endif %}
+        {% endfor %}
+      </div>
+      <p class="cap">Apply the test, wait until it completes, then check the phase. {{ more("tutorials/ci-cd-integration/", "Run in CI") }}</p>
+    </div>
+    <div class="cell">
+      <ul class="exit">
+        <li>{{ icon("ok", "ok") }}Succeeded<code>exit 0</code></li>
+        <li>{{ icon("no", "bad") }}Failed<code>exit 1</code></li>
+      </ul>
+      <p class="cap">If a limit was missed, the last command fails. The pipeline stops there, and the slow version never reaches production.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="trust">
+  <div class="wrap">
+    <h2 id="trust">Verify the operator before installing it. <span>It runs inside the cluster, so each release comes with what is needed to check it first.</span></h2>
+    <ul class="facts">
+      <li><h3>Build provenance</h3><p>An attestation shows which workflow and tag the image was built from.</p>{{ more("security/#verify-the-operator-image-and-chart", "Verify the image") }}</li>
+      <li><h3>Signed chart</h3><p>The OCI chart is signed with cosign. Verify it with a single command.</p>{{ more("security/#verify-the-operator-image-and-chart", "Verify the chart") }}</li>
+      <li><h3>SBOM</h3><p>Each release lists everything inside the image, in SPDX and CycloneDX format.</p>{{ more(config.repo_url ~ "/releases", "See the releases") }}</li>
+      <li><h3>End-to-end tests</h3><p>Before a change is merged, the operator is installed and tested on a Kubernetes cluster.</p>{{ more(config.repo_url ~ "/actions", "See the test runs") }}</li>
+    </ul>
+  </div>
+</section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  <script src="{{ 'assets/javascripts/home.js' | url }}"></script>
+  <script src="{{ 'assets/javascripts/swarm.js' | url }}"></script>
+{% endblock %}

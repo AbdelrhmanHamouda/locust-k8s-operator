@@ -1,11 +1,6 @@
 ---
 title: "Locust on Kubernetes: a practical guide"
 description: How to run distributed Locust load tests on Kubernetes - how master and workers fit together, manifests vs Helm chart vs operator, a full walkthrough, CI usage, scaling and results.
-tags:
-  - guide
-  - kubernetes
-  - distributed testing
-  - getting started
 ---
 
 # Locust on Kubernetes: a practical guide

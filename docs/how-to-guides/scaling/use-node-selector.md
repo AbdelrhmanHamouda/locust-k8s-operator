@@ -1,10 +1,6 @@
 ---
 title: Use node selector for simple node targeting
 description: Target nodes using simple label matching
-tags:
-  - scaling
-  - scheduling
-  - node selector
 ---
 
 # Use node selector for simple node targeting
