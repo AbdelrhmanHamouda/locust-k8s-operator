@@ -5,7 +5,7 @@ description: What changes with each version of the Locust Kubernetes Operator, w
 
 # Upgrade notes
 
-Read the notes of every version between the installed one and the new one, then [upgrade the chart](helm_deploy.md#upgrading-the-chart).
+Read the notes of every version between the installed one and the new one, then [upgrade the chart](helm_deploy.md#upgrading-the-chart), or [the bundle](olm.md#upgrade) if the operator was installed with OLM.
 
 - [v2.3 → v2.4](#v23-v24-test-lifecycle): a deleted Job now fails its test, and old Helm values take effect again
 - [v2.2 → v2.2.2](#v22-v222-webhook-default-flip): the webhooks are off by default

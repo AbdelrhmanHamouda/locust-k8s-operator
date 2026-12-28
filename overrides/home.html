@@ -63,6 +63,7 @@
     <p class="lead">Describe the test and its limits in a custom resource. The operator runs it in the cluster and fails the test if a limit was missed, so it can serve as a quality gate in a pipeline.</p>
     <div class="acts">
       <a class="btn" href="{{ 'getting_started/' | url }}">Get started</a>
+      <a class="btn alt" href="{{ 'agents/' | url }}">Get started with an agent</a>
       <button class="cmd" type="button" data-clipboard-target="#install" aria-label="Copy the two install commands">helm install locust-operator …{{ copy_icons() }}</button>
       <pre id="install" hidden>{{ code_block("Install") }}</pre>
     </div>

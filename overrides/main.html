@@ -35,6 +35,9 @@
   <meta name="twitter:title" content="{{ og_title | striptags | e }}">
   <meta name="twitter:description" content="{{ og_description | e }}">
   <meta name="twitter:image" content="{{ og_image }}">
+  {%- if page and page.markdown_url %}
+  <link rel="alternate" type="text/markdown" title="This page as Markdown" href="{{ page.markdown_url | url }}">
+  {%- endif %}
   <link rel="icon" type="image/png" sizes="32x32" href="{{ 'assets/images/favicon-32.png' | url }}">
   <link rel="preload" href="{{ 'assets/fonts/inter.woff2' | url }}" as="font" type="font/woff2" crossorigin>
   {#- Runs before anything is drawn. Until the body exists, site.css takes the

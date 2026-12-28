@@ -5,7 +5,15 @@ description: Everything an AI agent needs to run a Locust load test on Kubernete
 
 # For AI agents
 
-This page is for an AI agent that runs a load test on Kubernetes for somebody. It covers the whole way from the installation to the result, and links to the details.
+An AI agent with access to a cluster can install the operator, write the test, run it and report the result. Fill in this prompt and give it to the agent:
+
+```text title="Prompt"
+Read https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md and follow it.
+Load test <address of the service> with <number> users for <minutes> minutes.
+The test passes if p95 stays below <milliseconds> ms and at most 1% of the requests fail.
+```
+
+The rest of this page is written for the agent. It covers the whole way from the installation to the result, and links to the details.
 
 ## Settle this first
 

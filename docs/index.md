@@ -110,6 +110,7 @@ status:
 ## Where to go next
 
 - [Quick start](getting_started/index.md): the first test in five minutes
+- [For AI agents](agents.md): the whole way from the installation to the result, on one page
 - [Run in CI](tutorials/ci-cd-integration.md): a complete pipeline
 - [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md): all limits, and how they are measured
 - [API reference](api_reference.md): every field of the `LocustTest`

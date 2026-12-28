@@ -42,7 +42,7 @@ operator-sdk run bundle "$BUNDLE_IMG" \
   --timeout 5m
 ```
 
-For a registry without TLS, add `--use-http`. For one that needs a login or has no trusted certificate, see `operator-sdk run bundle --help`.
+For a registry without TLS, add `--use-http`, here and to the commands `opm render` and `run bundle-upgrade` below. For one that needs a login or has no trusted certificate, see `operator-sdk run bundle --help`.
 
 ### For production, create a catalogue
 
@@ -114,7 +114,7 @@ kubectl get pods -n operators -l app.kubernetes.io/name=locust-k8s-operator
 
 ## Change settings
 
-The settings are environment variables of the operator. Set them in the Subscription, which also keeps them through upgrades. This example changes the memory limit of the Locust pods:
+The settings are environment variables of the operator. Set them in the Subscription, which also keeps them through upgrades. This example changes the memory limit of the Locust containers:
 
 ```bash
 SUBSCRIPTION=$(kubectl get subscriptions.operators.coreos.com -n operators \
@@ -126,7 +126,7 @@ kubectl patch subscriptions.operators.coreos.com "$SUBSCRIPTION" -n operators --
 
 The command replaces the whole list, so always pass all settings that differ from the defaults. OLM then restarts the operator. Tests that already exist keep their old settings.
 
-By default, Locust requests 250m CPU and 128Mi of memory, and its limits are 1 CPU and 1Gi. To set a limit below the request, lower the request too, or the tests fail.
+By default, Locust requests 250m CPU and 128Mi of memory, and its limits are 1 CPU and 1Gi. To set a limit below the request, lower the request too, or the tests fail. The metrics exporter next to the master has settings of its own, which start with `METRICS_EXPORTER_`.
 
 [Environment variables of the operator](reference/helm-values.md#environment-variables) lists all of them, each with the Helm value that describes it.
 
@@ -136,10 +136,11 @@ By default, Locust requests 250m CPU and 128Mi of memory, and its limits are 1 C
 - The operator always handles the tests in all namespaces.
 - The [metrics of the operator](metrics_and_dashboards.md#operator-metrics) are on, with HTTPS on port 8443.
 - The chart's monitors and OpenTelemetry Collector aren't included. A monitor can be [created by hand](metrics_and_dashboards.md#without-the-chart).
+- The bundle adds the ClusterRoles `locust-k8s-operator-locusttest-admin-role`, `-editor-role` and `-viewer-role`. They only cover LocustTests. People who also read the logs of a test need [the Roles on the Security page](security.md#user-rbac-for-test-creators).
 
 ## Upgrade
 
-Read the [upgrade notes](migration.md) of the new version first. Build and push its bundle image [as above](#install), then run:
+Read the [upgrade notes](migration.md) of the new version first. What they say about Helm and values files doesn't apply here. Build and push its bundle image [as above](#install), then run:
 
 ```bash
 operator-sdk run bundle-upgrade "$BUNDLE_IMG" --namespace operators --timeout 5m
@@ -166,7 +167,13 @@ If the operator comes from a permanent catalogue, don't run this command, becaus
     operator-sdk cleanup locust-k8s-operator --namespace operators
     ```
 
-    If it came from a permanent catalogue, follow [OLM's instructions](https://olm.operatorframework.io/docs/tasks/uninstall-operator/) instead, because `cleanup` deletes the catalogue too. Then delete the CRD with `kubectl delete crd locusttests.locust.io`.
+    If it came from a permanent catalogue, run these commands instead, because `cleanup` deletes the catalogue too:
+
+    ```bash
+    kubectl delete subscriptions.operators.coreos.com locust-k8s-operator -n operators
+    kubectl delete csv locust-k8s-operator.v2.4.0 -n operators
+    kubectl delete crd locusttests.locust.io
+    ```
 
 3. Delete what is left:
 

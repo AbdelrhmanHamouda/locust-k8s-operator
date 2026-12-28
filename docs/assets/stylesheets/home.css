@@ -9,6 +9,8 @@
 .btn{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 16px;border-radius:20px;background:var(--btn);color:var(--btn-text);font-size:15px;font-weight:510;letter-spacing:-.011em;transition:background .15s}
 .btn:hover{background:var(--btn-hover)}
 .btn:focus-visible{border-radius:20px}
+.btn.alt{background:var(--fill);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.btn.alt:hover{background:var(--bar)}
 
 /* Code on this page is quiet, so that the yellow load and the verdict stand out. */
 .home{--code-bg:var(--p1)}
