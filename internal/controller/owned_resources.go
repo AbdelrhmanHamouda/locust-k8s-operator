@@ -157,8 +157,8 @@ func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.L
 	}
 
 	service := resources.BuildMasterService(lt, r.Config)
-	if job := obs.master.job; job != nil && job.Spec.Template.Labels[resources.LabelTestUID] == "" {
-		// Operators before 2.4 did not set this label on the master pod
+	if job := obs.master.job; job != nil && job.Spec.Template.Labels[resources.LabelTestUID] != string(lt.UID) {
+		// Operators before 2.4 did not set this label on the master pod, but the user could
 		delete(service.Spec.Selector, resources.LabelTestUID)
 	}
 	if obs.worker.job != nil {
@@ -244,8 +244,9 @@ func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locu
 	}
 
 	service, blocked, err := createOwned(ctx, r, lt, kindService, desired, &corev1.Service{})
-	if blocked != nil && blocked.reason == locustv2.ReasonResourceInvalid && desired.Spec.ClusterIP != "" {
-		// Another Service can have the IP by now
+	if blocked != nil && desired.Spec.ClusterIP != "" &&
+		(blocked.reason == locustv2.ReasonResourceInvalid || blocked.reason == locustv2.ReasonResourceForbidden) {
+		// Another Service can have the IP by now, or a policy does not allow to choose it
 		desired.Spec.ClusterIP = ""
 		service, blocked, err = createOwned(ctx, r, lt, kindService, desired, &corev1.Service{})
 	}

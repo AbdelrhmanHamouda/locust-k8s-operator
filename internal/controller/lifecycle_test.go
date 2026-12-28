@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -37,6 +38,7 @@ import (
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -298,16 +300,48 @@ func TestReconcile_ServiceIsCreatedAgain(t *testing.T) {
 func TestReconcile_ServiceOfOlderOperatorIsCreatedAgain(t *testing.T) {
 	lt := testInPhase(locustv2.PhaseRunning)
 	owned := ownedResources(t, lt)
-	master := owned[1].(*batchv1.Job)
-	delete(master.Spec.Template.Labels, resources.LabelTestUID)
-	r, _ := newTestReconciler(master, owned[2], lt)
+	for name, setLabel := range map[string]func(map[string]string){
+		"no label":        func(labels map[string]string) { delete(labels, resources.LabelTestUID) },
+		"label of a user": func(labels map[string]string) { labels[resources.LabelTestUID] = "mine" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			master := owned[1].DeepCopyObject().(*batchv1.Job)
+			setLabel(master.Spec.Template.Labels)
+			r, _ := newTestReconciler(master, owned[2], lt)
 
-	_, _, err := reconcileOnce(t, r, lt)
+			_, _, err := reconcileOnce(t, r, lt)
+			require.NoError(t, err)
+			service := &corev1.Service{}
+			require.NoError(t, r.Get(context.Background(), keyOf(owned[0]), service))
+			assert.Equal(t, map[string]string{resources.LabelPodName: "my-test-master"}, service.Spec.Selector)
+			assert.Empty(t, service.Spec.ClusterIP)
+		})
+	}
+}
+
+// The workers know the IP of the deleted Service, but nobody may choose an IP here.
+func TestReconcile_ServiceIsCreatedAgainWithoutItsIP(t *testing.T) {
+	lt := testInPhase(locustv2.PhaseRunning)
+	owned := ownedResources(t, lt)
+	worker := owned[2].(*batchv1.Job)
+	worker.Spec.Template.Spec.HostAliases = []corev1.HostAlias{{IP: "10.0.0.7", Hostnames: []string{"my-test-master"}}}
+	r, _ := newTestReconciler(owned[1], worker, lt)
+	refused := 0
+	r.Client = interceptor.NewClient(r.Client.(client.WithWatch), interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if service, ok := obj.(*corev1.Service); ok && service.Spec.ClusterIP != "" {
+				refused++
+				return apierrors.NewForbidden(schema.GroupResource{Resource: "services"}, service.Name, errors.New("no fixed IPs"))
+			}
+			return c.Create(ctx, obj, opts...)
+		},
+	})
+
+	current, _, err := reconcileOnce(t, r, lt)
 	require.NoError(t, err)
-	service := &corev1.Service{}
-	require.NoError(t, r.Get(context.Background(), keyOf(owned[0]), service))
-	assert.Equal(t, map[string]string{resources.LabelPodName: "my-test-master"}, service.Spec.Selector)
-	assert.Empty(t, service.Spec.ClusterIP)
+	assert.Equal(t, 1, refused)
+	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+	require.NoError(t, r.Get(context.Background(), keyOf(owned[0]), &corev1.Service{}))
 }
 
 // The cache still has the LocustTest from before its deletion, and garbage

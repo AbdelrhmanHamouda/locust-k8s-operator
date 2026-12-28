@@ -138,7 +138,8 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 		const name = "e2e-job-deleted"
 		waitForLoad(name)
 		_, err := kubectl("exec", "-n", testNamespace, "job/"+name+"-master", "--", "python", "-c",
-			"import socket; socket.getaddrinfo('"+name+"-master', 5557)") // fills the DNS cache
+			// Fills the DNS cache. Each of the DNS pods has its own
+			"import socket; [socket.getaddrinfo('"+name+"-master', 5557) for _ in range(30)]")
 		Expect(err).NotTo(HaveOccurred())
 		old := jobFields(name, "{.items[*].metadata.uid}")
 		_, err = kubectl("delete", "locusttest", name, "-n", testNamespace)
