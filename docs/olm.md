@@ -51,7 +51,7 @@ operator-sdk run bundle "$BUNDLE_IMG" \
 If the registry needs a login or has no trusted certificate, see `operator-sdk run bundle --help`.
 
 !!! warning "For production, use a catalogue of your own"
-    `run bundle` creates a temporary catalogue in the cluster and is [meant for testing](https://sdk.operatorframework.io/docs/olm-integration/testing-deployment/). For a lasting installation, add the bundle image to [your own catalogue](https://olm.operatorframework.io/docs/tasks/creating-a-catalog/) and [create a Subscription](https://olm.operatorframework.io/docs/tasks/install-operator-with-olm/).
+    `run bundle` creates a temporary catalogue in the cluster and is [meant for testing](https://sdk.operatorframework.io/docs/olm-integration/testing-deployment/). For a lasting installation, add the bundle image to [your own catalogue](https://olm.operatorframework.io/docs/tasks/creating-a-catalog/) and [create a Subscription](https://olm.operatorframework.io/docs/tasks/install-operator-with-olm/). The package is called `locust-k8s-operator`, its channel `stable`.
 
 ## Check the installation
 
@@ -85,6 +85,8 @@ The command replaces the whole list, so always give all your settings. OLM then 
 | `METRICS_EXPORTER_IMAGE` | `locustPods.metricsExporter.image` |
 | `KAFKA_BOOTSTRAP_SERVERS` | `kafka.bootstrapServers` |
 
+By default, Locust requests 250m CPU and 128Mi of memory, and its limits are 1 CPU and 1Gi. If you set a limit below that, lower the request too, or the tests fail.
+
 The [Helm page](helm_deploy.md#locust-pod-configuration) describes the values. The other variables are in [config.go](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/internal/config/config.go).
 
 ## Differences from the Helm installation
@@ -104,7 +106,7 @@ operator-sdk run bundle-upgrade "$BUNDLE_IMG" --namespace operators --timeout 5m
 
 The Subscription and its settings stay.
 
-If you use your own catalogue, add the new bundle there instead. This command replaces the image of the catalogue with a temporary pod.
+If you use your own catalogue, add the new bundle there instead, with the installed version under `replaces`, such as `locust-k8s-operator.v2.4.0`. This command replaces the image of the catalogue with a temporary pod.
 
 ## Uninstall
 
@@ -123,7 +125,7 @@ If you use your own catalogue, add the new bundle there instead. This command re
     operator-sdk cleanup locust-k8s-operator --namespace operators
     ```
 
-    If you installed it from your own catalogue, follow [OLM's instructions](https://olm.operatorframework.io/docs/tasks/uninstall-operator/) instead, because `cleanup` deletes the catalogue too.
+    If you installed it from your own catalogue, follow [OLM's instructions](https://olm.operatorframework.io/docs/tasks/uninstall-operator/) instead, because `cleanup` deletes the catalogue too. Then delete the CRD with `kubectl delete crd locusttests.locust.io`.
 
 3. Delete what is left:
 
@@ -134,5 +136,7 @@ If you use your own catalogue, add the new bundle there instead. This command re
       locust-k8s-operator-locusttest-editor-role \
       locust-k8s-operator-locusttest-viewer-role \
       locust-k8s-operator-metrics-reader
+    kubectl delete rolebinding -n kube-system --ignore-not-found \
+      locust-k8s-operator-controller-manager-service-auth-reader
     kubectl delete operators.operators.coreos.com locust-k8s-operator.operators --ignore-not-found
     ```
