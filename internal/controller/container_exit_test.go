@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,8 +276,9 @@ func TestReconcile_PodsCannotBeListed(t *testing.T) {
 }
 
 // After the grace period a failed pod ends the test, often before the Job has
-// been marked as failed.
-func TestReconcile_PodFailsBeforeItsJob(t *testing.T) {
+// been marked as failed. Within it, the failed Job does. If Locust ended with an error
+// on the master, that is the result of the test and not a pod failure.
+func TestReconcile_FailedPodEndsTest(t *testing.T) {
 	tests := []struct {
 		name          string
 		master        corev1.ContainerState
@@ -290,6 +292,34 @@ func TestReconcile_PodFailsBeforeItsJob(t *testing.T) {
 			worker:        stillRunning,
 			wantCompleted: "Locust exited with code 1: " + testReason,
 			wantHealth:    msgLocustFailed,
+		},
+		{
+			name:          "master with sys.exit(-1)",
+			master:        exited(255, "Error", ""),
+			worker:        stillRunning,
+			wantCompleted: "Locust exited with code 255",
+			wantHealth:    msgLocustFailed,
+		},
+		{
+			name:          "master killed",
+			master:        exited(137, "Error", ""),
+			worker:        stillRunning,
+			wantCompleted: "Locust exited with code 137 (SIGKILL)",
+			wantHealth:    "Container my-test-master exited with code 137 (SIGKILL)",
+		},
+		{
+			name:          "master terminated",
+			master:        exited(143, "Error", ""),
+			worker:        stillRunning,
+			wantCompleted: "Locust exited with code 143 (SIGTERM)",
+			wantHealth:    "Container my-test-master exited with code 143 (SIGTERM)",
+		},
+		{
+			name:          "master could not be started",
+			master:        exited(127, "ContainerCannotRun", ""),
+			worker:        stillRunning,
+			wantCompleted: "Locust could not be started",
+			wantHealth:    "Container my-test-master could not be started",
 		},
 		{
 			name:          "master out of memory",
@@ -314,26 +344,36 @@ func TestReconcile_PodFailsBeforeItsJob(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			lt := testInPhase(locustv2.PhaseRunning)
-			objs := append(ownedResources(t, lt), lt)
-			for i, state := range []corev1.ContainerState{tt.master, tt.worker} {
-				objs = append(objs, locustPodOf(objs[i+1].(*batchv1.Job), state))
-			}
-			r, recorder := newTestReconciler(objs...)
+		for name, jobsFailed := range map[string]bool{"after the grace period": false, "within it": true} {
+			t.Run(tt.name+" "+name, func(t *testing.T) {
+				lt := testInPhase(locustv2.PhaseRunning)
+				objs := append(ownedResources(t, lt), lt)
+				for i, state := range []corev1.ContainerState{tt.master, tt.worker} {
+					job := objs[i+1].(*batchv1.Job)
+					pod := locustPodOf(job, state)
+					if jobsFailed {
+						pod.CreationTimestamp = metav1.Now()
+						if state.Terminated != nil {
+							failedJob(job)
+						}
+					}
+					objs = append(objs, pod)
+				}
+				r, recorder := newTestReconciler(objs...)
 
-			current, _, err := reconcileOnce(t, r, lt)
-			require.NoError(t, err)
-			assert.Equal(t, locustv2.PhaseFailed, current.Status.Phase)
-			completed := findCondition(current.Status.Conditions, locustv2.ConditionTypeTestCompleted)
-			assert.Contains(t, completed.Message, tt.wantCompleted)
-			healthy := findCondition(current.Status.Conditions, locustv2.ConditionTypePodsHealthy)
-			assert.Contains(t, healthy.Message, tt.wantHealth)
-			assert.Equal(t, tt.wantHealth == msgLocustFailed, healthy.Status == metav1.ConditionTrue)
-			events := collectEvents(recorder)
-			assert.Contains(t, events, "Warning TestFailed Load test execution failed: "+completed.Message)
-			assert.Equal(t, healthy.Status == metav1.ConditionFalse, strings.Contains(strings.Join(events, "\n"), "PodFailure"))
-		})
+				current, _, err := reconcileOnce(t, r, lt)
+				require.NoError(t, err)
+				assert.Equal(t, locustv2.PhaseFailed, current.Status.Phase)
+				completed := findCondition(current.Status.Conditions, locustv2.ConditionTypeTestCompleted)
+				assert.Contains(t, completed.Message, tt.wantCompleted)
+				healthy := findCondition(current.Status.Conditions, locustv2.ConditionTypePodsHealthy)
+				assert.Contains(t, healthy.Message, tt.wantHealth)
+				assert.Equal(t, tt.wantHealth == msgLocustFailed, healthy.Status == metav1.ConditionTrue)
+				events := collectEvents(recorder)
+				assert.Contains(t, events, "Warning TestFailed Load test execution failed: "+completed.Message)
+				assert.Equal(t, healthy.Status == metav1.ConditionFalse, slices.Contains(events, "Warning PodFailure "+healthy.Message))
+			})
+		}
 	}
 }
 

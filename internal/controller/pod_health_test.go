@@ -286,8 +286,7 @@ func TestCheckPodHealth(t *testing.T) {
 }
 
 // The grace period hides failures while pods start. It has no purpose once they all
-// have, or once the test is over. Then the exit code of Locust on the master is the
-// result of the test, and says nothing about the pods.
+// have, or once the test is over.
 func TestCheckPodHealth_GracePeriodEndsEarly(t *testing.T) {
 	lt := testInPhase(locustv2.PhaseRunning)
 	lt.Spec.Worker.Replicas = 2
@@ -302,13 +301,6 @@ func TestCheckPodHealth_GracePeriodEndsEarly(t *testing.T) {
 	ready := func(job *batchv1.Job) corev1.Pod { return pod(job, containerRunning, true) }
 	starting := func(job *batchv1.Job) corev1.Pod { return pod(job, containerRunning, false) }
 	ended := func(job *batchv1.Job, code int32) corev1.Pod { return pod(job, exited(code, "", ""), false) }
-	masterEnded := func(code int32, reason string, other corev1.ContainerState) []corev1.Pod {
-		pod := pod(master, exited(code, reason, ""), false)
-		pod.Status.ContainerStatuses = append(pod.Status.ContainerStatuses, corev1.ContainerStatus{Name: "injected", State: other})
-		return []corev1.Pod{pod}
-	}
-	evicted := masterEnded(1, "Error", containerRunning)
-	evicted[0].Status.Reason = "Evicted"
 	done := master.DeepCopy()
 	done.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}}
 
@@ -326,16 +318,7 @@ func TestCheckPodHealth_GracePeriodEndsEarly(t *testing.T) {
 		{"the master pod is missing", master, nil, []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodsStarting},
 		{"a worker failed", master, []corev1.Pod{ready(master)}, []corev1.Pod{ready(worker), ended(worker, 1)}, locustv2.ReasonPodsStarting},
 		{"Locust failed, the Job has not yet", master, []corev1.Pod{ended(master, 1)}, []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodsStarting},
-		{"Locust failed", done, masterEnded(1, "Error", containerRunning), []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodsHealthy},
-		{"Locust and a worker failed", done, masterEnded(1, "Error", containerRunning), []corev1.Pod{ready(worker), ended(worker, 1)}, locustv2.ReasonPodCrashLoop},
-		{"Locust and its neighbour failed", done, masterEnded(1, "Error", exited(3, "Error", "")), []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodCrashLoop},
-		{"Locust failed, a worker has no image", done, masterEnded(1, "Error", containerRunning),
-			[]corev1.Pod{pod(worker, containerWaiting("ImagePullBackOff", ""), false)}, locustv2.ReasonPodImagePullError},
-		{"the master ran out of memory", done, masterEnded(137, "OOMKilled", containerRunning), nil, locustv2.ReasonPodCrashLoop},
-		{"a child of the master ran out of memory", done, masterEnded(1, "OOMKilled", containerRunning), nil, locustv2.ReasonPodCrashLoop},
-		{"the master was killed", done, masterEnded(137, "Error", containerRunning), nil, locustv2.ReasonPodCrashLoop},
-		{"Locust could not be started", done, masterEnded(127, "ContainerCannotRun", containerRunning), nil, locustv2.ReasonPodCrashLoop},
-		{"the master was evicted", done, evicted, nil, locustv2.ReasonPodCrashLoop},
+		{"the test is over", done, []corev1.Pod{ended(master, 1)}, []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodCrashLoop},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			obs := observation{now: testNow, master: present(master.Name, tt.job), worker: present(worker.Name, worker)}

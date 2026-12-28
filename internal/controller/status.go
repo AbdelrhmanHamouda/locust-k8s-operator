@@ -20,6 +20,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -257,8 +258,7 @@ func decideOutcome(lt *locustv2.LocustTest, obs observation) (outcome, bool) {
 	}
 
 	podsFailed := obs.pods != nil && !obs.pods.Healthy && !obs.pods.InGracePeriod
-	locustFailed := obs.pods != nil && obs.pods.LocustFailed
-	if !podsFailed && !locustFailed && obs.worker.finished() != batchv1.JobFailed {
+	if !podsFailed && obs.worker.finished() != batchv1.JobFailed {
 		return outcome{}, false
 	}
 	end := outcome{phase: locustv2.PhaseFailed, reason: locustv2.ReasonResourcesFailed}
@@ -375,8 +375,14 @@ func podsHealthy(obs observation) (status metav1.ConditionStatus, reason, messag
 		return metav1.ConditionFalse, locustv2.ReasonMasterDisrupted, obs.stopped
 	case obs.pods == nil:
 		return "", "", ""
-	case obs.pods.Message == msgAllPodsHealthy && obs.masterExit.ownError():
-		return metav1.ConditionTrue, obs.pods.Reason, msgLocustFailed
+	case obs.pods.Reason != locustv2.ReasonPodsStarting && obs.masterExit.ownError():
+		// That is the result of the test, not a failure of the master pod
+		others := slices.DeleteFunc(slices.Clone(obs.pods.FailedPods), func(f PodFailureInfo) bool { return f.Job == obs.master.name })
+		if len(others) == 0 {
+			return metav1.ConditionTrue, locustv2.ReasonPodsHealthy, msgLocustFailed
+		}
+		reason, message = buildFailureMessage(others)
+		return metav1.ConditionFalse, reason, message
 	case obs.pods.Healthy:
 		return metav1.ConditionTrue, obs.pods.Reason, obs.pods.Message
 	}

@@ -263,7 +263,7 @@ stateDiagram-v2
 !!! warning "`Failed` does not stop the load"
     Jobs that already exist stay, and their pods may keep running or start later. Delete the LocustTest to stop them. See [Failed does not stop the load](how_does_it_work.md#failed-does-not-stop-the-load).
 
-The operator waits 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during normal startup activities like image pulling, volume mounting, and scheduling.
+The operator waits up to 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during normal startup activities like image pulling, volume mounting, and scheduling.
 
 #### Condition Types
 
@@ -338,7 +338,7 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 
 | Status | Reason | Meaning |
 |--------|--------|---------|
-| `True` | `PodsHealthy` | All pods are ready, or none has failed after the grace period. If Locust ended with an error, such as a missed threshold, the message refers to `TestCompleted` |
+| `True` | `PodsHealthy` | All pods are ready, or none has failed after the grace period. `Locust ended with an error, see TestCompleted` means that the test failed on the master, for example because of a missed threshold |
 | `True` | `PodsStarting` | Within the 2-minute grace period, and not all pods are ready. Failures are not reported yet |
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
 | `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |

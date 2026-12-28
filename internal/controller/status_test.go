@@ -588,6 +588,25 @@ func TestNextStatus_PodsHealthy(t *testing.T) {
 	assert.Contains(t, cond.Message, "test-worker-xyz")
 }
 
+// The failure of Locust is left out without changing what the operator saw. The Job of
+// the master can be gone by then.
+func TestPodsHealthy_LocustFailed(t *testing.T) {
+	failures := []PodFailureInfo{
+		{Name: "m-1", Job: "m", FailureType: locustv2.ReasonPodCrashLoop, ErrorMessage: "code 1"},
+		{Name: "w-1", Job: "w", FailureType: locustv2.ReasonPodImagePullError, ErrorMessage: "no image"},
+	}
+	obs := observation{master: missing("m"), worker: present("w", jobWith(1)), masterExit: &containerExit{code: 1},
+		pods: &PodHealthStatus{Reason: locustv2.ReasonPodImagePullError, FailedPods: failures}}
+
+	status, reason, message := podsHealthy(obs)
+
+	assert.Equal(t, metav1.ConditionFalse, status)
+	assert.Equal(t, locustv2.ReasonPodImagePullError, reason)
+	assert.Equal(t, "ImagePullError: 1 pod(s) affected [w-1]: no image", message)
+	assert.Equal(t, "m-1", obs.pods.FailedPods[0].Name)
+	assert.Equal(t, "w-1", obs.pods.FailedPods[1].Name)
+}
+
 func TestNextStatus_SpecDrifted(t *testing.T) {
 	tests := []struct {
 		name       string
