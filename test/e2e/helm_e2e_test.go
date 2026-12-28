@@ -414,10 +414,8 @@ func startPipeline(testScript, host, prefix string) pipeline {
 		p.scripts[deploy] = strings.ReplaceAll(p.scripts[deploy], old, replacement)
 	}
 	runScript(p.dir, "mkdir -p tests/locust; cd tests/locust\n"+testScript)
-	for _, step := range []string{"Create/update test ConfigMap", deploy} {
-		output, exitCode := p.run(step)
-		Expect(exitCode).To(BeZero(), output)
-	}
+	output, exitCode := p.run(deploy)
+	Expect(exitCode).To(BeZero(), output)
 	return p
 }
 

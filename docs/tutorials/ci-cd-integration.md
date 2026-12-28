@@ -21,7 +21,7 @@ metadata:
 spec:
   image: locustio/locust:2.43.3
   testFiles:
-    configMapRef: demo-test
+    configMapRef: demo-test  # Replaced by the script
   master:
     command: >-
       --locustfile /lotest/src/demo_test.py
@@ -43,25 +43,24 @@ Then run this script in the pipeline:
 #!/usr/bin/env bash
 set -euo pipefail
 
-TEST_NAME="checkout-$(date +%Y%m%d-%H%M%S)-${RANDOM}"
+TEST_NAME="demo-$(date +%Y%m%d-%H%M%S)-${RANDOM}"
 
 # Runs when the script ends, also after an error: keep the results, then stop the load
 finish() {
   result=$?
   kubectl get locusttest "${TEST_NAME}" -o yaml > "${TEST_NAME}-status.yaml" || echo "No status" >&2
   kubectl logs "job/${TEST_NAME}-master" > "${TEST_NAME}-master.log" || echo "No master log" >&2
-  kubectl delete locusttest "${TEST_NAME}" --ignore-not-found || result=1
+  kubectl delete locusttest,configmap "${TEST_NAME}" --ignore-not-found || result=1
+  echo "Results: ${TEST_NAME}-status.yaml and ${TEST_NAME}-master.log"
   exit "$result"
 }
 trap finish EXIT
 
-# Creates the ConfigMap, or updates it. A warning about an annotation is harmless
-kubectl create configmap demo-test --from-file=demo_test.py \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-# Creates the test from demo.yaml under its own name
+# The ConfigMap and the test of this run, both with its name
+kubectl create configmap "${TEST_NAME}" --from-file=demo_test.py
 kubectl patch -f demo.yaml --local --type=merge -o yaml \
-  -p "{\"metadata\":{\"name\":\"${TEST_NAME}\"}}" | kubectl create -f -
+  -p "{\"metadata\":{\"name\":\"${TEST_NAME}\"},\"spec\":{\"testFiles\":{\"configMapRef\":\"${TEST_NAME}\"}}}" \
+  | kubectl create -f -
 
 kubectl wait "locusttest/${TEST_NAME}" \
   --for=condition=TestCompleted --timeout=15m
@@ -75,7 +74,7 @@ PHASE=$(kubectl get locusttest "${TEST_NAME}" -o jsonpath='{.status.phase}')
 
 It exits with 0 if the test passed. If the test failed, it prints the reason, such as `p95 910ms is above 800ms`, and exits with another code. It also exits with an error if the test has not ended in time. In every case it leaves two files that are worth keeping as artefacts of the build: the status of the test with its figures, and the log of the master.
 
-- **Each run has its own name.** The operator ignores changes to the spec of an existing test and only sets the condition `SpecDrifted`, so a new run needs a new object.
+- **Each run has its own name.** The operator ignores changes to the spec of an existing test and only sets the condition `SpecDrifted`, so a new run needs a new object. The ConfigMap has the name of the run too. If two runs at the same time shared one, a run could test the script of the other and still pass.
 - **The `trap` deletes the test in every case.** Without it, a timeout of `kubectl wait` would end the script before the clean-up, and the test would keep sending load.
 - **`TestCompleted` becomes `True` for passed and for failed tests**, so the last line checks the phase.
 - **The timeout of `kubectl wait` has to cover the start of the pods and the run time.** Raise the 15 minutes for longer tests.
@@ -120,19 +119,15 @@ jobs:
           # Verify connectivity and permissions
           kubectl get locusttests
 
-      - name: Create/update test ConfigMap
-        run: |
-          # Use --dry-run + kubectl apply for idempotency
-          kubectl create configmap ecommerce-test \
-            --from-file=tests/locust/ecommerce_test.py \
-            --dry-run=client -o yaml | kubectl apply -f -
-
       - name: Deploy LocustTest with unique name
         run: |
           # Generate unique test name with timestamp
           TEST_NAME="ecommerce-ci-$(date +%Y%m%d-%H%M%S)"
           # The later steps need it, even if the test is rejected below
           echo "TEST_NAME=${TEST_NAME}" >> $GITHUB_ENV
+
+          # Each run has its own script, so that two runs at the same time can't mix them up
+          kubectl create configmap ${TEST_NAME} --from-file=tests/locust/ecommerce_test.py
 
           kubectl apply -f - <<EOF
           apiVersion: locust.io/v2
@@ -142,7 +137,7 @@ jobs:
           spec:
             image: locustio/locust:2.43.3
             testFiles:
-              configMapRef: ecommerce-test
+              configMapRef: ${TEST_NAME}
             master:
               command: |
                 --locustfile /lotest/src/ecommerce_test.py
@@ -201,7 +196,7 @@ jobs:
 
       - name: Cleanup test resources
         if: always()
-        run: kubectl delete locusttest ${TEST_NAME} --ignore-not-found
+        run: kubectl delete locusttest,configmap ${TEST_NAME} --ignore-not-found
 ```
 
 With the policy `MasterReady`, the workers start [after the master](../how-to-guides/scaling/scale-workers.md#start-workers-after-the-master).
