@@ -34,6 +34,20 @@
   --done:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>');
   --chevron:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3.75 4.25 4.25L6 12.25"/></svg>');
 }
+/* Light, and the colours on paper */
+[data-md-color-scheme]{
+  color-scheme:light;
+  --bg:#fff; --p1:#f9f9fa; --p2:#fff; --p3:#fff;
+  --line:rgba(0,0,0,.08); --line-soft:rgba(0,0,0,.05); --edge:rgba(0,0,0,.08);
+  --fill:rgba(0,0,0,.035); --bar:#f6f6f7; --bar-line:#dcdcdf;
+  --text:#1b1b1f; --mid:#3a3c42; --sec:#62666d;
+  --btn:#1b1b1f; --btn-text:#fff; --btn-hover:#000;
+  --wire:rgba(0,0,0,.2); --green:#1d7a4c; --red:#c93a3a; --ring:#171717; --rim:#171717; --mark:#171717;
+  --code-bg:#f7f8fc; --code-text:#2a2d3a; --code-key:#4351c0; --code-num:#0b66a3; --code-str:#7343c0; --code-dim:#62677a;
+  --term:linear-gradient(165deg,#e6e9ff,#f3f4ff 55%,#f9f9ff); --term-line:rgba(67,81,192,.18);
+  --color-foreground:27 27 31; --color-background:255 255 255; --color-background-subtle:240 240 242; --color-backdrop:255 255 255;
+}
+@media not print{
 [data-md-color-scheme=slate]{
   color-scheme:dark;
   --bg:#08090a; --p1:#0f1011; --p2:#141516; --p3:#1a1b1d;
@@ -44,18 +58,9 @@
   --wire:rgba(255,255,255,.18); --green:#4cb782; --red:#eb5757; --ring:var(--swarm); --rim:transparent; --mark:var(--swarm);
   /* Code. Only cool colours, because yellow, green and red have a meaning here. */
   --code-bg:#0c0e15; --code-text:#e3e6ee; --code-key:#a5b4fc; --code-num:#7cc7ff; --code-str:#c9b3ff; --code-dim:#878d9e;
+  --term:linear-gradient(165deg,#171a38,#0d0f1c 55%,#0a0b12); --term-line:rgba(165,180,252,.18);
   --color-foreground:247 248 248; --color-background:20 21 22; --color-background-subtle:38 39 42; --color-backdrop:8 9 10; /* the search */
 }
-[data-md-color-scheme=default]{
-  color-scheme:light;
-  --bg:#fff; --p1:#f9f9fa; --p2:#fff; --p3:#fff;
-  --line:rgba(0,0,0,.08); --line-soft:rgba(0,0,0,.05); --edge:rgba(0,0,0,.08);
-  --fill:rgba(0,0,0,.035); --bar:#f6f6f7; --bar-line:#dcdcdf;
-  --text:#1b1b1f; --mid:#3a3c42; --sec:#62666d;
-  --btn:#1b1b1f; --btn-text:#fff; --btn-hover:#000;
-  --wire:rgba(0,0,0,.2); --green:#1d7a4c; --red:#c93a3a; --ring:#171717; --rim:#171717; --mark:#171717;
-  --code-bg:#f7f8fc; --code-text:#2a2d3a; --code-key:#4351c0; --code-num:#0b66a3; --code-str:#7343c0; --code-dim:#62677a;
-  --color-foreground:27 27 31; --color-background:255 255 255; --color-background-subtle:240 240 242; --color-backdrop:255 255 255;
 }
 
 /* ---------- base ---------- */
@@ -77,7 +82,13 @@ svg{flex:none}
 .btn-quiet:focus-visible{border-radius:16px}
 .btn-quiet:disabled{cursor:default;opacity:.6}
 
-.no-js :is(#scheme,.actions button,.menu,.needs-js){display:none} /* they need JavaScript */
+/* The keyboard never lands below the header or below the question about cookies. */
+.md-content :is(a,button,input,summary,[tabindex]){scroll-margin-top:84px}
+html:has(#__consent:not([hidden])){scroll-padding-bottom:260px}
+body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
+
+/* They need JavaScript. The menu opens without it. */
+.no-js :is(#scheme,.actions button,.needs-js,.cp,.md-search,[data-search]){display:none}
 
 /* a copy button and its tick */
 .done{display:none;color:var(--green)}
@@ -205,8 +216,9 @@ svg{flex:none}
 .md-typeset pre>code:focus-visible{outline-offset:-2px}
 .md-typeset li>.highlight:last-child{margin-bottom:8px}
 .md-typeset .highlight .filename{margin:0;padding:12px 18px 0;border:0;background:none;color:var(--mid);font-size:13px;line-height:20px;font-weight:510}
-.md-code__nav{top:6px;right:6px;padding:0;background:var(--code-bg);border-radius:8px}
-:hover>.md-code__nav{background:var(--code-bg)}
+/* The button lies on the end of the first line. With room at its end, the line can be scrolled out from below. */
+.md-typeset pre:has(.md-code__nav)>code{padding-right:48px}
+.md-code__nav,:hover>.md-code__nav{top:1px;right:0;padding:5px 6px 5px 20px;border-radius:0 12px 12px 0;background:linear-gradient(90deg,transparent,var(--code-bg) 16px)}
 .md-code__button.md-code__button{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;color:var(--sec);transition:color .15s,background .15s}
 .md-code__button.md-code__button:hover{color:var(--text);background:var(--fill)}
 .md-code__button::after{width:16px;height:16px}
@@ -224,8 +236,7 @@ svg{flex:none}
 .md-typeset .language-text code,.highlight :is(.gp,.go){color:var(--code-dim)}
 
 /* a recorded terminal session, played by recording.js */
-.recording{--term:linear-gradient(165deg,#171a38,#0d0f1c 55%,#0a0b12);margin:24px 0 28px;border-radius:14px;background:var(--term);box-shadow:inset 0 0 0 1px rgba(165,180,252,.18)}
-[data-md-color-scheme=default] .recording{--term:linear-gradient(165deg,#e6e9ff,#f3f4ff 55%,#f9f9ff);box-shadow:inset 0 0 0 1px rgba(67,81,192,.18)}
+.recording{margin:24px 0 28px;border-radius:14px;background:var(--term);box-shadow:inset 0 0 0 1px var(--term-line)}
 .md-typeset .recording .highlight{margin:0;border:0;background:none}
 .recording .md-code__nav{display:none}
 .md-typeset .recording pre>code{padding:12px 20px 18px}
@@ -245,7 +256,7 @@ svg{flex:none}
 /* tables: hairlines only */
 .md-typeset__scrollwrap.md-typeset__scrollwrap{margin:20px 0 28px;overflow-x:auto;scrollbar-color:var(--wire) transparent}
 .md-typeset__table.md-typeset__table{display:block;padding:0;margin:0}
-.md-typeset table:not([class]){border:0;border-radius:0;background:none;font-size:14px;line-height:22px;letter-spacing:-.006em}
+.md-typeset table:not([class]){max-width:none;overflow:visible;border:0;border-radius:0;background:none;font-size:14px;line-height:22px;letter-spacing:-.006em}
 .md-typeset table:not([class]) :is(th,td){min-width:0;padding:10px 24px 10px 0;border-top:1px solid var(--line);font-weight:inherit}
 .md-typeset table:not([class]) :is(th,td):last-child{padding-right:0}
 .md-typeset table:not([class]) th{padding-top:0;border-top:0;font-size:13px;font-weight:510;color:var(--sec);white-space:nowrap}
@@ -264,6 +275,8 @@ svg{flex:none}
   .md-typeset table:not([class]) tbody tr:nth-child(n) .none{display:none}
   [data-column]:not(:first-child)::before{content:attr(data-column);color:var(--sec);font-size:13px}
 }
+
+@media (max-width:360px){.md-typeset table .whole{white-space:normal}}
 
 /* notes and collapsed blocks: a hairline and a small label */
 .md-typeset .admonition.admonition,.md-typeset details{margin:20px 0 24px;padding:12px 18px 14px;border:1px solid var(--line);border-radius:12px;background:none;font-size:15px;line-height:24px;color:var(--mid)}
@@ -287,6 +300,9 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 
 .md-typeset .mermaid{margin:0}
 .diagram{margin:20px 0 24px;overflow-x:auto;scrollbar-color:var(--wire) transparent}
+/* site.js marks what goes on to the right */
+.more-right{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
+:is(.diagram,.md-typeset__scrollwrap):focus-visible{outline-offset:-2px}
 @media (max-width:700px){.diagram>*{min-width:560px}}
 /* The finished drawings in overrides/partials/diagrams */
 .diagram>svg{display:block;fill:var(--sec);stroke-width:1}
@@ -389,4 +405,19 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 /* No room for the name of the section beside the two links */
 @media (max-width:430px){.path{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media print{.page-top,.page-end,.foot,.contents{display:none}}
+@media print{
+  html{background:#fff!important}
+  :is(.page-top,.page-end,.foot,.md-typeset .contents,.md-code__nav,.rec-head,.recording .caret,.md-consent,.swarm,.acts,.cp){display:none!important}
+  /* the finished recording and the finished run, wherever they are */
+  .recording .ln{width:auto;visibility:visible!important;clip-path:none!important}
+  .run{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .run *{animation:none!important;clip-path:none!important;opacity:1!important}
+}
+/* Colours that the system sets, such as the high contrast of Windows. It drops backgrounds
+   and shadows, so what is drawn with them gets a line or keeps its own colour. */
+@media (forced-colors:active){
+  [data-md-color-scheme]{--bg:Canvas;--p2:Canvas;--bar:Canvas;--text:CanvasText;--mid:CanvasText;--sec:CanvasText;--line:CanvasText;--line-soft:CanvasText;--wire:CanvasText;--bar-line:CanvasText;--rim:CanvasText;--ring:Highlight;--code-bg:Canvas}
+  .view-b,.md-code__nav{forced-color-adjust:none}
+  .grid{display:none}
+  :is(.btn,.stage,.file,.sheet,.recording,.rec-head button){border:1px solid}
+}

@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 {% from "partials/diagrams.html" import draw %}
 
+{#- With storage blocked, the theme stops at its first look into it, and the page is left
+    without copy buttons and without the switch for the colours. This keeps things until
+    the next page instead. The question about cookies counts as answered with no. -#}
+{% block libs %}
+  {{ super() }}
+  <script>try{localStorage.length;sessionStorage.length}catch(e){(function(){
+    var kept={getItem:function(k){return /__consent$/.test(k)?"{}":k in this?this[k]:null},setItem:function(k,v){this[k]=v}};
+    ["localStorage","sessionStorage"].forEach(function(n){Object.defineProperty(window,n,{value:kept})});
+  })()}</script>
+{% endblock %}
+
 {% block extrahead %}
   {#- Zensical 0.1.8 never sets page.is_homepage. -#}
   {%- set is_home = page and page.canonical_url == config.site_url -%}
@@ -64,24 +75,9 @@
   {% if page and 'class="mermaid"' in draw(page.content) %}
     <script src="{{ 'assets/external/unpkg.com/mermaid@12/dist/mermaid.min.js' | url }}"></script>
   {% endif %}
-  {#- The theme loads the index of the search, 100 KB, with the first page. This holds the
-      request back until somebody reaches for the header or a search button, or presses a
-      key. A page opened from a search result needs the index to mark the words. #}
-  <script>(function(x){
-    var open=x.open,send=x.send,on=["pointerover","focusin","click","keydown"];
-    x.open=function(m,url){this.index=/search\.json$/.test(url);return open.apply(this,arguments)};
-    x.send=function(){
-      var r=this;
-      if(!r.index||/[?&]h=/.test(location.search))return send.apply(r,arguments);
-      function go(e){
-        if(e.type!=="keydown"&&!e.target.closest(".md-header,[data-search]"))return;
-        on.forEach(function(t){document.removeEventListener(t,go,true)});
-        send.call(r);
-      }
-      on.forEach(function(t){document.addEventListener(t,go,true)});
-    };
-  })(XMLHttpRequest.prototype)</script>
   {{ super() }}
+  {#- If the script of the theme didn't arrive or stopped, the page is one without JavaScript. #}
+  <script>window.alert$||document.documentElement.classList.add("no-js")</script>
   {% if 'class="recording"' in page.content %}
     <script src="{{ 'assets/javascripts/recording.js' | url }}"></script>
   {% endif %}

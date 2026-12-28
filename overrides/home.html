@@ -66,7 +66,7 @@
       <button class="btn alt needs-js" type="button" data-clipboard-target="#prompt">Copy agent prompt{{ copy_icons() }}</button>
       <pre id="prompt" hidden>{{ code_block("Prompt") }}</pre>
       <noscript><a class="btn alt" href="{{ 'agents/' | url }}">For AI agents</a></noscript>
-      <button class="cmd" type="button" data-clipboard-target="#install" aria-label="Copy the two install commands">helm install locust-operator …{{ copy_icons() }}</button>
+      <button class="cmd needs-js" type="button" data-clipboard-target="#install" aria-label="Copy the two install commands">helm install locust-operator …{{ copy_icons() }}</button>
       <pre id="install" hidden>{{ code_block("Install") }}</pre>
     </div>
   </div>
@@ -183,5 +183,5 @@
 {% block scripts %}
   {{ super() }}
   <script src="{{ 'assets/javascripts/home.js' | url }}"></script>
-  <script src="{{ 'assets/javascripts/swarm.js' | url }}"></script>
+  <script src="{{ 'assets/javascripts/swarm.js' | url }}" onerror="document.getElementById('swarm').classList.add('flat')"></script>
 {% endblock %}
