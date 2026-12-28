@@ -1,588 +1,602 @@
 ---
-title: API Reference
-description: Field reference for the LocustTest custom resource (locust.io/v2) - master, worker, test files, env, volumes, scheduling, OpenTelemetry and status.
+title: LocustTest
+description: Every field of the LocustTest resource (locust.io/v2) by its path in the YAML, with type, default, limits and a complete example.
 ---
 
-# API Reference
+# LocustTest
 
-## Overview
+A `LocustTest` describes one load test. This page lists the fields of its `spec` in version `locust.io/v2`, in the order of the YAML. What the operator reports back is on [Status and conditions](reference/status.md).
 
-| Property | Value |
-|----------|-------|
-| **Group** | `locust.io` |
-| **Kind** | `LocustTest` |
-| **Versions** | v2 (recommended), v1 (deprecated) |
-| **Short Name** | `lotest` |
-| **Scope** | Namespaced |
+The resource belongs to a namespace, and its short name is `lotest`. The older version `locust.io/v1` is deprecated and has [a page of its own](reference/v1.md).
 
----
+The operator reads the `spec` once, when it creates the Jobs. [Later changes are ignored](how_does_it_work.md#immutable-tests), so delete the test and create it again to change it.
 
-## LocustTest v2 (Recommended)
+<div id="overview"></div>
+<div id="locusttest-v2-recommended"></div>
+<div id="complete-v2-example"></div>
 
-### Spec Fields
+## Example
 
-#### Root Fields
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `image` | string | **Yes** | - | Container image for Locust pods (e.g., `locustio/locust:2.43.3`) |
-| `imagePullPolicy` | string | No | `IfNotPresent` | Image pull policy: `Always`, `IfNotPresent`, `Never` |
-| `imagePullSecrets` | []LocalObjectReference | No | - | Secrets for pulling from private registries (specify as `- name: secret-name`) |
-| `master` | [MasterSpec](#masterspec) | **Yes** | - | Master pod configuration |
-| `worker` | [WorkerSpec](#workerspec) | **Yes** | - | Worker pod configuration |
-| `testFiles` | [TestFilesConfig](#testfilesconfig) | No | - | ConfigMap references for test files |
-| `scheduling` | [SchedulingConfig](#schedulingconfig) | No | - | Affinity, tolerations, nodeSelector |
-| `env` | [EnvConfig](#envconfig) | No | - | Environment variable injection |
-| `volumes` | []corev1.Volume | No | - | Additional volumes to mount |
-| `volumeMounts` | [][TargetedVolumeMount](#targetedvolumemount) | No | - | Volume mounts with target filtering |
-| `security` | [SecurityConfig](#securityconfig) | No | - | Pod and container security context configuration |
-| `observability` | [ObservabilityConfig](#observabilityconfig) | No | - | OpenTelemetry configuration |
-| `thresholds` | [ThresholdsConfig](#thresholdsconfig) | No | - | Limits for the results. The test fails if one is exceeded |
-
-#### MasterSpec
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `command` | string | **Yes** | - | Locust command seed (e.g., `--locustfile /lotest/src/test.py --host https://example.com`). See [quoting](#quoting-in-command). |
-| `resources` | corev1.ResourceRequirements | No | From operator config | CPU/memory requests and limits |
-| `labels` | map[string]string | No | - | Additional labels for master pod. See [reserved labels](#reserved-labels). |
-| `annotations` | map[string]string | No | - | Additional annotations for master pod. See [reserved names](#thresholdsconfig) for tests with thresholds. |
-| `autostart` | bool | No | `true` | Start test automatically when workers connect. If `false`, you [start and end it yourself](faq.md#how-do-i-control-a-test-from-the-web-ui). |
-| `autoquit` | [AutoquitConfig](#autoquitconfig) | No | `{enabled: true, timeout: 60}` | Auto-quit behavior after test completion. Ignored if `autostart` is `false`, even if you set it, unless you pass `--autostart` yourself. |
-| `extraArgs` | []string | No | - | Additional command-line arguments, for example [`--expect-workers-max-wait`](how-to-guides/scaling/scale-workers.md#if-some-workers-never-join) |
-
-#### WorkerSpec
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `command` | string | **Yes** | - | Locust command seed (e.g., `--locustfile /lotest/src/test.py`). See [quoting](#quoting-in-command). |
-| `replicas` | int32 | **Yes** | - | Number of worker replicas (1-500) |
-| `resources` | corev1.ResourceRequirements | No | From operator config | CPU/memory requests and limits |
-| `labels` | map[string]string | No | - | Additional labels for worker pods. See [reserved labels](#reserved-labels). |
-| `annotations` | map[string]string | No | - | Additional annotations for worker pods |
-| `extraArgs` | []string | No | - | Additional command-line arguments |
-| `startup` | [WorkerStartupConfig](#workerstartupconfig) | No | - | When the workers start |
-
-#### WorkerStartupConfig
-
-See [Start workers after the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master).
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `policy` | string | No | `Parallel` | `Parallel` starts the workers together with the master. `MasterReady` starts them once the master accepts connections |
-| `timeout` | duration | No | `5m` | How long the workers wait for the master, above 0. Can only be set with the policy `MasterReady`. It counts from the start of the master container. The workers start when it has passed, even if the master is not ready |
-
-#### Quoting in `command`
-
-`command` is split into arguments at whitespace. Put an argument that contains spaces in single or double quotes, for example `--tags "smoke test"` or `--tags="smoke test"`. The quotes are removed.
-
-A quote only has this effect at the start of an argument or directly after a `=`. Anywhere else it is an ordinary character, so `don't` and `{"user":"a"}` are passed on unchanged. JSON that contains spaces needs quotes around it: `--payload '{"user": "a"}'`.
-
-There is no shell: backslashes and `#` are passed on as they are. If a quote is not closed, quotes are kept as ordinary characters and the command is split at whitespace only. To pass an argument with no splitting at all, use `extraArgs`.
-
-#### Reserved labels
-
-The operator sets `performance-test-name`, `performance-test-pod-name` and `managed-by` on every pod, and `locust.io/test-uid` on the master pod. It relies on them. Values for these keys in `labels` are ignored.
-
-!!! warning "Known issue: the `app` label"
-    Every pod of a test also gets the label `app: <test-name>`. If a Service in the same namespace selects on that value, it sends traffic to the Locust pods too. Give the test another name than your application, or set your own `app` value in the `labels` of the master and the worker. If you need this changed, please [open an issue](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues).
-
-#### AutoquitConfig
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `enabled` | bool | No | `true` | Enable auto-quit after test completion |
-| `timeout` | int32 | No | `60` | Seconds to wait before quitting after test ends |
-
-#### TestFilesConfig
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `configMapRef` | string | No | - | ConfigMap containing test files |
-| `libConfigMapRef` | string | No | - | ConfigMap containing library files, which the test script can `import`. The operator sets `PYTHONPATH` to `libMountPath` for this. If your image or `env.configMapRefs` sets `PYTHONPATH`, that value is replaced. Set the whole path in `env.variables` to keep it |
-| `srcMountPath` | string | No | `/lotest/src` | Mount path for test files |
-| `libMountPath` | string | No | `/opt/locust/lib` | Mount path for library files. Only on `PYTHONPATH` if `libConfigMapRef` is set |
-
-#### SchedulingConfig
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `affinity` | corev1.Affinity | No | - | Standard Kubernetes affinity rules |
-| `tolerations` | []corev1.Toleration | No | - | Standard Kubernetes tolerations |
-| `nodeSelector` | map[string]string | No | - | Node selector labels |
-| `runtimeClassName` | string | No | - | Pod `runtimeClassName` for master and worker pods (e.g. `gvisor`). Omit it to inherit the operator-wide default (`DEFAULT_RUNTIME_CLASS_NAME` / Helm `locustPods.runtimeClassName`); set it to `""` to explicitly opt out of that default and use the cluster default runtime. |
-
-!!! note "Sandboxed runtimes (gVisor / Kata)"
-    Set `scheduling.runtimeClassName` to run Locust master and worker pods under a sandboxed container runtime. The named [RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/) must already exist in the cluster. Example:
-
-    ```yaml
-    spec:
-      scheduling:
-        runtimeClassName: gvisor
-    ```
-
-    The operator-wide default is not an enforcement boundary. Any CR author can override it or
-    opt out with `runtimeClassName: ""`. Enforce mandatory sandboxing with a cluster policy
-    engine instead. See
-    [Use a runtime class](how-to-guides/scaling/use-runtime-class.md).
-
-#### EnvConfig
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `configMapRefs` | [][ConfigMapEnvSource](#configmapenvsource) | No | - | ConfigMaps to inject as environment variables |
-| `secretRefs` | [][SecretEnvSource](#secretenvsource) | No | - | Secrets to inject as environment variables |
-| `variables` | []corev1.EnvVar | No | - | Individual environment variables |
-| `secretMounts` | [][SecretMount](#secretmount) | No | - | Secrets to mount as files |
-
-#### ConfigMapEnvSource
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `name` | string | **Yes** | - | ConfigMap name |
-| `prefix` | string | No | - | Prefix to add to all keys (e.g., `APP_`) |
-
-#### SecretEnvSource
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `name` | string | **Yes** | - | Secret name |
-| `prefix` | string | No | - | Prefix to add to all keys |
-
-#### SecretMount
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `name` | string | **Yes** | - | Secret name |
-| `mountPath` | string | **Yes** | - | Path to mount the secret |
-| `readOnly` | bool | No | `true` | Mount as read-only |
-
-#### TargetedVolumeMount
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `name` | string | **Yes** | - | Volume name (must match a volume in `volumes`) |
-| `mountPath` | string | **Yes** | - | Path to mount the volume |
-| `subPath` | string | No | - | Sub-path within the volume |
-| `readOnly` | bool | No | `false` | Mount as read-only |
-| `target` | string | No | `both` | Target pods: `master`, `worker`, or `both` |
-
-#### SecurityConfig
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `podSecurityContext` | corev1.PodSecurityContext | No | `seccompProfile: RuntimeDefault` | Pod-level security context applied to all containers in the pod. When set, this completely overrides the operator's default. On OpenShift, leave unset or configure it to comply with your SCC. |
-| `containerSecurityContext` | corev1.SecurityContext | No | - | Security context applied to the Locust container in each pod |
-
-See [Configure pod security settings](how-to-guides/security/configure-pod-security.md) for the default security posture and hardening examples.
-
-#### ObservabilityConfig
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `openTelemetry` | [OpenTelemetryConfig](#opentelemetryconfig) | No | - | OpenTelemetry configuration |
-
-#### OpenTelemetryConfig
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `enabled` | bool | No | `false` | Enable OpenTelemetry integration. Needs an [image with the OpenTelemetry packages](how-to-guides/observability/configure-opentelemetry.md#prerequisites) |
-| `endpoint` | string | Required if enabled | - | URL of the OTel collector (e.g., `http://otel-collector:4317`) |
-| `protocol` | string | No | `grpc` | Protocol: `grpc` or `http/protobuf` |
-| `insecure` | bool | No | `false` | Connect without TLS. Only for `grpc` and an endpoint without a scheme |
-| `extraEnvVars` | map[string]string | No | - | Additional OTel environment variables. By default, `OTEL_SERVICE_NAME` is the name of the test, and `OTEL_RESOURCE_ATTRIBUTES` starts with `service.namespace=<namespace>` |
-
-#### ThresholdsConfig
-
-At least one field is required. See [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md) for what else makes such a test fail.
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `p50` | duration | No | - | Limit for the median response time, at least `1ms`, in `h`, `m`, `s` or `ms` (e.g., `200ms`) |
-| `p95` | duration | No | - | Limit for the 95th percentile of the response time, as above (e.g., `500ms`) |
-| `p99` | duration | No | - | Limit for the 99th percentile of the response time, as above (e.g., `1.5s`) |
-| `failureRatio` | string | No | - | Limit for the share of requests that failed, `0%` to `100%` with up to 4 decimals (e.g., `0.5%`). Without it, failed requests alone do not fail the test |
-
-A test with thresholds only succeeds if the operator could read its results from the master pod. It needs Locust 2.11.0 or later and a `-f` or `--locustfile` argument in `master.command` or `master.extraArgs`. It cannot use the volume name `locust-operator`, paths below `/locust-operator`, or the annotations `locust.io/thresholds` and `locust.io/thresholds-script` on the master.
-
-### Status Fields
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `phase` | string | Current lifecycle phase: `Pending`, `Running`, `Succeeded`, `Failed` |
-| `observedGeneration` | int64 | Most recent generation observed by the controller |
-| `expectedWorkers` | int32 | Number of expected worker replicas (from spec) |
-| `connectedWorkers` | int32 | Number of worker pods that became ready |
-| `startTime` | metav1.Time | When the test transitioned to Running |
-| `completionTime` | metav1.Time | When the test reached Succeeded or Failed |
-| `results` | [TestResults](#testresults) | Figures of a finished test. Only for tests with `thresholds` |
-| `conditions` | []metav1.Condition | Standard Kubernetes conditions (see below) |
-
-!!! note
-    `connectedWorkers` counts worker pods that became ready. The operator cannot see whether a worker has connected to the Locust master. The number does not go down when workers end, so a finished test still shows how many there were.
-
-#### TestResults
-
-The figures cover all requests of the test together. The response times are left out if no request had one.
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `requests` | int64 | Number of requests |
-| `failures` | int64 | Number of requests that failed |
-| `failureRatio` | string | Share of requests that failed, for example `0.12%` |
-| `requestsPerSecond` | string | Average over the whole test, for example `160.7` |
-| `p50Milliseconds` | int64 | Median response time, rounded to whole milliseconds |
-| `p95Milliseconds` | int64 | 95th percentile of the response time |
-| `p99Milliseconds` | int64 | 99th percentile of the response time |
-
-#### Phase Lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: CR Created
-    Pending --> Running: Both Jobs created, workers started
-    Running --> Succeeded: Master Job completed
-    Running --> Failed: Master or worker Job failed
-    Running --> Failed: Pod health check failed (after grace period)
-    Running --> Failed: Job deleted
-    Pending --> Failed: Resource invalid, name taken or spec changed
-    Pending --> Failed: Master Job failed or deleted, or its pod unhealthy
-```
-
-| Phase | Meaning | What to do |
-|-------|---------|------------|
-| `Pending` | Resources are being created (Service, master Job, worker Job). Initial state after CR creation. Workers with the startup policy `MasterReady` wait for the master in this phase. A test never returns to it. | If the test stays here, check the `Ready` condition. |
-| `Running` | Both Jobs exist and the workers do not wait for the master. The pods may still be starting. `startTime` is set on this transition. | Monitor worker connections and test progress. |
-| `Succeeded` | Master Job completed successfully (exit code 0). `completionTime` is set. | Collect results. CR can be deleted or kept for records. |
-| `Failed` | A Job failed, pod health checks detected persistent failures after the 2-minute grace period, a Job was deleted, or a resource could not be created. `completionTime` is set. | Check the `Ready` and `PodsHealthy` conditions, pod logs and events. The pods may still be sending load. Delete the test to stop them, and recreate it to retry. |
-
-`Succeeded` and `Failed` are final. The operator does not change a finished test and does not run it again.
-
-!!! warning "`Failed` does not stop the load"
-    Jobs that already exist stay, and their pods may keep running or start later. Delete the LocustTest to stop them. See [Failed does not stop the load](how_does_it_work.md#failed-does-not-stop-the-load).
-
-The operator waits up to 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during normal startup activities like image pulling, volume mounting, and scheduling.
-
-#### Condition Types
-
-**Ready**
-
-| Status | Reason | Meaning |
-|--------|--------|---------|
-| `True` | `ResourcesCreated` | All resources (Service, Jobs) created successfully |
-| `False` | `ResourcesCreating` | Resources are being created |
-| `False` | `ResourcesFailed` | Test failed, resources in error state |
-| `False` | `ResourceForbidden` | A quota on Jobs or Services, missing permissions or an admission policy refused a resource. The operator keeps trying |
-| `False` | `ResourceCreateFailed` | A resource could not be created for another reason, for example because an admission webhook is unreachable. The operator keeps trying |
-| `False` | `WaitingForDeletion` | A resource with the same name is still being deleted, usually that of an earlier LocustTest. The test starts when it is gone |
-| `False` | `ResourceInvalid` | The API server rejected a field of a resource as invalid. The test has failed. The message contains the answer of the API server |
-| `False` | `NameConflict` | A resource with the same name exists and belongs to something else. The test has failed. The message names the resource and its owner |
-| `False` | `SpecChanged` | The spec was edited after the master Job was created but before the worker Job. The test has failed. Delete and recreate it |
-| `False` | `JobDeleted` | A Job was deleted before it finished. The test has failed and the load is not started again |
-| `False` | `ResultUnknown` | A Job is gone and the operator does not know how it ended, for example because its TTL expired while the operator was down. The test has failed and the load is not started again |
-| `True` | `WorkerStartupTimeout` | All resources created. The master was not ready in time, so the operator started the [waiting workers](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master) without it |
-| `False` | `WaitingForMaster` | The [workers start](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master) when the master accepts connections. The test stays `Pending` until then |
-| `False` | `WorkerStartupInvalid` | `worker.startup` is not valid. The test has failed without running. The message says what to change |
-| `False` | `MasterDisrupted` | The master was stopped before Locust ended by itself, for example because its pod was evicted or deleted. The test has failed |
-| `False` | `ThresholdsInvalid` | The operator cannot check the thresholds of this test. It has failed without running. The message says what to change |
-| `False` | `ThresholdsFailed` | A result is above its [threshold](how-to-guides/configuration/set-thresholds.md). The test has failed |
-| `False` | `ThresholdsNotEvaluated` | Nobody knows whether the thresholds were met, for example because the master pod was gone before its results could be read. The test has failed. The message says why |
-
-With `ResourceForbidden`, `ResourceCreateFailed` and `WaitingForDeletion` the test stays `Pending`. The first two also appear if workers that waited for the master can't be started. The exception is a master Service that was deleted while the test is `Running` and can't be recreated. Whatever the reason, that doesn't fail the test. `Ready` becomes `True` again when the Service is back.
-
-**WorkersConnected**
-
-| Status | Reason | Meaning |
-|--------|--------|---------|
-| `True` | `AllWorkersConnected` | All expected worker pods became ready |
-| `False` | `WaitingForWorkers` | Initial state, waiting for worker pods |
-| `False` | `WaitingForMaster` | The workers have not been started, because they wait for the master |
-| `False` | `WorkersMissing` | Some worker pods have not become ready (message shows N/M count) |
-
-**TestCompleted**
-
-| Status | Reason | Meaning |
-|--------|--------|---------|
-| `True` | `TestSucceeded` | Test completed successfully |
-| `True` | `TestFailed` | Test completed with failure |
-| `True` | `MasterDisrupted` | The master was stopped before Locust ended by itself. The test counts as failed |
-| `True` | `ThresholdsInvalid` | The operator cannot check the thresholds. The test has failed without running |
-| `True` | `ThresholdsFailed` | A result is above its [threshold](how-to-guides/configuration/set-thresholds.md) |
-| `True` | `ThresholdsNotEvaluated` | Nobody knows whether the thresholds were met. The test counts as failed |
-| `False` | `TestInProgress` | Test has not finished |
-
-When the test has ended, the message says why, as far as the operator knows:
-
-| Message | Meaning |
-|---------|---------|
-| `Locust exited with code 1: p95 910 ms is above 800 ms` | Locust failed. The text after the code is what your test script wrote to `/dev/termination-log`. See [CI/CD Integration](tutorials/ci-cd-integration.md#step-5-add-rules-of-your-own) |
-| `Locust exited with code 1` | Locust failed and left no text. By default it exits with 1 if a single request failed. Errors such as a broken test script have the same code, so check the logs |
-| `Locust exited with code 137 (OOMKilled, out of memory)` | The master container ran out of memory |
-| `Test completed successfully` | Locust exited with code 0. Text from the test script follows after a colon |
-| `Test failed. The pod failed with reason OutOfcpu: ...` | Kubernetes refused or ended the master pod, and there is no exit code. The reason is that of the pod, or of its `DisruptionTarget` condition. If a node is lost, the test fails 1 minute after the grace period of the pod. Kubernetes only deletes such a pod after 5 minutes by default |
-| `Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...` | The master pod was evicted or preempted, or its node was drained, while Locust ran. Locust stopped early, so the test does not count as passed |
-| `... The pod was deleted before Locust ended` | Somebody deleted the master pod |
-| `Test failed: Job has reached the specified backoff limit` | The master Job failed and the operator could not find out more, usually because it was not running when the pod disappeared. The text after the colon is that of the Job |
-
-Tests with thresholds have [messages of their own](how-to-guides/configuration/set-thresholds.md#read-the-results).
-
-If a test fails for another reason, such as a crashed worker or a deleted Job, the message describes that.
-
-If the worker Job has failed as well, `The worker Job also failed: ...` follows. Either failure can be the cause of the other, so read both.
-
-The operator shortens each text that comes from Kubernetes or a container to 1024 characters.
-
-**PodsHealthy**
-
-| Status | Reason | Meaning |
-|--------|--------|---------|
-| `True` | `PodsHealthy` | All pods are ready, or none has failed after the grace period. `Locust ended with an error, see TestCompleted` means that the test failed on the master, for example because of a missed threshold |
-| `True` | `PodsStarting` | Within the 2-minute grace period, and not all pods are ready. Failures are not reported yet |
-| `False` | `ImagePullError` | One or more pods cannot pull container image |
-| `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |
-| `False` | `SchedulingError` | Pod cannot be scheduled (node affinity, resources) |
-| `False` | `CrashLoopBackOff` | A container exited with an error or was killed, for example because it ran out of memory. Locust itself is never restarted |
-| `False` | `InitializationError` | Init container failed |
-| `False` | `MasterDisrupted` | The master pod is being stopped, or was, before Locust ended. The message says why. The test fails once the pod has ended |
-
-**JobsCreated**
-
-Appears once the master Job has been created.
-
-| Status | Reason | Meaning |
-|--------|--------|---------|
-| `True` | `JobsCreated` | The master and worker Jobs have been created. It stays `True` after they are deleted |
-| `False` | `WorkerJobNotCreated` | The master Job has been created, the worker Job has not |
-
-**SpecDrifted**
-
-| Status | Reason | Meaning |
-|--------|--------|---------|
-| `True` | `SpecChangeIgnored` | CR spec was modified after creation. Changes are ignored. Delete and recreate to apply. |
-
-The `SpecDrifted` condition only appears if the CR spec was edited before the test finished.
-
-#### Events
-
-The operator emits these events on the LocustTest:
-
-| Type | Reason | When |
-|------|--------|------|
-| Normal | `Created` | A Service or Job was created |
-| Normal | `TestStarted` | The test became `Running` |
-| Normal | `TestCompleted` | The test became `Succeeded` |
-| Warning | `TestFailed` | The test became `Failed`. The message says why, as in the `TestCompleted` condition |
-| Warning | `PodFailure` | The pod health check found a problem |
-| Warning | `JobDeleted`, `ResultUnknown`, `NameConflict`, `SpecChanged`, `ResourceInvalid`, `ResourceForbidden`, `ResourceCreateFailed`, `ThresholdsInvalid`, `WorkerStartupInvalid`, `WorkerStartupTimeout` | The `Ready` condition got this reason |
-| Warning | `ResourceDeleted` | The master Service was deleted and has been created again |
-| Normal | `Deleted` | The master Job was deleted, because the worker Job can never be created |
-| Normal | `Deleting` | The LocustTest is being deleted |
-
-#### Checking Status
-
-```bash
-# Quick status overview
-kubectl get locusttest my-test
-
-# Detailed status with conditions
-kubectl get locusttest my-test -o jsonpath='{.status}' | jq .
-
-# Watch phase changes in real-time
-kubectl get locusttest my-test -w
-
-# Check specific condition
-kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
-
-# Check how many worker pods became ready
-kubectl get locusttest my-test -o jsonpath='{.status.connectedWorkers}/{.status.expectedWorkers}'
-```
-
-#### CI/CD Integration
-
-`kubectl wait` works with the conditions above. See [Monitor test status](how-to-guides/observability/monitor-test-status.md) and the [CI/CD Integration](tutorials/ci-cd-integration.md) tutorial, which has a complete GitHub Actions workflow. To decide what counts as a failure, use [`thresholds`](#thresholdsconfig).
-
-### Complete v2 Example
+These are the fields that most tests need. Only `image`, `master.command`, `worker.command` and `worker.replicas` are required.
 
 ```yaml
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: comprehensive-test
+  # Every Job and pod starts with it
+  name: checkout
 spec:
-  image: locustio/locust-otel:2.48.0  # Contains the OpenTelemetry packages
-  imagePullPolicy: IfNotPresent
-  
+  # For the master and the workers
+  image: locustio/locust:2.48.0
+
   master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com --users 1000 --spawn-rate 50 --run-time 10m"
+    # The operator adds --master and more
+    command: >-
+      --locustfile /lotest/src/checkout_test.py
+      --host https://staging.example.com
+      --users 1000 --spawn-rate 50 --run-time 10m
+    # Replaces the defaults from the Helm values
     resources:
-      requests:
-        memory: "256Mi"
-        cpu: "100m"
-      limits:
-        memory: "512Mi"
-        cpu: "500m"
-    labels:
-      role: master
-    autostart: true
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+    # Seconds from the end of the load
     autoquit:
-      enabled: true
       timeout: 120
-  
+
   worker:
-    command: "--locustfile /lotest/src/test.py"
+    command: --locustfile /lotest/src/checkout_test.py
+    # 1 to 500
     replicas: 10
     resources:
-      requests:
-        memory: "512Mi"
-        cpu: "500m"
-      limits:
-        memory: "1Gi"
-        cpu: "1000m"
-    labels:
-      role: worker
-  
+      requests: {cpu: 500m, memory: 512Mi}
+      limits: {cpu: "1", memory: 1Gi}
+
   testFiles:
-    configMapRef: my-test-scripts
-    libConfigMapRef: my-lib-files
-  
+    # Mounted at /lotest/src
+    configMapRef: checkout-test
+    # Python files that the test script imports
+    libConfigMapRef: checkout-lib
+
   scheduling:
-    runtimeClassName: gvisor
     nodeSelector:
       node-type: performance
     tolerations:
-      - key: "dedicated"
-        operator: "Equal"
-        value: "performance"
-        effect: "NoSchedule"
-  
+      - key: dedicated
+        operator: Equal
+        value: performance
+        effect: NoSchedule
+
   env:
+    # Each key becomes a variable
+    configMapRefs:
+      - name: checkout-config
+    # The key TOKEN becomes API_TOKEN
     secretRefs:
       - name: api-credentials
-        prefix: "API_"
-    configMapRefs:
-      - name: app-config
+        prefix: API_
     variables:
       - name: LOG_LEVEL
-        value: "INFO"
-  
+        value: INFO
+
   volumes:
     - name: test-data
       persistentVolumeClaim:
-        claimName: test-data-pvc
-  
+        claimName: test-data
   volumeMounts:
+    # master, worker or both
     - name: test-data
       mountPath: /data
-      target: both
-  
-  observability:
-    openTelemetry:
-      enabled: true
-      endpoint: "http://otel-collector.monitoring:4317"
-      protocol: "grpc"
-      extraEnvVars:
-        OTEL_METRIC_EXPORT_INTERVAL: "5000"
-        OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
-  
+      target: worker
+
+  # The test fails if one of them is exceeded
   thresholds:
     p95: 500ms
     p99: 1.5s
     failureRatio: "1%"
 ```
 
----
+<div id="spec-fields"></div>
+<div id="root-fields"></div>
 
-## LocustTest v1 (Deprecated)
+All fields, each with a link to its entry:
 
-!!! warning "Deprecated"
-    The v1 API is deprecated and will be removed in v3.0. Use v2 for new deployments. See the [Migration Guide](migration.md) for upgrade instructions.
+- [`metadata.name`](#metadata.name)
+- [`image`](#spec.image), [`imagePullPolicy`](#spec.imagePullPolicy), [`imagePullSecrets`](#spec.imagePullSecrets)
+- [`master`](#spec.master): [`command`](#spec.master.command), [`resources`](#spec.master.resources), [`labels`](#spec.master.labels), [`annotations`](#spec.master.annotations), [`autostart`](#spec.master.autostart), [`autoquit`](#spec.master.autoquit), [`extraArgs`](#spec.master.extraArgs)
+- [`worker`](#spec.worker): [`command`](#spec.worker.command), [`replicas`](#spec.worker.replicas), [`resources`](#spec.worker.resources), [`labels`](#spec.worker.labels), [`annotations`](#spec.worker.annotations), [`extraArgs`](#spec.worker.extraArgs), [`startup`](#spec.worker.startup)
+- [`testFiles`](#spec.testFiles): [`configMapRef`](#spec.testFiles.configMapRef), [`libConfigMapRef`](#spec.testFiles.libConfigMapRef), [`srcMountPath`](#spec.testFiles.srcMountPath), [`libMountPath`](#spec.testFiles.libMountPath)
+- [`scheduling`](#spec.scheduling): [`affinity`](#spec.scheduling.affinity), [`tolerations`](#spec.scheduling.tolerations), [`nodeSelector`](#spec.scheduling.nodeSelector), [`runtimeClassName`](#spec.scheduling.runtimeClassName)
+- [`env`](#spec.env): [`configMapRefs`](#spec.env.configMapRefs), [`secretRefs`](#spec.env.secretRefs), [`variables`](#spec.env.variables), [`secretMounts`](#spec.env.secretMounts)
+- [`volumes`](#spec.volumes)
+- [`volumeMounts`](#spec.volumeMounts): [`name`](#spec.volumeMounts.name), [`mountPath`](#spec.volumeMounts.mountPath), [`subPath`](#spec.volumeMounts.subPath), [`readOnly`](#spec.volumeMounts.readOnly), [`target`](#spec.volumeMounts.target)
+- [`security`](#spec.security): [`podSecurityContext`](#spec.security.podSecurityContext), [`containerSecurityContext`](#spec.security.containerSecurityContext)
+- [`observability.openTelemetry`](#spec.observability.openTelemetry): [`enabled`](#spec.observability.openTelemetry.enabled), [`endpoint`](#spec.observability.openTelemetry.endpoint), [`protocol`](#spec.observability.openTelemetry.protocol), [`insecure`](#spec.observability.openTelemetry.insecure), [`extraEnvVars`](#spec.observability.openTelemetry.extraEnvVars)
+- [`thresholds`](#spec.thresholds): [`p50`](#spec.thresholds.p50), [`p95`](#spec.thresholds.p95), [`p99`](#spec.thresholds.p99), [`failureRatio`](#spec.thresholds.failureRatio)
 
-### Spec Fields (v1)
+`kubectl` has a short version of the same for the installed version of the operator. The path is that of the heading, for example `kubectl explain locusttest.spec.master.autoquit`.
 
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `masterCommandSeed` | string | **Yes** | - | Command seed for master pod |
-| `workerCommandSeed` | string | **Yes** | - | Command seed for worker pods |
-| `workerReplicas` | int32 | **Yes** | - | Number of worker replicas (1-500) |
-| `image` | string | **Yes** | - | Container image |
-| `imagePullPolicy` | string | No | `IfNotPresent` | Image pull policy |
-| `imagePullSecrets` | []string | No | - | Pull secrets |
-| `configMap` | string | No | - | ConfigMap for test files |
-| `libConfigMap` | string | No | - | ConfigMap for library files |
-| `labels` | PodLabels | No | - | Labels with `master` and `worker` maps |
-| `annotations` | PodAnnotations | No | - | Annotations with `master` and `worker` maps |
-| `affinity` | LocustTestAffinity | No | - | Custom affinity structure |
-| `tolerations` | []LocustTestToleration | No | - | Custom toleration structure |
+## Name and image
 
-### Status (v1)
+### `metadata.name` { #metadata.name }
 
-Since 2.4 a v1 object has the same `status` as the v2 object, see [Status Fields](#status-fields). Up to 2.3 it had none, and any write through `locust.io/v1` erased the status of the test.
+String. Required. At most 56 characters.
 
-### v1 Example
+The Jobs, the pods and the Service of the test start with this name. The limit leaves room for `-worker`, because Kubernetes allows 63 characters.
+
+Dots become dashes in these names, so `team.api` and `team-api` can't exist in the same namespace at the same time. The second one fails with [`NameConflict`](reference/status.md#NameConflict).
+
+### `spec.image` { #spec.image data-toc-label="image" }
+
+String. Required.
+
+The container image for the master and the workers, for example `locustio/locust:2.48.0`. Build one from it if the test needs more Python packages.
+
+### `spec.imagePullPolicy` { #spec.imagePullPolicy data-toc-label="imagePullPolicy" }
+
+String. Optional, default `IfNotPresent`. One of `Always`, `IfNotPresent` and `Never`.
+
+### `spec.imagePullSecrets` { #spec.imagePullSecrets data-toc-label="imagePullSecrets" }
+
+List of names. Optional.
+
+The Secrets with the login for a private registry, each as `- name: <secret>`. See [Use a private registry](how-to-guides/configuration/use-private-registry.md).
+
+<div id="masterspec"></div>
+
+## `spec.master` { #spec.master }
+
+Object. Required.
+
+The master hands out the work and collects the results. It is always a single pod.
+
+### `spec.master.command` { #spec.master.command data-toc-label="command" }
+
+String. Required.
+
+The options of Locust, for example `--locustfile /lotest/src/test.py --host https://example.com`. The operator appends what a distributed test needs: `--master`, `--master-port=5557`, `--expect-workers` with the number of workers, `--enable-rebalancing` and `--only-summary`, and by default `--autostart` and `--autoquit 60`.
+
+#### Quoting in `command`
+
+The command of the master and that of the workers are split into arguments at whitespace. Put an argument that contains spaces in single or double quotes, for example `--tags "smoke test"` or `--tags="smoke test"`. The quotes are removed.
+
+A quote only has this effect at the start of an argument or directly after a `=`. Anywhere else it is an ordinary character, so `don't` and `{"user":"a"}` are passed on unchanged. JSON that contains spaces needs quotes around it: `--payload '{"user": "a"}'`.
+
+There is no shell: backslashes and `#` are passed on as they are. If a quote is not closed, quotes are kept as ordinary characters and the command is split at whitespace only. To pass an argument with no splitting at all, use [`extraArgs`](#spec.master.extraArgs).
+
+### `spec.master.resources` { #spec.master.resources data-toc-label="resources" }
+
+[ResourceRequirements](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#ResourceRequirements) of Kubernetes. Optional, default from the Helm values.
+
+The CPU and memory of the Locust container. If set, it replaces the Helm values [`locustPods.masterResources`](reference/helm-values.md#locustPods.masterResources) and [`locustPods.resources`](reference/helm-values.md#locustPods.resources) completely, so a test with only `requests` has no limits. See [the order in which they apply](how-to-guides/configuration/configure-resources.md#resource-precedence-chain).
+
+### `spec.master.labels` { #spec.master.labels data-toc-label="labels" }
+
+Map of strings. Optional.
+
+More labels for the master pod.
+
+#### Reserved labels
+
+The operator sets `performance-test-name`, `performance-test-pod-name` and `managed-by` on every pod, and `locust.io/test-uid` on the master pod. It relies on them, so it ignores other values for these keys.
+
+!!! warning "Known issue: the `app` label"
+    Every pod of a test also gets the label `app: <test-name>`, so a Service in the same namespace that selects on that value sends traffic to the Locust pods too.
+
+Give the test another name than the application, or set another `app` value in the `labels` of the master and the worker. If this should change, please [open an issue](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues).
+
+### `spec.master.annotations` { #spec.master.annotations data-toc-label="annotations" }
+
+Map of strings. Optional.
+
+More annotations for the master pod. A test with [thresholds](#spec.thresholds) can't use `locust.io/thresholds` and `locust.io/thresholds-script`.
+
+### `spec.master.autostart` { #spec.master.autostart data-toc-label="autostart" }
+
+Boolean. Optional, default `true`.
+
+Starts the load when all workers have connected. With `false`, Locust waits until somebody starts the load in the [web UI](how-to-guides/observability/monitor-test-status.md#watch-the-progress). It doesn't check that all workers have connected, so look at the number of workers in the web UI first.
+
+Such a test doesn't end by itself. See [The load has stopped, but the test stays Running](troubleshooting.md#how-do-i-control-a-test-from-the-web-ui) for how to end it.
+
+<div id="autoquitconfig"></div>
+
+### `spec.master.autoquit` { #spec.master.autoquit data-toc-label="autoquit" }
+
+Object. Optional, default `{enabled: true, timeout: 60}`.
+
+Ends Locust some time after the load has stopped, which ends the test. It is ignored if `autostart` is `false`, because Locust only accepts it together with `--autostart`. It still applies if `--autostart` is in `command` or `extraArgs`.
+
+### `spec.master.autoquit.enabled` { #spec.master.autoquit.enabled data-toc-label="autoquit.enabled" }
+
+Boolean. Optional, default `true`.
+
+With `false`, Locust keeps running after the load has stopped, and the test stays `Running`.
+
+### `spec.master.autoquit.timeout` { #spec.master.autoquit.timeout data-toc-label="autoquit.timeout" }
+
+Integer. Optional, default `60`. At least 0.
+
+The number of seconds between the end of the load and the end of Locust. The web UI and the metrics stay available for that time, so keep it longer than the [scrape interval of Prometheus](metrics_and_dashboards.md#known-limitations-of-the-exporter). A pipeline that needs neither of them can use a small value.
+
+### `spec.master.extraArgs` { #spec.master.extraArgs data-toc-label="extraArgs" }
+
+List of strings. Optional.
+
+More arguments for Locust. They are appended after `command` and the options of the operator, and each item is passed on as it is:
 
 ```yaml
-apiVersion: locust.io/v1
-kind: LocustTest
-metadata:
-  name: basic-test
 spec:
-  image: locustio/locust:2.43.3
-  masterCommandSeed: "--locustfile /lotest/src/test.py --host https://example.com"
-  workerCommandSeed: "--locustfile /lotest/src/test.py"
-  workerReplicas: 3
-  configMap: test-scripts
+  master:
+    extraArgs:
+      - "--loglevel"
+      - "DEBUG"
 ```
 
----
+A common one is [`--expect-workers-max-wait`](how-to-guides/scaling/scale-workers.md#if-some-workers-never-join), which makes the master give up when workers are missing. The operator doesn't set it.
 
-## Printer Columns
+!!! warning "Options that belong to the operator"
+    Don't set `--master`, `--worker`, `--master-host`, `--master-port`, `--expect-workers`, `--autostart`, `--autoquit`, `--otel`, `--enable-rebalancing` or `--only-summary`, because a value given here overrides that of the operator.
 
-`kubectl get locusttests` (short: `kubectl get lotest`) shows these columns. Priority columns need `-o wide`:
+<div id="workerspec"></div>
 
-| Column | Description |
-|--------|-------------|
-| NAME | Resource name |
-| PHASE | Current phase (Pending/Running/Succeeded/Failed) |
-| WORKERS | Requested worker count |
-| CONNECTED | Number of worker pods that became ready |
-| P95(ms) | 95th percentile of the response time, for tests with thresholds (priority column) |
-| FAILURES | Share of failed requests, for tests with thresholds (priority column) |
-| IMAGE | Container image (priority column) |
-| AGE | Time since creation |
+## `spec.worker` { #spec.worker }
 
----
+Object. Required.
 
-## Operator Binary Flags
+The workers send the requests.
 
-These flags configure the operator pod itself (not LocustTest CRs). The
-Helm chart sets some of them in `deployment.yaml` and has no value for extra
-flags. If you run the binary directly or through your own kustomize overlay,
-pass them on the command line.
+### `spec.worker.command` { #spec.worker.command data-toc-label="command" }
 
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--enable-webhooks` | `false` | Enable conversion + validation webhooks. When `true`, `--webhook-cert-path` is required. Chart binding: `webhook.enabled`. |
-| `--webhook-cert-path` | `""` | Directory holding `tls.crt` / `tls.key`. Chart binding: hardcoded to `/tmp/k8s-webhook-server/serving-certs`. |
-| `--webhook-cert-name` | `tls.crt` | Filename of the TLS certificate. |
-| `--webhook-cert-key` | `tls.key` | Filename of the TLS key. |
-| `--webhook-cert-wait-timeout` | `2m` | Maximum time to wait for cert files to appear. Set to `0` to wait indefinitely (not recommended). |
-| `--metrics-bind-address` | `0` | Metrics endpoint bind address (`0` disables, `:8080` HTTP, `:8443` HTTPS). |
-| `--metrics-secure` | `true` | Serve metrics over HTTPS with TLS. |
-| `--metrics-cert-path` | `""` | Directory holding metrics TLS files. |
-| `--metrics-cert-name` | `tls.crt` | Filename of the metrics TLS certificate. |
-| `--metrics-cert-key` | `tls.key` | Filename of the metrics TLS key. |
-| `--health-probe-bind-address` | `:8081` | Health probe endpoint bind address. |
-| `--watch-namespace` | `""` | The only namespace in which the operator handles LocustTests. Empty means all namespaces. Chart binding: the release namespace if `k8s.clusterRole.enabled` is `false`, otherwise not set. |
-| `--leader-elect` | `false` | Enable leader election for HA deployments. |
-| `--enable-http2` | `false` | Enable HTTP/2 for metrics + webhook servers. Off by default to avoid the Rapid Reset CVE class. |
-| `--zap-log-level` | `info` | Log level: `debug`, `info`, `error`, `panic`, or a number above 0 for more detail than `debug`. |
-| `--zap-stacktrace-level` | `error` | Level from which log entries have a stack trace: `info`, `error` or `panic`. |
+String. Required.
 
-### Deprecated environment variables
+The options of Locust for each worker, usually only `--locustfile /lotest/src/test.py`. The operator appends `--worker`, `--master-port=5557` and `--master-host`. The same rules for [quotes](#quoting-in-command) apply as for the master.
 
-| Variable | Replacement | Removal |
-|----------|-------------|---------|
-| `ENABLE_WEBHOOKS` | `--enable-webhooks` | A future release |
+### `spec.worker.replicas` { #spec.worker.replicas data-toc-label="replicas" }
 
-When both are set, the explicit flag wins. Empty `ENABLE_WEBHOOKS=""` is
-ignored. Valid values are those accepted by Go's `strconv.ParseBool`.
+Integer. Required. 1 to 500.
+
+The number of worker pods. The master starts the load when all of them have connected. [Scale workers](how-to-guides/scaling/scale-workers.md) shows how to find the right number.
+
+If 500 workers are not enough, run several LocustTests against the same target, each of which generates its own load. Or give each worker more users with `--users` and `--spawn-rate` in `master.command`.
+
+### `spec.worker.resources` { #spec.worker.resources data-toc-label="resources" }
+
+[ResourceRequirements](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#ResourceRequirements) of Kubernetes. Optional, default from the Helm values.
+
+The CPU and memory of each worker. It works like [`spec.master.resources`](#spec.master.resources), with the Helm value [`locustPods.workerResources`](reference/helm-values.md#locustPods.workerResources).
+
+### `spec.worker.labels` { #spec.worker.labels data-toc-label="labels" }
+
+Map of strings. Optional.
+
+More labels for the worker pods, except the [reserved ones](#reserved-labels).
+
+### `spec.worker.annotations` { #spec.worker.annotations data-toc-label="annotations" }
+
+Map of strings. Optional.
+
+More annotations for the worker pods.
+
+### `spec.worker.extraArgs` { #spec.worker.extraArgs data-toc-label="extraArgs" }
+
+List of strings. Optional.
+
+More arguments for Locust on the workers, with the same rules as [`spec.master.extraArgs`](#spec.master.extraArgs).
+
+<div id="workerstartupconfig"></div>
+
+### `spec.worker.startup` { #spec.worker.startup data-toc-label="startup" }
+
+Object. Optional.
+
+When the workers start. See [Start workers after the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master).
+
+### `spec.worker.startup.policy` { #spec.worker.startup.policy data-toc-label="startup.policy" }
+
+String. Optional, default `Parallel`. One of `Parallel` and `MasterReady`.
+
+`Parallel` starts the workers together with the master. `MasterReady` starts them once the master accepts connections, and needs a master that listens on port 5557.
+
+### `spec.worker.startup.timeout` { #spec.worker.startup.timeout data-toc-label="startup.timeout" }
+
+Duration. Optional, default `5m`. Above 0, and only together with the policy `MasterReady`.
+
+How long the workers wait for the master, counted from the start of the master container. When it has passed, the workers start even if the master isn't ready.
+
+<div id="testfilesconfig"></div>
+
+## `spec.testFiles` { #spec.testFiles }
+
+Object. Optional.
+
+The test script and its libraries. Leave it out if they are in the image.
+
+### `spec.testFiles.configMapRef` { #spec.testFiles.configMapRef data-toc-label="configMapRef" }
+
+String. Optional.
+
+The name of the ConfigMap with the test script. Each key becomes a file in [`srcMountPath`](#spec.testFiles.srcMountPath).
+
+### `spec.testFiles.libConfigMapRef` { #spec.testFiles.libConfigMapRef data-toc-label="libConfigMapRef" }
+
+String. Optional.
+
+The name of a ConfigMap with Python files that the test script can `import`. The operator sets `PYTHONPATH` to [`libMountPath`](#spec.testFiles.libMountPath) for this, which replaces a `PYTHONPATH` from the image or from `env.configMapRefs`. To keep that one, set the whole path in [`env.variables`](#spec.env.variables).
+
+### `spec.testFiles.srcMountPath` { #spec.testFiles.srcMountPath data-toc-label="srcMountPath" }
+
+String. Optional, default `/lotest/src`.
+
+The directory for the files of `configMapRef`.
+
+### `spec.testFiles.libMountPath` { #spec.testFiles.libMountPath data-toc-label="libMountPath" }
+
+String. Optional, default `/opt/locust/lib`.
+
+The directory for the files of `libConfigMapRef`. It is only on the `PYTHONPATH` if `libConfigMapRef` is set.
+
+<div id="schedulingconfig"></div>
+
+## `spec.scheduling` { #spec.scheduling }
+
+Object. Optional.
+
+On which nodes the master and the workers run. [Choose the nodes](how-to-guides/scaling/choose-nodes.md) has an example for each field.
+
+### `spec.scheduling.affinity` { #spec.scheduling.affinity data-toc-label="affinity" }
+
+[Affinity](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#Affinity) of Kubernetes. Optional.
+
+It has no effect if the Helm value [`locustPods.affinityInjection`](reference/helm-values.md#locustPods.affinityInjection) is `false`.
+
+### `spec.scheduling.tolerations` { #spec.scheduling.tolerations data-toc-label="tolerations" }
+
+List of [tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) of Kubernetes. Optional.
+
+They have no effect if the Helm value [`locustPods.tolerationsInjection`](reference/helm-values.md#locustPods.tolerationsInjection) is `false`.
+
+### `spec.scheduling.nodeSelector` { #spec.scheduling.nodeSelector data-toc-label="nodeSelector" }
+
+Map of strings. Optional.
+
+The labels that a node must have.
+
+### `spec.scheduling.runtimeClassName` { #spec.scheduling.runtimeClassName data-toc-label="runtimeClassName" }
+
+String. Optional, default from the Helm value [`locustPods.runtimeClassName`](reference/helm-values.md#locustPods.runtimeClassName). A DNS subdomain of at most 253 characters, or `""`.
+
+Runs the pods in a sandbox such as gVisor or Kata. The [RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/) must already exist in the cluster:
+
+```yaml
+spec:
+  scheduling:
+    runtimeClassName: gvisor
+```
+
+Without the field, the pods get the default of the operator. `""` opts out of that default and uses the default runtime of the cluster. The default therefore doesn't enforce anything: whoever creates a test can override it. To make a sandbox mandatory, [use a policy engine](how-to-guides/scaling/use-runtime-class.md).
+
+<div id="envconfig"></div>
+
+## `spec.env` { #spec.env }
+
+Object. Optional.
+
+Environment variables for the master and the workers, and files from Secrets. [Inject secrets](how-to-guides/security/inject-secrets.md) has an example for each field.
+
+<div id="configmapenvsource"></div>
+
+### `spec.env.configMapRefs` { #spec.env.configMapRefs data-toc-label="configMapRefs" }
+
+List of objects. Optional.
+
+ConfigMaps of which each key becomes an environment variable.
+
+### `spec.env.configMapRefs.name` { #spec.env.configMapRefs.name data-toc-label="configMapRefs.name" }
+
+String. Required.
+
+The name of the ConfigMap.
+
+### `spec.env.configMapRefs.prefix` { #spec.env.configMapRefs.prefix data-toc-label="configMapRefs.prefix" }
+
+String. Optional.
+
+Text in front of the name of each variable, for example `APP_`.
+
+<div id="secretenvsource"></div>
+
+### `spec.env.secretRefs` { #spec.env.secretRefs data-toc-label="secretRefs" }
+
+List of objects. Optional.
+
+Secrets of which each key becomes an environment variable.
+
+### `spec.env.secretRefs.name` { #spec.env.secretRefs.name data-toc-label="secretRefs.name" }
+
+String. Required.
+
+The name of the Secret.
+
+### `spec.env.secretRefs.prefix` { #spec.env.secretRefs.prefix data-toc-label="secretRefs.prefix" }
+
+String. Optional.
+
+Text in front of the name of each variable.
+
+### `spec.env.variables` { #spec.env.variables data-toc-label="variables" }
+
+List of [EnvVar](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#EnvVar) of Kubernetes. Optional.
+
+Single environment variables, with a value or a reference to a key of a ConfigMap or Secret. They win over variables with the same name from anywhere else.
+
+<div id="secretmount"></div>
+
+### `spec.env.secretMounts` { #spec.env.secretMounts data-toc-label="secretMounts" }
+
+List of objects. Optional.
+
+Secrets that are mounted as files, for example certificates.
+
+### `spec.env.secretMounts.name` { #spec.env.secretMounts.name data-toc-label="secretMounts.name" }
+
+String. Required.
+
+The name of the Secret.
+
+### `spec.env.secretMounts.mountPath` { #spec.env.secretMounts.mountPath data-toc-label="secretMounts.mountPath" }
+
+String. Required. Not one of the [reserved paths](how-to-guides/configuration/mount-volumes.md#reserved-mount-paths).
+
+The directory for the files.
+
+### `spec.env.secretMounts.readOnly` { #spec.env.secretMounts.readOnly data-toc-label="secretMounts.readOnly" }
+
+Boolean. Optional, default `true`.
+
+## `spec.volumes` { #spec.volumes }
+
+List of [Volume](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#Volume) of Kubernetes. Optional.
+
+More volumes for the pods. [Some names are reserved](how-to-guides/configuration/mount-volumes.md#reserved-volume-names). A pod only gets the volumes that one of its [`volumeMounts`](#spec.volumeMounts) names.
+
+<div id="targetedvolumemount"></div>
+
+## `spec.volumeMounts` { #spec.volumeMounts }
+
+List of objects. Optional.
+
+Where the volumes are mounted, and in which pods. Besides `target`, each entry takes the fields of a [VolumeMount](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#VolumeMount) of Kubernetes, of which the usual ones follow. See [Mount volumes](how-to-guides/configuration/mount-volumes.md).
+
+### `spec.volumeMounts.name` { #spec.volumeMounts.name data-toc-label="name" }
+
+String. Required.
+
+The name of a volume in [`spec.volumes`](#spec.volumes).
+
+### `spec.volumeMounts.mountPath` { #spec.volumeMounts.mountPath data-toc-label="mountPath" }
+
+String. Required. Not one of the [reserved paths](how-to-guides/configuration/mount-volumes.md#reserved-mount-paths).
+
+The path in the container.
+
+### `spec.volumeMounts.subPath` { #spec.volumeMounts.subPath data-toc-label="subPath" }
+
+String. Optional.
+
+A path within the volume, to mount only that part of it.
+
+### `spec.volumeMounts.readOnly` { #spec.volumeMounts.readOnly data-toc-label="readOnly" }
+
+Boolean. Optional, default `false`.
+
+### `spec.volumeMounts.target` { #spec.volumeMounts.target data-toc-label="target" }
+
+String. Optional, default `both`. One of `master`, `worker` and `both`.
+
+The pods that get the mount.
+
+<div id="securityconfig"></div>
+
+## `spec.security` { #spec.security }
+
+Object. Optional.
+
+The security contexts of the pods. [Harden the pods](how-to-guides/security/configure-pod-security.md) explains the defaults and has examples.
+
+### `spec.security.podSecurityContext` { #spec.security.podSecurityContext data-toc-label="podSecurityContext" }
+
+[PodSecurityContext](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#PodSecurityContext) of Kubernetes. Optional, default `seccompProfile: {type: RuntimeDefault}`.
+
+Applies to all containers of the pod. It replaces the default completely, so repeat `seccompProfile` if it is still needed. On OpenShift, leave it unset or make it comply with the SCC.
+
+### `spec.security.containerSecurityContext` { #spec.security.containerSecurityContext data-toc-label="containerSecurityContext" }
+
+[SecurityContext](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#SecurityContext) of Kubernetes. Optional.
+
+Applies to the Locust container of each pod.
+
+<div id="observabilityconfig"></div>
+
+## `spec.observability` { #spec.observability }
+
+Object. Optional. Its only field is `openTelemetry`.
+
+<div id="opentelemetryconfig"></div>
+
+### `spec.observability.openTelemetry` { #spec.observability.openTelemetry data-toc-label="openTelemetry" }
+
+Object. Optional.
+
+Lets Locust send metrics and traces to an OpenTelemetry Collector. The pod then has no metrics exporter. See [Send metrics with OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md).
+
+### `spec.observability.openTelemetry.enabled` { #spec.observability.openTelemetry.enabled data-toc-label="openTelemetry.enabled" }
+
+Boolean. Optional, default `false`.
+
+Adds the option `--otel` to Locust, which needs an [image with the OpenTelemetry packages](how-to-guides/observability/configure-opentelemetry.md#prerequisites).
+
+### `spec.observability.openTelemetry.endpoint` { #spec.observability.openTelemetry.endpoint data-toc-label="openTelemetry.endpoint" }
+
+String. Required if `enabled` is `true`.
+
+The URL of the collector, for example `http://otel-collector:4317`.
+
+### `spec.observability.openTelemetry.protocol` { #spec.observability.openTelemetry.protocol data-toc-label="openTelemetry.protocol" }
+
+String. Optional, default `grpc`. One of `grpc` and `http/protobuf`.
+
+### `spec.observability.openTelemetry.insecure` { #spec.observability.openTelemetry.insecure data-toc-label="openTelemetry.insecure" }
+
+Boolean. Optional, default `false`.
+
+Connects without TLS. It only applies to `grpc` and an endpoint without a scheme, because `http://` and `https://` already decide it.
+
+### `spec.observability.openTelemetry.extraEnvVars` { #spec.observability.openTelemetry.extraEnvVars data-toc-label="openTelemetry.extraEnvVars" }
+
+Map of strings. Optional.
+
+More environment variables for OpenTelemetry. By default, `OTEL_SERVICE_NAME` is the name of the test, and `OTEL_RESOURCE_ATTRIBUTES` starts with `service.namespace=<namespace>`.
+
+<div id="thresholdsconfig"></div>
+
+## `spec.thresholds` { #spec.thresholds }
+
+Object. Optional. At least one of its fields has to be set.
+
+Limits for the results of all requests together. The test fails if one is exceeded, and a value that is equal to its limit passes. [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md) explains what else makes such a test fail.
+
+It needs Locust 2.11.0 or later and a `-f` or `--locustfile` argument in `master.command` or `master.extraArgs`. The test only succeeds if the operator could read its results from the master pod.
+
+Some names are taken: the volume `locust-operator`, paths below `/locust-operator`, and the annotations `locust.io/thresholds` and `locust.io/thresholds-script` on the master.
+
+### `spec.thresholds.p50` { #spec.thresholds.p50 data-toc-label="p50" }
+
+Duration in `h`, `m`, `s` or `ms`. Optional. At least `1ms`.
+
+The limit for the median response time, for example `200ms`.
+
+### `spec.thresholds.p95` { #spec.thresholds.p95 data-toc-label="p95" }
+
+Duration in `h`, `m`, `s` or `ms`. Optional. At least `1ms`.
+
+The limit for the 95th percentile of the response time, for example `500ms`.
+
+### `spec.thresholds.p99` { #spec.thresholds.p99 data-toc-label="p99" }
+
+Duration in `h`, `m`, `s` or `ms`. Optional. At least `1ms`.
+
+The limit for the 99th percentile of the response time, for example `1.5s`.
+
+### `spec.thresholds.failureRatio` { #spec.thresholds.failureRatio data-toc-label="failureRatio" }
+
+String. Optional. `0%` to `100%` with up to 4 decimals, and with the `%` sign.
+
+The limit for the share of requests that failed, for example `0.5%`. Without it, failed requests alone don't fail the test.
+
+## Moved to other pages
+
+Older links to this page lead here.
+
+- <span id="status-fields"></span><span id="testresults"></span><span id="phase-lifecycle"></span><span id="condition-types"></span><span id="events"></span><span id="checking-status"></span><span id="cicd-integration"></span><span id="printer-columns"></span>[Status and conditions](reference/status.md): phases, conditions, results, events and the columns of `kubectl get`
+- <span id="locusttest-v1-deprecated"></span><span id="spec-fields-v1"></span><span id="status-v1"></span><span id="v1-example"></span>[LocustTest v1](reference/v1.md): the deprecated version `locust.io/v1`
+- <span id="operator-binary-flags"></span><span id="deprecated-environment-variables"></span>[Flags of the operator](reference/helm-values.md#operator-binary-flags) and its environment variables

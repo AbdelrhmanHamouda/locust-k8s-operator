@@ -1,15 +1,11 @@
 ---
-title: Validate with Kind Cluster
-description: Complete guide to validating the Locust K8s Operator deployment on a local Kind cluster
+title: Try it on a laptop with Kind
+description: Create a local Kubernetes cluster with Kind, install the Locust operator, either a release or a local build, and run a small load test in it.
 ---
 
-# Validate with Kind Cluster
+# Try it on a laptop with Kind
 
-Create a local Kind cluster, install the operator and run a small load test, either with a released version or with your local build.
-
-## Prerequisites
-
-Docker, kubectl, Helm 3 and [Kind](https://kind.sigs.k8s.io/). On macOS:
+[Kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster in Docker, which is enough for a first test or for checking a change to the operator. This needs Docker, kubectl, Helm 3 and Kind. On macOS, this installs all of them but Docker:
 
 ```bash
 brew install kubectl helm kind
@@ -32,13 +28,20 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --create-namespace
 ```
 
-To validate changes to the code, [install your local build](#testing-with-local-builds) instead.
+To check a change to the code, [install a local build](#testing-with-local-builds) instead.
 
-The chart deploys 2 replicas by default. Both pods should become ready, and the CRD should be registered:
+The chart starts 2 pods of the operator. Both should become ready, and the CRD should be registered:
 
 ```bash
 kubectl get pods -n locust-system
 kubectl get crd locusttests.locust.io
+```
+
+If the pods don't start, look at them:
+
+```bash
+kubectl describe pods -n locust-system
+kubectl logs -n locust-system -l app.kubernetes.io/name=locust-k8s-operator --previous
 ```
 
 ## Run a test
@@ -84,7 +87,7 @@ kubectl get locusttest demo -w
 
 The test goes from `Pending` to `Running` and, after a little more than 2 minutes, to `Succeeded`. `CONNECTED` reaches 2, the number of workers:
 
-```
+```text
 NAME   PHASE       WORKERS   CONNECTED   AGE
 demo   Pending     2                     2s
 demo   Running     2         2           15s
@@ -97,24 +100,17 @@ The results are in the logs of the master:
 kubectl logs job/demo-master
 ```
 
-To see the web UI, forward its port and open <http://localhost:8089>:
+To see the web UI, forward its port and open <http://localhost:8089>. It is only available while the master runs: for the run time of 1 minute, and 60 seconds of autoquit after that.
 
 ```bash
 kubectl port-forward job/demo-master 8089:8089
 ```
 
-It is only available while the master runs: for the run time of 1 minute, and 60 seconds of autoquit after that.
+If the test doesn't get this far, see [Troubleshooting](../troubleshooting.md).
 
-If something goes wrong, see [Debugging](../faq.md#debugging) in the FAQ. If the operator pods don't start, look at them first:
+## Install a local build { #testing-with-local-builds }
 
-```bash
-kubectl describe pods -n locust-system
-kubectl logs -n locust-system -l app.kubernetes.io/name=locust-k8s-operator --previous
-```
-
-## Testing with Local Builds
-
-Build the operator image, load it into the Kind cluster and install the chart from your working copy:
+Build the image of the operator, load it into the cluster and install the chart from the working copy:
 
 ```bash
 # Build and load local image
@@ -134,7 +130,7 @@ Then [run the test](#run-a-test) as above.
 
 ## Clean up
 
-Delete the cluster, and everything in it:
+This deletes the cluster and everything in it:
 
 ```bash
 kind delete cluster --name locust-test

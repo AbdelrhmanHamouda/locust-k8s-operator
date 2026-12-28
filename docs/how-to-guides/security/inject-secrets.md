@@ -1,17 +1,22 @@
 ---
-title: Inject secrets and configuration into test pods
-description: Inject credentials and configuration into Locust test pods using ConfigMaps, Secrets, and environment variables
+title: Inject secrets
+description: Pass passwords, tokens, certificates and settings to Locust pods on Kubernetes from Secrets and ConfigMaps, as environment variables or as files.
 ---
 
-# Inject secrets and configuration into test pods
+# Inject secrets
 
-Inject credentials and configuration into Locust test pods without hardcoding them in test files. The operator provides four methods for injecting data.
+Passwords and tokens don't belong in the test script, because it ends up in a ConfigMap. Keep them in a Secret and let `spec.env` pass them to the master and the workers. The same works for settings from a ConfigMap.
+
+| To pass | Use |
+|---------|-----|
+| All keys of a ConfigMap as environment variables | [Method 1](#method-1-configmap-environment-variables), `configMapRefs` |
+| All keys of a Secret as environment variables | [Method 2](#method-2-secret-environment-variables), `secretRefs` |
+| Single keys, under a name of choice, or fixed values | [Method 3](#method-3-individual-variables), `variables` |
+| Certificates and other files | [Method 4](#method-4-secret-file-mounts), `secretMounts` |
+
+A test can use all four together. The Secrets and ConfigMaps must be in the namespace of the test, and must exist before it starts.
 
 ## Method 1: ConfigMap environment variables
-
-Inject all keys from a ConfigMap as environment variables with an optional prefix.
-
-**Create a ConfigMap:**
 
 ```bash
 kubectl create configmap app-config \
@@ -20,35 +25,27 @@ kubectl create configmap app-config \
   --from-literal=TIMEOUT=30
 ```
 
-**Reference in LocustTest CR:**
-
-```yaml
+```yaml title="checkout.yaml"
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: configmap-test
+  name: checkout
 spec:
   image: locustio/locust:2.43.3
   testFiles:
-    configMapRef: my-test
+    configMapRef: checkout-test
   master:
-    command: "--locustfile /lotest/src/test.py --host https://example.com"
+    command: "--locustfile /lotest/src/checkout_test.py --host https://example.com"
   worker:
-    command: "--locustfile /lotest/src/test.py"
+    command: "--locustfile /lotest/src/checkout_test.py"
     replicas: 3
   env:
     configMapRefs:
-      - name: app-config          # ConfigMap name
-        prefix: "APP_"            # Prefix for all keys (optional)
+      - name: app-config
+        prefix: "APP_"  # Optional
 ```
 
-**Result:** ConfigMap keys become environment variables with the prefix:
-
-- `TARGET_HOST` → `APP_TARGET_HOST`
-- `LOG_LEVEL` → `APP_LOG_LEVEL`
-- `TIMEOUT` → `APP_TIMEOUT`
-
-**Access in your locustfile:**
+The operator puts the prefix in front of each key, so the test script reads `TARGET_HOST` as `APP_TARGET_HOST`:
 
 ```python
 import os
@@ -60,10 +57,6 @@ timeout = int(os.getenv('APP_TIMEOUT', '30'))
 
 ## Method 2: Secret environment variables
 
-Inject all keys from a Secret as environment variables with an optional prefix.
-
-**Create a Secret:**
-
 ```bash
 kubectl create secret generic api-credentials \
   --from-literal=API_TOKEN=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... \
@@ -71,17 +64,16 @@ kubectl create secret generic api-credentials \
   --from-literal=DB_PASSWORD=secure-password-here
 ```
 
-**Reference in LocustTest CR.** Only this block differs from the manifest above:
+Only this block differs from the manifest above. Without a `prefix`, the keys are used as they are:
 
 ```yaml
 spec:
   env:
     secretRefs:
-      - name: api-credentials     # Secret name
-        # No prefix, so the keys are used as they are
+      - name: api-credentials
 ```
 
-**Access in your locustfile**, for example to log in:
+This script logs in with the password once for each user:
 
 ```python
 import os
@@ -104,53 +96,41 @@ class ShopUser(HttpUser):
 ```
 
 !!! warning "Who can read the values"
-    The pod spec holds only the reference to the Secret, not its values. The values are in the environment of the container, so anyone who can run `kubectl exec` in the pod can read them. Use RBAC to restrict that.
+    The pod spec only names the Secret, but anyone who can run `kubectl exec` in the pod can read the values from its environment, so restrict that with RBAC.
 
 ## Method 3: Individual variables
-
-Define individual environment variables with literal values or references to ConfigMap/Secret keys. This gives you fine-grained control over which keys to inject.
-
-**Create sources:**
 
 ```bash
 kubectl create configmap app-settings --from-literal=api-url=https://api.example.com
 kubectl create secret generic auth --from-literal=token=secret-token-here
 ```
 
-**Reference in LocustTest CR:**
-
 ```yaml
 spec:
   env:
     variables:
-      # Literal value
+      # A fixed value
       - name: ENVIRONMENT
         value: "staging"
 
-      # Reference to Secret key
+      # One key of a Secret
       - name: API_TOKEN
         valueFrom:
           secretKeyRef:
-            name: auth                    # Secret name
-            key: token                    # Key within Secret
+            name: auth
+            key: token
 
-      # Reference to ConfigMap key
+      # One key of a ConfigMap
       - name: API_URL
         valueFrom:
           configMapKeyRef:
-            name: app-settings            # ConfigMap name
-            key: api-url                  # Key within ConfigMap
+            name: app-settings
+            key: api-url
 ```
 
 ## Method 4: Secret file mounts
 
-Mount secrets as files in the container filesystem. This is useful for:
-
-- TLS certificates
-- Credential files (JSON key files, kubeconfig, etc.)
-- Configuration files that must be read from disk
-
-**Create a Secret from files:**
+Use this for anything that is read from disk, such as TLS certificates, JSON key files or a kubeconfig.
 
 ```bash
 kubectl create secret generic tls-certs \
@@ -159,93 +139,63 @@ kubectl create secret generic tls-certs \
   --from-file=client.key=path/to/client.key
 ```
 
-**Reference in LocustTest CR:**
-
 ```yaml
 spec:
   env:
     secretMounts:
-      - name: tls-certs                   # Secret name
-        mountPath: /etc/locust/certs      # Mount path in container
-        readOnly: true                    # Mount as read-only (recommended)
+      - name: tls-certs
+        mountPath: /etc/locust/certs
+        readOnly: true
 ```
 
-**Result:** Secret keys become files at mount path:
-
-- `/etc/locust/certs/ca.crt`
-- `/etc/locust/certs/client.crt`
-- `/etc/locust/certs/client.key`
-
-**Access in your locustfile:**
+Each key of the Secret becomes a file below `mountPath`:
 
 ```python
 import ssl
 
-# Create SSL context with mounted certificates
 ssl_context = ssl.create_default_context(cafile='/etc/locust/certs/ca.crt')
 ssl_context.load_cert_chain(
     certfile='/etc/locust/certs/client.crt',
     keyfile='/etc/locust/certs/client.key'
 )
 
-# Use in HTTP client
-# (implementation depends on your HTTP library)
+# How to pass ssl_context on depends on the HTTP library
 ```
 
-### Reserved paths
+The paths of the test script and the libraries can't be used, by default `/lotest/src` and `/opt/locust/lib`. See [Reserved mount paths](../configuration/mount-volumes.md#reserved-mount-paths).
 
-You can't mount secrets at the paths of the test script and the libraries, by default `/lotest/src` and `/opt/locust/lib`. See [Reserved mount paths](../configuration/mount-volumes.md#reserved-mount-paths).
-
-A test can use all four methods together. Each one has its own field in `spec.env`.
-
-## Verification
-
-### Check environment variables
+## Check what the pods got { #verification }
 
 ```bash
-# Get a pod name
-POD=$(kubectl get pods -l performance-test-name=<test-name> -o jsonpath='{.items[0].metadata.name}')
+POD=$(kubectl get pods -l performance-test-name=checkout -o jsonpath='{.items[0].metadata.name}')
 
-# Check all environment variables
+# Environment variables. This prints the secret values too
 kubectl exec $POD -- printenv | sort
 
-# Check specific variable
-kubectl exec $POD -- printenv API_TOKEN
-```
-
-### Check file mounts
-
-```bash
+# Files
 kubectl exec $POD -- ls -la /etc/locust/certs/
 ```
 
-### Troubleshooting
+## If a value is missing { #troubleshooting }
 
-| Problem | Symptom | Solution |
-|---------|---------|----------|
-| Pod shows `CreateContainerConfigError` | `ConfigurationError` in the `PodsHealthy` condition, test fails after 2 minutes | Delete the LocustTest, create the missing ConfigMap or Secret, then create the LocustTest again |
-| Pod stuck in `ContainerCreating` | `FailedMount` event on the pod | Create the missing Secret. The pod then starts by itself |
-| Environment variable missing | Variable not in `printenv` output | Check spelling of ConfigMap/Secret name and key |
-| File mount empty | Directory exists but no files | Verify Secret exists and has data: `kubectl get secret <name> -o yaml` |
-| Permission denied reading file | `cat` fails with permission error | Check `readOnly: true` and Secret file permissions |
+| Symptom | Cause and fix |
+|---------|----------|
+| `CreateContainerConfigError` on the pod, `ConfigurationError` in the `PodsHealthy` condition, and the test fails after 2 minutes | A ConfigMap, a Secret or a key for an environment variable is missing. Delete the LocustTest, create what is missing, then create the LocustTest again |
+| The pod stays in `ContainerCreating` with a `FailedMount` event | A Secret from `secretMounts` is missing. Create it. The pod then starts by itself |
+| `printenv` doesn't show a variable | Check the spelling of the ConfigMap or Secret and of the key |
+| The directory exists, but has no files | Check that the Secret has data: `kubectl get secret <name> -o yaml` |
+| Reading a file fails with a permission error | Check `readOnly: true` and the file permissions of the Secret |
 
-**Check PodsHealthy condition:**
+The message of the `PodsHealthy` condition names the missing object:
 
 ```bash
-kubectl get locusttest <test-name> -o jsonpath='{.status.conditions[?(@.type=="PodsHealthy")]}'
+kubectl get locusttest checkout -o jsonpath='{.status.conditions[?(@.type=="PodsHealthy")]}'
 ```
 
-If `status=False` with reason `ConfigurationError`, the error message shows which ConfigMap or Secret is missing.
+## Handle secrets safely { #security-best-practices }
 
-## Security best practices
-
-- **Use Secrets for sensitive data.** Never use ConfigMaps for passwords, tokens, or keys.
-- **Use RBAC to restrict Secret access.** Users should not have direct Secret access. The operator does not need it either: the kubelet loads Secrets into the test pods.
-- **Prefer file mounts for certificates.** They are harder to log by accident than environment variables.
-- **Rotate secrets regularly.** A running test keeps the old values in its environment variables. See [Secret Rotation](../../security.md#secret-rotation).
-- **Sync secrets from an external vault** with the External Secrets Operator. See [External Secrets](../../security.md#external-secrets-integration).
-
-## Related guides
-
-- [Mount volumes](../configuration/mount-volumes.md): mount PVCs, ConfigMaps and emptyDir volumes
-- [API Reference: EnvConfig](../../api_reference.md#envconfig): all fields of `spec.env`
+- **Never put passwords, tokens or keys into a ConfigMap.** Use a Secret.
+- **Don't give users direct access to Secrets.** The operator doesn't need it either, because the kubelet loads them into the test pods.
+- **Prefer files for certificates.** They are harder to log by accident than environment variables.
+- **Rotate secrets regularly.** A running test keeps the old values in its environment variables, see [Secret rotation](../../security.md#secret-rotation).
+- **Sync secrets from an external vault** with the External Secrets Operator, see [External Secrets](../../security.md#external-secrets-integration).

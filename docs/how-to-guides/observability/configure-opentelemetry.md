@@ -1,117 +1,168 @@
 ---
-title: Configure OpenTelemetry integration
-description: Enable native OpenTelemetry support for metrics and traces export from Locust tests
+title: Send metrics with OpenTelemetry
+description: Send traces and metrics of a Locust load test on Kubernetes to an OpenTelemetry Collector, and query requests, failures and percentiles in Prometheus.
 ---
 
-# Configure OpenTelemetry integration
+# Send metrics with OpenTelemetry
 
-Locust can export metrics and traces of a test directly to an OpenTelemetry Collector, without the metrics exporter sidecar.
+Locust can send traces and metrics of a test to an OpenTelemetry Collector, which passes them on to Prometheus, Jaeger, Tempo or another backend. This replaces the metrics exporter that the operator otherwise adds to every test.
 
-## Prerequisites
+| | OpenTelemetry | Metrics exporter (default) |
+|--------|---------------|-----------------|
+| Traces | Yes | No |
+| Metrics | Yes | Yes |
+| Response time percentiles in Prometheus | [Yes](#percentiles) | No |
+| Extra container in the master pod | No | Yes |
+| Needs | A collector and an image with the OpenTelemetry packages | Prometheus |
+| `locust.io/v1` | No | Yes |
 
-- An OpenTelemetry Collector deployed in your cluster. The collector receives telemetry data from Locust and forwards it to your observability backend (Prometheus, Jaeger, Tempo, etc.).
-- A Locust image with the OpenTelemetry packages, such as `locustio/locust-otel:2.48.0`. If your tests need more packages, build your own image from that one.
+Use the [metrics exporter](../../metrics_and_dashboards.md#locust-test-metrics) unless traces or percentiles are needed.
 
-    The `locustio/locust` images don't contain the packages. Without them, Locust logs `OpenTelemetry SDK is not installed` and runs the test without telemetry. You then have no metrics at all, because the operator doesn't add the metrics exporter when OpenTelemetry is on. Versions before 2.42.4 don't know the `--otel` option and exit with an error.
+## Use an image with the OpenTelemetry packages { #prerequisites }
 
-## Step 1: Verify OTel Collector endpoint connectivity
+`locustio/locust-otel:2.48.0` contains them. For tests that need more packages, build an image from that one.
 
-Determine the correct endpoint for your OTel Collector:
+The `locustio/locust` images don't contain them. Locust then logs `OpenTelemetry SDK is not installed` and runs the test without telemetry, and there are no metrics at all, because the operator doesn't add the metrics exporter when OpenTelemetry is on. Versions before 2.42.4 don't know the `--otel` option and exit with an error.
 
-| Scenario | Endpoint Format | Example |
-|----------|-----------------|---------|
-| Same namespace | `http://<service-name>:<port>` | `http://otel-collector:4317` |
-| Different namespace | `http://<service-name>.<namespace>:<port>` | `http://otel-collector.monitoring:4317` |
-| External collector | `https://<hostname>:<port>` | `https://otel.example.com:4317` |
+## Set up a collector { #otel-collector-setup }
 
-**Test connectivity** from a debug pod:
+Skip this if the cluster has one. This configuration receives the data over OTLP, offers the metrics to Prometheus on port 8889 and sends the traces to Jaeger:
+
+```yaml
+# otel-collector-config.yaml
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+  otlp_http:  # Before version 0.144 of the collector: otlphttp
+    endpoint: http://jaeger-collector:4318
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      exporters: [prometheus]
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_http]
+```
+
+The Helm chart can [deploy a collector](../../reference/helm-values.md#opentelemetry-collector-optional), but where it sends the data has to be configured. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector-prometheus
+  namespace: locust-system  # The namespace of the collector
+  labels:
+    app.kubernetes.io/component: otel-collector
+spec:
+  selector:
+    app.kubernetes.io/component: otel-collector
+  ports:
+    - name: prometheus
+      port: 8889
+```
+
+Check that the collector can be reached from the namespace of the test:
 
 ```bash
 kubectl run debug --image=busybox --rm -it -- nc -zv otel-collector.monitoring 4317
 ```
 
-If the connection succeeds, you'll see: `otel-collector.monitoring (10.0.1.5:4317) open`
+It prints a line such as `otel-collector.monitoring (10.0.1.5:4317) open`.
 
-## Step 2: Configure in LocustTest CR
+## Turn it on for a test { #step-2-configure-in-locusttest-cr }
 
-Add the `observability.openTelemetry` block to your LocustTest CR:
-
-```yaml
+```yaml title="checkout.yaml"
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: otel-enabled-test
+  name: checkout
 spec:
   image: locustio/locust-otel:2.48.0  # Contains the OpenTelemetry packages
   testFiles:
-    configMapRef: my-test
+    configMapRef: checkout-test
   master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
+    command: "--locustfile /lotest/src/checkout_test.py --host https://api.example.com"
   worker:
-    command: "--locustfile /lotest/src/test.py"
+    command: "--locustfile /lotest/src/checkout_test.py"
     replicas: 5
   observability:
     openTelemetry:
-      enabled: true                                    # Enable OTel integration
-      endpoint: "http://otel-collector.monitoring:4317"  # OTel Collector endpoint
-      protocol: "grpc"                                 # Use gRPC (or "http/protobuf")
+      enabled: true
+      endpoint: "http://otel-collector.monitoring:4317"
+      protocol: "grpc"  # Or "http/protobuf"
       extraEnvVars:
-        OTEL_METRIC_EXPORT_INTERVAL: "5000"            # Send metrics every 5 seconds
-        OTEL_LOGS_EXPORTER: "none"                     # Remove this if your collector has a pipeline for logs
-        OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"  # Resource attributes
+        OTEL_METRIC_EXPORT_INTERVAL: "5000"  # Milliseconds
+        OTEL_LOGS_EXPORTER: "none"           # Remove this if the collector has a pipeline for logs
+        OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
 ```
 
-- `enabled`: Set to `true` to activate OpenTelemetry integration
-- `endpoint`: OTel Collector URL (scheme://hostname:port). Include the scheme, it decides whether the connection uses TLS. For `http/protobuf`, use the HTTP port of the collector, usually 4318.
-- `protocol`: `grpc` (default) or `http/protobuf`
-- `insecure`: Set to `true` to connect without TLS if the endpoint has no scheme. This only applies to `grpc`. With a scheme you don't need it: `http://` means no TLS, `https://` means TLS.
-- `extraEnvVars`: Additional OpenTelemetry environment variables
-    - `OTEL_METRIC_EXPORT_INTERVAL`: Time between two exports in milliseconds. The default is a minute, which is too long to see anything of a short test. Prometheus should scrape at a multiple of this time, for example every 15 seconds, otherwise `rate()` goes up and down under a steady load.
-    - `OTEL_RESOURCE_ATTRIBUTES`: Metadata tags (key=value pairs, comma-separated)
-    - `OTEL_SERVICE_NAME`: Replaces the default service name
+The operator adds `--otel` to the commands of the master and the workers, sets the variables, and leaves out the metrics exporter and its port 9646.
 
-By default, `service.name` is the name of the LocustTest and `service.namespace` its namespace. To change them, use `extraEnvVars`, for example `OTEL_RESOURCE_ATTRIBUTES: "service.namespace=shop"`.
+### Endpoint and protocol
 
-## Step 3: Deploy and verify
+| Collector | Endpoint | Example |
+|----------|-----------------|---------|
+| In the same namespace | `http://<service-name>:<port>` | `http://otel-collector:4317` |
+| In another namespace | `http://<service-name>.<namespace>:<port>` | `http://otel-collector.monitoring:4317` |
+| Outside the cluster | `https://<hostname>:<port>` | `https://otel.example.com:4317` |
 
-Apply your LocustTest CR:
+The scheme decides about TLS: `http://` means no TLS, and `https://` means TLS. For an endpoint without a scheme, `insecure: true` turns TLS off, which only works with `grpc`. For `http/protobuf`, use the HTTP port of the collector, usually 4318.
+
+### Variables
+
+- `OTEL_METRIC_EXPORT_INTERVAL` is the time between two exports. The default is a minute, which is too long to see anything of a short test. Prometheus should scrape at a multiple of this time, for example every 15 seconds, otherwise `rate()` goes up and down under a steady load.
+- `OTEL_RESOURCE_ATTRIBUTES` adds attributes to all data of the test, as `key=value` pairs separated by commas.
+- `OTEL_SERVICE_NAME` replaces the service name.
+
+By default, `service.name` is the name of the LocustTest and `service.namespace` its namespace. To change the second one, set it in the attributes, for example `OTEL_RESOURCE_ATTRIBUTES: "service.namespace=shop"`.
+
+### Check the variables { #step-3-deploy-and-verify }
 
 ```bash
-kubectl apply -f locusttest.yaml
+kubectl get pod -l performance-test-name=checkout -o yaml | grep OTEL_
 ```
 
-**Check that OTel environment variables were injected:**
+| Variable | Value |
+|----------|-------|
+| `OTEL_TRACES_EXPORTER` | `otlp` |
+| `OTEL_METRICS_EXPORTER` | `otlp` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | The endpoint |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` or `http/protobuf` |
+| `OTEL_EXPORTER_OTLP_INSECURE` | `true`, only if `insecure` is set |
+| `OTEL_METRIC_EXPORT_INTERVAL` | `5000` |
+| `OTEL_LOGS_EXPORTER` | `none` |
+| `OTEL_SERVICE_NAME` | `checkout` |
+| `OTEL_RESOURCE_ATTRIBUTES` | `service.namespace=<namespace>`, then the attributes from the test |
 
-```bash
-kubectl get pod -l performance-test-name=otel-enabled-test -o yaml | grep OTEL_
+## Find the traces
+
+In Jaeger or Tempo, filter by the service name `checkout`, or by resource attributes such as `service.namespace=<namespace>`, `environment=staging` and `team=platform`.
+
+For tests with many requests, send only a part of the traces. How much telemetry costs depends on its volume, the sampling rate and the distance to the collector:
+
+```yaml
+spec:
+  observability:
+    openTelemetry:
+      extraEnvVars:
+        OTEL_TRACES_SAMPLER: "traceidratio"
+        OTEL_TRACES_SAMPLER_ARG: "0.1"  # 10% of the traces
 ```
 
-**Expected environment variables:**
-
-| Variable | Value | Purpose |
-|----------|-------|---------|
-| `OTEL_TRACES_EXPORTER` | `otlp` | Enable OTLP trace export |
-| `OTEL_METRICS_EXPORTER` | `otlp` | Enable OTLP metrics export |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Your endpoint | Collector address |
-| `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` or `http/protobuf` | Transport protocol |
-| `OTEL_EXPORTER_OTLP_INSECURE` | `true` (if set) | Connect without TLS |
-| `OTEL_METRIC_EXPORT_INTERVAL` | `5000` | Time between two exports |
-| `OTEL_LOGS_EXPORTER` | `none` | Send no logs |
-| `OTEL_SERVICE_NAME` | `otel-enabled-test` | Service identifier |
-| `OTEL_RESOURCE_ATTRIBUTES` | `service.namespace=<namespace>`, then your attributes | Resource metadata |
-
-## Step 4: Query traces and metrics
-
-Once your test is running, telemetry flows to your OTel Collector and downstream backends.
-
-**Jaeger/Tempo traces** (if OTel Collector exports to tracing backend):
-
-Filter by:
-
-- Service name: `otel-enabled-test`
-- Resource attributes: `service.namespace=<namespace>`, `environment=staging`, `team=platform`
-
-**Metrics:**
+## Query the metrics in Prometheus { #step-4-query-traces-and-metrics }
 
 | Metric | Name in Prometheus | Labels |
 |--------|--------------------|--------|
@@ -120,9 +171,22 @@ Filter by:
 
 Older versions only export `http.client.duration`, which has no endpoint.
 
-If your collector exports to Prometheus, the label `job` is `<namespace>/<test-name>`. In the scrape job for the collector, set `honor_labels: true`, or Prometheus renames the label to `exported_job`, and `scrape_interval: 15s`, because the queries below need two values within a minute.
+The label `job` is `<namespace>/<test-name>`:
 
-With the Prometheus Operator, use this ServiceMonitor. It finds the Service from [OTel Collector Setup](../../metrics_and_dashboards.md#otel-collector-setup). If you have another one, change the label and the port name:
+```promql
+# Requests per second for each endpoint
+sum by (name) (rate(locust_client_duration_seconds_count{job="default/checkout"}[1m]))
+
+# Share of failed requests, empty if none has failed
+sum(rate(locust_client_duration_seconds_count{job="default/checkout", error_type!=""}[1m]))
+  / sum(rate(locust_client_duration_seconds_count{job="default/checkout"}[1m]))
+```
+
+### Let Prometheus scrape the collector
+
+The scrape job for the collector needs `honor_labels: true`, otherwise Prometheus renames the label `job` to `exported_job`. It also needs `scrape_interval: 15s`, because the queries need two values within a minute.
+
+With the Prometheus Operator, use this ServiceMonitor. It finds the Service from [Set up a collector](#otel-collector-setup). For another one, change the label and the port name:
 
 ```yaml
 apiVersion: monitoring.coreos.com/v1
@@ -131,7 +195,7 @@ metadata:
   name: otel-collector
   namespace: monitoring
   labels:
-    release: kube-prometheus-stack  # The label your Prometheus selects on
+    release: kube-prometheus-stack  # The label that Prometheus selects on
 spec:
   namespaceSelector:
     any: true
@@ -154,18 +218,9 @@ spec:
           replacement: $2
 ```
 
-The `metricRelabelings` give the series the same `namespace` and `performance_test_name` labels as tests with the metrics sidecar. Without them, `namespace` is that of the collector and there is no `performance_test_name`.
+The `metricRelabelings` give the series the same `namespace` and `performance_test_name` labels as tests with the metrics exporter. Without them, `namespace` is that of the collector and there is no `performance_test_name`.
 
-```promql
-# Requests per second for each endpoint
-sum by (name) (rate(locust_client_duration_seconds_count{job="default/otel-enabled-test"}[1m]))
-
-# Share of failed requests, empty if none has failed
-sum(rate(locust_client_duration_seconds_count{job="default/otel-enabled-test", error_type!=""}[1m]))
-  / sum(rate(locust_client_duration_seconds_count{job="default/otel-enabled-test"}[1m]))
-```
-
-#### Percentiles
+### Percentiles
 
 By default, all requests faster than 5 seconds fall into one bucket of the histogram, so their percentiles are wrong. Two settings change that. They need version 0.141 or later of the collector and 3.8 or later of Prometheus:
 
@@ -174,66 +229,25 @@ By default, all requests faster than 5 seconds fall into one bucket of the histo
 
 ```promql
 # 95th percentile for each endpoint, in seconds
-histogram_quantile(0.95, sum by (name) (rate(locust_client_duration_seconds{job="default/otel-enabled-test"}[1m])))
+histogram_quantile(0.95, sum by (name) (rate(locust_client_duration_seconds{job="default/checkout"}[1m])))
 ```
 
 The series `locust_client_duration_seconds_count` then no longer exists. In the queries above, replace `rate(locust_client_duration_seconds_count{...}[1m])` with `histogram_count(rate(locust_client_duration_seconds{...}[1m]))`.
 
-## Troubleshooting
+## If no data arrives { #troubleshooting }
 
-### No traces appearing in backend
-
-**Check Locust logs for OTel errors:**
+Look for errors in the logs of Locust and of the collector:
 
 ```bash
-kubectl logs job/otel-enabled-test-master | grep -i otel
-```
-
-**Common issues:**
-
-| Problem | Symptom | Solution |
-|---------|---------|----------|
-| Packages missing in the image | `OpenTelemetry SDK is not installed` | [Use an image with them](#prerequisites) |
-| Collector has no pipeline for logs, which Locust also sends from 2.44.1 on | `Failed to export logs` | Add `OTEL_LOGS_EXPORTER: "none"` to `extraEnvVars` |
-| Wrong endpoint | Connection refused | Verify endpoint with `nc -zv` test |
-| TLS mismatch | TLS handshake errors | Use `http://` if the collector has no TLS, otherwise fix its certificate |
-| Collector not receiving OTLP | No error in logs but no data | Check collector logs and verify protocol matches |
-| Network policy blocking | Connection timeouts | Ensure NetworkPolicy allows egress to collector |
-
-**Check OTel Collector logs:**
-
-```bash
+kubectl logs job/checkout-master | grep -i otel
 kubectl logs -n monitoring deployment/otel-collector | grep -i error
 ```
 
-### Performance impact
-
-The overhead depends on the telemetry volume, the sampling rate and the distance to the collector. For tests with many requests, use sampling. Add this to the `extraEnvVars` of the test:
-
-```yaml
-spec:
-  observability:
-    openTelemetry:
-      extraEnvVars:
-        OTEL_TRACES_SAMPLER: "traceidratio"
-        OTEL_TRACES_SAMPLER_ARG: "0.1"  # Sample 10% of traces
-```
-
-## OTel vs Metrics Sidecar comparison
-
-| Aspect | OpenTelemetry | Metrics Sidecar |
-|--------|---------------|-----------------|
-| **Traces** | Yes | No |
-| **Metrics** | Yes | Yes |
-| **Additional containers** | None | 1 sidecar per master pod |
-| **Needs** | OTel Collector | Prometheus |
-| **v2 API** | Yes | Yes (default when OTel disabled) |
-| **v1 API** | No | Yes |
-
-**When OpenTelemetry is enabled:**
-
-- The `--otel` flag is automatically added to Locust commands
-- The metrics exporter sidecar is NOT deployed
-- The metrics port (9646) is excluded from the Service
-
-See [Metrics & Dashboards](../../metrics_and_dashboards.md) for the metrics of the sidecar.
+| Symptom | Cause and fix |
+|---------|----------|
+| `OpenTelemetry SDK is not installed` | The packages are missing in the image. [Use one that has them](#prerequisites) |
+| `Failed to export logs` | The collector has no pipeline for logs, which Locust also sends from 2.44.1 on. Add `OTEL_LOGS_EXPORTER: "none"` to `extraEnvVars` |
+| Connection refused | The endpoint is wrong. Check it with `nc -zv` as above |
+| TLS handshake errors | Use `http://` if the collector has no TLS, otherwise fix its certificate |
+| No error, but no data either | Check that the protocol matches the port, and the logs of the collector |
+| Connection timeouts | A NetworkPolicy may block the way to the collector. [Allow it](../security/configure-pod-security.md#network-isolation) |

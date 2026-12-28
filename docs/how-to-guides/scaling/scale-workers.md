@@ -1,94 +1,73 @@
 ---
-title: Scale worker replicas for high load
-description: Size worker replicas based on measured throughput
+title: Scale workers
+description: Work out how many Locust workers a load test on Kubernetes needs, start them after the master, and handle workers that never connect.
 ---
 
-# Scale worker replicas for high load
+# Scale workers
 
-Calculate and configure worker replicas to handle your target user count and request throughput.
+Each worker pod generates its share of the load, so more workers can send more requests. `spec.worker.replicas` sets their number, from 1 to 500.
 
-## How worker replicas affect throughput
+## Work out the number of workers { #calculate-worker-count }
 
-Each worker pod generates load independently, so more workers mean more throughput. What sets the number of workers:
+The request rate usually sets the number, not the user count. A Locust process uses one CPU core. A simple test can make more than a thousand requests per second on it, and thousands of users are fine if they send few requests. Heavy parsing, encryption and large payloads lower the rate, and large payloads also need more memory.
 
-- **Request rate:** This is the usual limit, not the user count. A Locust process uses one CPU core. A simple test can make more than a thousand requests per second on it, and thousands of users are fine if they send few requests
-- **Test complexity:** CPU-intensive tests (complex parsing, encryption) need more workers
-- **Memory usage:** Tests with large payloads or state need more memory per worker
-
-## Calculate worker count
-
-**Formula:**
-
-```
-workers = ceil(target_rps / rps_per_worker)
-```
-
-**Measure `rps_per_worker` with your own test:**
+Measure what one worker can do with this test:
 
 1. Start with one worker and add users until its CPU gets close to 100%. Locust logs a warning above 90%.
-2. Note the requests per second at that point. That's what one worker can do with this test.
-3. Add workers for the rate you need, with some room to spare.
+2. Note the requests per second at that point.
+3. Divide the target rate by it, round up and add some room to spare.
 
-**Examples:**
+A test that should reach 10000 requests per second needs 20 workers if one of them can make 500, and 10 if one can make 1000.
 
-| Target RPS | Measured RPS/Worker | Workers Needed |
-|------------|---------------------|----------------|
-| 400 | 500 | 1 |
-| 2000 | 500 | 4 |
-| 10000 | 500 | 20 |
-| 10000 | 1000 | 10 |
-
-Simple requests give a higher rate per worker. Heavy parsing, encryption and large payloads give a lower one.
-
-## Configure worker replicas
-
-Set worker count in your LocustTest CR:
-
-```yaml
+```yaml title="checkout.yaml"
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: scaled-test
+  name: checkout
 spec:
   image: locustio/locust:2.43.3
   testFiles:
-    configMapRef: my-test
+    configMapRef: checkout-test
   master:
     command: |
-      --locustfile /lotest/src/test.py
+      --locustfile /lotest/src/checkout_test.py
       --host https://api.example.com
       --users 1000
       --spawn-rate 50
       --run-time 10m
   worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 20          # 10000 RPS / 500 RPS per worker = 20 workers
+    command: "--locustfile /lotest/src/checkout_test.py"
+    replicas: 20  # 10000 requests per second, 500 for each worker
 ```
 
-!!! note "Replica validation range"
-    The operator accepts 1 to 500 worker replicas.
+With requests of 500m CPU and 512Mi memory per worker, 20 workers need 10 cores and 10Gi of free memory in the cluster. [Set CPU and memory](../configuration/configure-resources.md#resource-sizing-guidelines) has values to start with.
 
-## Resource implications
-
-With requests of 500m CPU and 512Mi memory per worker, 20 workers need 10 cores and 10Gi of free memory in the cluster. See [Resource sizing guidelines](../configuration/configure-resources.md#resource-sizing-guidelines) for what one worker needs.
-
-## Monitor workers
-
-Check that all worker pods become ready, and on which nodes they run:
+## Check that all workers run { #monitor-workers }
 
 ```bash
-kubectl get locusttest scaled-test -w
-kubectl get pods -l performance-test-pod-name=scaled-test-worker -o wide
+kubectl get locusttest checkout -w
+kubectl get pods -l performance-test-pod-name=checkout-worker -o wide
 ```
 
-If `CONNECTED` stays below `WORKERS`, look at the pods that are not running. Common issues:
+If `CONNECTED` stays below `WORKERS`, look at the pods that are not running. Usually the cluster has no room for them, the image can't be pulled, or no node matches the [node selector or affinity](choose-nodes.md). If pods are missing, a quota may have refused them, and `kubectl describe job checkout-worker` shows why.
 
-- Insufficient cluster capacity (pending pods)
-- Image pull failures
-- Resource quota exceeded. The pods are missing then, and `kubectl describe job scaled-test-worker` shows why
-- Node selector or affinity constraints not satisfied
+`CONNECTED` counts pods that became ready. Whether they have connected to the Locust master is only visible in the [master logs](../observability/monitor-test-status.md#watch-the-progress).
 
-`CONNECTED` counts pods that became ready. Whether they have connected to the Locust master is only visible in the master logs.
+## Change the number of workers { #adjusting-worker-count }
+
+A running test can't be scaled, because the operator ignores changes to its spec. Delete the test, change `spec.worker.replicas` in the manifest and apply it again:
+
+```bash
+kubectl delete locusttest checkout
+kubectl apply -f checkout.yaml
+```
+
+## What else limits the load { #scaling-considerations }
+
+- **Spawn rate:** 5 to 10 users per second and worker is reasonable, so `--spawn-rate 100` to `200` for 20 workers. A rate that is too high overwhelms the workers during ramp-up.
+- **Network bandwidth:** 10000 requests per second at 10KB each need 100MB/s, which the cluster network has to handle.
+- **Master capacity:** With more than about 50 workers, the master may need more resources, for example requests of `512Mi` memory and `500m` CPU in `spec.master.resources`.
+- **More than 500 workers:** Run several LocustTests against the same target, or give each worker more users with `--users` and `--spawn-rate`.
 
 ## If some workers never join
 
@@ -113,15 +92,11 @@ spec:
       - "--expect-workers-max-wait=300"  # 5 minutes
 ```
 
-The time starts when Locust has loaded the test file and run its `init` listeners. Allow for scheduling, new nodes and image pulls of the workers. If the [workers wait for the master](#start-workers-after-the-master), their pods are only created around that time, so allow for all of it.
+The time starts when Locust has loaded the test file and run its `init` listeners. Allow for scheduling, new nodes and image pulls of the workers. If the workers wait for the master, their pods are only created around that time, so allow for all of it.
 
-When the limit is reached:
+When the limit is reached, the master logs `Gave up waiting for workers to connect` and exits with code 1, and no load is sent. The test becomes `Failed` with the message `Locust exited with code 1`. Locust does not run `quitting` listeners in this case, so the test script cannot add a reason. `connectedWorkers` shows how many worker pods became ready. Worker pods that are still pending stay until the LocustTest is deleted.
 
-- The master logs `Gave up waiting for workers to connect` and exits with code 1. No load is sent.
-- The test becomes `Failed` with the message `Locust exited with code 1`. Locust does not run `quitting` listeners in this case, so your test script cannot add a reason. `connectedWorkers` shows how many worker pods became ready.
-- Worker pods that are still pending stay until you delete the LocustTest.
-
-The limit has no effect with `autostart: false`, because you start the load yourself.
+The limit has no effect with `autostart: false`, because somebody starts the load by hand.
 
 ## Start workers after the master
 
@@ -131,17 +106,19 @@ By default, the pods of the master and the workers are created at the same time.
 spec:
   worker:
     replicas: 20
-    command: "--locustfile /lotest/src/test.py"
+    command: "--locustfile /lotest/src/checkout_test.py"
     startup:
       policy: MasterReady  # Default: Parallel
       timeout: 5m          # How long to wait. Default: 5m. Only valid with MasterReady
 ```
 
-The master pod then gets a readiness probe on port 5557. Until it is ready:
+The load then starts later, because the worker pods are only scheduled, and their images only pulled, after the master is up. The master pod gets a readiness probe on port 5557. Until it is ready:
 
 - The worker Job exists, but is suspended, so it has no pods.
 - The test stays `Pending`. Its `Ready` and `WorkersConnected` conditions have the reason `WaitingForMaster`.
 - Changes to the LocustTest have no effect, the same as while a test is running.
+
+### If the master does not become ready in time
 
 The timeout counts from the start of the master container, so scheduling and image pulls do not use it up. When it has passed, the operator starts the workers anyway. The test becomes `Running`, the `Ready` condition gets the reason `WorkerStartupTimeout`, and a warning event says the same.
 
@@ -149,26 +126,10 @@ There is one exception: while the Service of the master is missing and can't be 
 
 If Kubernetes refuses to start the workers, the `Ready` condition says why, and the operator keeps trying. The reason is `ResourceForbidden`, for example if the operator may not `patch` Jobs, or `ResourceCreateFailed`.
 
-If the master ends or its Job is deleted first, the test fails and the workers are never started. This includes a master that exits with code 0. The suspended worker Job stays until you delete the LocustTest, also if you have set a [TTL](../configuration/configure-ttl.md).
+If the master ends or its Job is deleted first, the test fails and the workers are never started. This includes a master that exits with code 0. The suspended worker Job stays until the LocustTest is deleted, even with a [TTL](../configuration/configure-ttl.md).
 
-What to expect:
+### Limits of the policy
 
 - A ready master is up and listens on its port. This does not show that a worker can reach it over the network. A network policy, for example, can still block the connection.
-- The load starts later. The worker pods are only scheduled, and their images only pulled, after the master is up.
 - The master has to listen on port 5557. A test that sets another port with `--master-bind-port` or `LOCUST_MASTER_BIND_PORT` is refused with the reason `WorkerStartupInvalid`. The operator can't see a port that comes from a ConfigMap, a Secret or `locust.conf`. The master then never becomes ready, and the workers start after the timeout.
 - [Kueue](https://kueue.sigs.k8s.io/) also uses the suspended state of Jobs. If it manages the worker Job, it can start the workers before the master is ready. This combination is not tested.
-
-## Scaling considerations
-
-- **Spawn rate:** 5 to 10 users per second and worker is reasonable, so `--spawn-rate 100` to `200` for 20 workers. A rate that is too high overwhelms the workers during ramp-up.
-- **Network bandwidth:** 10000 requests per second at 10KB each need 100MB/s. Check that the cluster network can handle the total.
-- **Master capacity:** With more than about 50 workers, the master may need more resources, for example requests of `512Mi` memory and `500m` CPU in `spec.master.resources`.
-
-## Adjusting worker count
-
-A running test can't be scaled, because the operator ignores changes to its spec. Delete the test, change `spec.worker.replicas` in your manifest and apply it again:
-
-```bash
-kubectl delete locusttest scaled-test
-kubectl apply -f locusttest-scaled.yaml
-```

@@ -106,7 +106,7 @@ The `config.*` values of the v1 chart are deprecated but still work. An old key 
 
 - **Full Documentation**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/
 - **Getting Started**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/
-- **All Helm values**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#configuration
+- **All Helm values**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/helm-values/
 - **API Reference**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/
 - **Issues**: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues
 - **Contributing**: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md

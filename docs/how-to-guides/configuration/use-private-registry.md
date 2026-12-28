@@ -1,20 +1,15 @@
 ---
-title: Use a private image registry
-description: Pull Locust images from private registries with authentication
+title: Use a private registry
+description: Pull a custom Locust image from a private registry such as GitHub Container Registry, Docker Hub, AWS ECR or Google Container Registry.
 ---
 
-# Use a private image registry
+# Use a private registry
 
-Pull custom Locust images from private container registries like Docker Hub, GitHub Container Registry, or AWS ECR.
+If the Locust image is in a private registry, the pods need credentials to pull it. They come from a Secret that the LocustTest names in `imagePullSecrets`.
 
-## Prerequisites
+## Create the Secret { #create-image-pull-secret }
 
-- Registry credentials (username/password or access token)
-- Custom Locust image pushed to private registry
-
-## Create image pull secret
-
-Store the registry credentials in a Kubernetes secret, in the same namespace as the LocustTest that uses it:
+Create it in the namespace of the test:
 
 === "GitHub Container Registry"
 
@@ -55,57 +50,55 @@ Store the registry credentials in a Kubernetes secret, in the same namespace as 
       --docker-password="$(cat key.json)"
     ```
 
-## Reference secret in LocustTest
+## Name it in the test { #reference-secret-in-locusttest }
 
-Add `imagePullSecrets` to your LocustTest CR:
-
-```yaml
+```yaml title="checkout.yaml"
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: private-registry-test
+  name: checkout
 spec:
-  image: ghcr.io/mycompany/locust-custom:v1.2.3  # Private image
-  imagePullSecrets:  # Reference the secret
+  image: ghcr.io/mycompany/locust-custom:v1.2.3
+  imagePullSecrets:
     - name: my-registry-secret
   testFiles:
-    configMapRef: my-test
+    configMapRef: checkout-test
   master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
+    command: "--locustfile /lotest/src/checkout_test.py --host https://api.example.com"
   worker:
-    command: "--locustfile /lotest/src/test.py"
+    command: "--locustfile /lotest/src/checkout_test.py"
     replicas: 3
 ```
 
-## Configure image pull policy
+## Choose when to pull { #configure-image-pull-policy }
 
 `imagePullPolicy` controls when Kubernetes pulls the image:
+
+| Policy | When Kubernetes pulls | Use it for |
+|--------|----------|-------------|
+| `IfNotPresent` (default) | Only if the node doesn't have the image | Images with a fixed version |
+| `Always` | For every new pod | The tag `:latest`, or images that change often |
+| `Never` | Never | Images that are already on the nodes, or clusters without internet access |
+
+The default is `IfNotPresent` for `:latest` too, so set `Always` with that tag:
 
 ```yaml
 spec:
   image: ghcr.io/mycompany/locust-custom:latest
-  imagePullPolicy: Always  # Pull image every time
+  imagePullPolicy: Always
 ```
 
-| Policy | Behavior | When to use |
-|--------|----------|-------------|
-| `Always` | Pull image on every pod creation | Development with `:latest` tag or frequently updated images |
-| `IfNotPresent` (default) | Pull only if not cached locally | Stable versioned images |
-| `Never` | Never pull, use cached image only | Pre-loaded images or air-gapped environments |
+## If the image can't be pulled { #troubleshoot-imagepullbackoff }
 
-The default is `IfNotPresent` for `:latest` too, so set `Always` if you use that tag.
-
-## Troubleshoot ImagePullBackOff
-
-If pods fail with `ImagePullBackOff`, read their events:
+The pods then have the status `ImagePullBackOff`, and their events say why:
 
 ```bash
-kubectl describe pod -l performance-test-name=private-registry-test | grep -A 10 "Events:"
+kubectl describe pod -l performance-test-name=checkout | grep -A 10 "Events:"
 ```
 
 | Message | Fix |
 |---------|-----|
-| `unauthorized: authentication required` | Verify that the credentials in the secret are correct, and that `imagePullSecrets` names this secret. Recreate the secret if needed |
-| `manifest unknown: manifest unknown` | Verify image name, tag, and registry URL |
-| `Couldn't find key .dockerconfigjson in Secret` | `imagePullSecrets` names a secret of another type. Use one created with `kubectl create secret docker-registry` |
+| `unauthorized: authentication required` | Check the credentials in the Secret, and that `imagePullSecrets` names this Secret. Create it again if needed |
+| `manifest unknown: manifest unknown` | Check the name, the tag and the registry of the image |
+| `Couldn't find key .dockerconfigjson in Secret` | `imagePullSecrets` names a Secret of another type. Use one created with `kubectl create secret docker-registry` |
 | `dial tcp: i/o timeout` | Check that network policies allow egress to the registry: `kubectl get networkpolicies` |

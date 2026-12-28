@@ -136,7 +136,7 @@ step "Upgrade again"
 upgrade
 check upgraded-again
 
-step "End the running test as in docs/faq.md"
+step "End the running test as in docs/troubleshooting.md"
 kubectl exec job/long-master -- sh -c 'kill 1'
 wait_for long Succeeded
 

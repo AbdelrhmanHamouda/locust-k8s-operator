@@ -264,10 +264,10 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 /* tabs */
 .md-typeset .tabbed-set{margin:20px 0 24px}
 .md-typeset .tabbed-labels{box-shadow:0 -1px var(--line) inset}
-.md-typeset .tabbed-labels>label{padding:0 0 10px;margin-right:24px;border:0;font-size:14px;line-height:20px;font-weight:510;color:var(--sec)}
+.md-typeset .tabbed-set>.tabbed-labels>label{padding:0 0 10px;margin-right:24px;border:0;font-size:14px;line-height:20px;font-weight:510;color:var(--sec)}
 .md-typeset .tabbed-labels>label:hover{color:var(--text)}
 .md-typeset .tabbed-set>input:focus-visible~.tabbed-labels{outline:2px solid var(--ring);outline-offset:4px;border-radius:6px}
-.md-typeset .tabbed-content{width:100%}
+.md-typeset .tabbed-set>.tabbed-content{width:100%;padding-top:16px}
 
 /* footnotes */
 .md-typeset .footnote{font-size:14px;line-height:22px;color:var(--sec)}

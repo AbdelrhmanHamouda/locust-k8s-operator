@@ -509,11 +509,13 @@ func runScript(dir, commands string) string {
 	return output
 }
 
-// quit ends a test without thresholds as the FAQ says.
+// quit ends a test without thresholds as the troubleshooting page says.
 func quit(name string) {
 	GinkgoHelper()
 	runScript(GinkgoT().TempDir(), strings.ReplaceAll(
-		docCommands("faq.md", "### How do I control a test from the web UI?"), "<test-name>", name))
+		docCommands("troubleshooting.md",
+			"## The load has stopped, but the test stays Running { #how-do-i-control-a-test-from-the-web-ui }"),
+		"<test-name>", name))
 }
 
 // testField returns a field of a LocustTest, or "" if it cannot be read.

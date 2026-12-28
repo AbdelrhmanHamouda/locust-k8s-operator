@@ -201,7 +201,7 @@ var _ = Describe("Prometheus Operator", Label(labelWeekly, "prometheus"), Ordere
 		`job="locust-k8s-operator", service=%q} == 1`
 
 	It("should collect metrics of the operator and of a test with ServiceMonitors", func() {
-		helmChart("install", "-f", docFile("helm_deploy.md", "namespace: monitoring"))
+		helmChart("install", "-f", docFile("reference/helm-values.md", "namespace: monitoring"))
 		apply("-f", testdataLoad, "-f", testdataWeekly+"locusttest-runs.yaml")
 		waitForLoad("e2e-runs")
 		expectSeries(fmt.Sprintf(users, "e2e-runs-master"))

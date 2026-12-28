@@ -1,31 +1,80 @@
 ---
-title: Configure resource limits and requests
-description: Control CPU and memory allocation for Locust pods
+title: Set CPU and memory
+description: Set CPU and memory requests and limits for Locust master and worker pods, for all tests in the Helm values or for one test, and cap what a team can use.
 ---
 
-# Configure resource limits and requests
+# Set CPU and memory
 
-Set CPU and memory requests and limits for all tests in the Helm values, or for one test in its LocustTest.
+Requests and limits come from the Helm values for all tests, or from the LocustTest for one test. Without either, the defaults of the chart apply.
 
-## Set global defaults via Helm
+## Values to start with { #resource-sizing-guidelines }
 
-Configure default resources for all tests during operator installation:
+Measure the test and adjust these values:
 
-```yaml
-# values.yaml
+| Pod | CPU request | Memory | Replicas |
+|-----|-------------|--------|----------|
+| Master | 100-500m. It coordinates and doesn't generate load | 256-512Mi, depending on test complexity and UI usage | Always 1 |
+| Worker | 500-1000m, depending on the test script. A Locust process uses at most one core | 512Mi-1Gi, depending on data handling | Depends on the request rate, see [Scale workers](../scaling/scale-workers.md) |
+
+## For one test
+
+Master and workers have separate settings:
+
+```yaml title="checkout.yaml"
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: checkout
+spec:
+  image: locustio/locust:2.43.3
+  testFiles:
+    configMapRef: checkout-test
+  master:
+    command: "--locustfile /lotest/src/checkout_test.py --host https://api.example.com"
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+  worker:
+    command: "--locustfile /lotest/src/checkout_test.py"
+    replicas: 10
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "500m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+```
+
+Check what the pods got, and what they use while the test runs:
+
+```bash
+kubectl describe pod -l performance-test-pod-name=checkout-master | grep -A 10 "Limits:\|Requests:"
+kubectl top pod -l performance-test-name=checkout
+```
+
+A container that exceeds its memory limit is killed (`OOMKilled`), and one that reaches its CPU limit is throttled.
+
+## For all tests
+
+These are the defaults of the chart:
+
+```yaml title="values.yaml"
 locustPods:
   resources:
     requests:
-      cpu: "250m"            # Guaranteed CPU
-      memory: "128Mi"        # Guaranteed memory
-      ephemeralStorage: 30M  # Scratch space for logs and temp files
+      cpu: "250m"
+      memory: "128Mi"
+      ephemeralStorage: 30M  # Scratch space for logs and temporary files
     limits:
-      cpu: "1000m"           # Maximum CPU
-      memory: "1024Mi"       # Maximum memory
-      ephemeralStorage: 50M  # Maximum scratch space. A pod that uses more is evicted
+      cpu: "1000m"
+      memory: "1024Mi"
+      ephemeralStorage: 50M  # A pod that uses more is evicted
 ```
-
-Install or upgrade the operator:
 
 ```bash
 helm upgrade --install locust-operator locust-k8s-operator/locust-k8s-operator \
@@ -33,70 +82,51 @@ helm upgrade --install locust-operator locust-k8s-operator/locust-k8s-operator \
   -f values.yaml
 ```
 
-These are defaults, not a maximum. A test can override them. To cap what tests can use, see [Enforce a maximum](#enforce-a-maximum).
+A test can override them, so they are no maximum. To set one, see [Enforce a maximum](#enforce-a-maximum).
 
-## Configure per-test resources
+## Which setting applies { #resource-precedence-chain }
 
-Override defaults for specific tests using the v2 API. Master and worker pods can have different resource configurations:
+The first of these that is set wins:
 
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: resource-optimized-test
-spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: my-test
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-    resources:
-      requests:
-        memory: "256Mi"    # Master needs less memory
-        cpu: "100m"        # Master is not CPU-intensive
-      limits:
-        memory: "512Mi"
-        cpu: "500m"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 10
-    resources:
-      requests:
-        memory: "512Mi"    # Workers need more memory for load generation
-        cpu: "500m"        # Workers are CPU-intensive
-      limits:
-        memory: "1Gi"
-        cpu: "1000m"
-```
+1. `spec.master.resources` or `spec.worker.resources` of the LocustTest. They replace the Helm values completely.
+2. The Helm values `locustPods.masterResources` or `locustPods.workerResources`. Fields that they leave out come from the next level.
+3. The Helm value `locustPods.resources`.
 
-## Resource precedence chain
+With these Helm values, workers get `cpu: "250m"` and `memory: "512Mi"`:
 
-The operator resolves resource values using a 3-level precedence chain:
-
-| Priority | Source | Scope | Merge behavior |
-|----------|--------|-------|----------------|
-| **1 (highest)** | CR-level (`spec.master.resources` / `spec.worker.resources`) | Per-test | Replaces the entire resources block |
-| **2** | Helm role-specific (`masterResources` / `workerResources`) | All tests | Individual fields fall back to unified defaults |
-| **3 (lowest)** | Helm unified (`resources`) | All tests | Base defaults for every pod |
-
-**Example:** Given these Helm values:
-
-```yaml
+```yaml title="values.yaml"
 locustPods:
-  resources:                # Level 3: unified defaults
+  resources:
     requests:
       cpu: "250m"
       memory: "128Mi"
-  workerResources:          # Level 2: role-specific override
+  workerResources:
     requests:
-      memory: "512Mi"       # Only memory is overridden
+      memory: "512Mi"
 ```
 
-Workers get `cpu: "250m"` (from unified) and `memory: "512Mi"` (from role-specific). If a CR also sets `spec.worker.resources`, it replaces the entire block.
+If a LocustTest sets `spec.worker.resources`, neither of the two values applies to its workers. A test that sets only `requests` therefore runs without limits.
+
+## Run without a CPU limit { #disable-cpu-limits-for-performance-tests }
+
+A CPU limit can throttle the load generation. To let the workers use all free CPU of the node, leave it out:
+
+```yaml
+spec:
+  worker:
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "500m"
+      limits:
+        memory: "1Gi"  # No CPU limit
+```
+
+The pods can then take CPU from other workloads on the same node, so [run such tests on dedicated nodes](../scaling/choose-nodes.md#example-dedicated-node-pool).
 
 ## Enforce a maximum
 
-A test can override the Helm values, and a test that sets only `requests` runs without limits. To cap what a team can use, add a LimitRange and a ResourceQuota to the namespace of its tests:
+To cap what a team can use, add a LimitRange and a ResourceQuota to the namespace of its tests:
 
 ```yaml
 apiVersion: v1
@@ -122,49 +152,4 @@ spec:
     limits.memory: 12Gi
 ```
 
-Kubernetes refuses pods that exceed one of the two. The test then stays `Running` without them, see [My test is Running, but there are no pods](../../faq.md#my-test-is-running-but-there-are-no-pods).
-
-## Disable CPU limits for performance tests
-
-CPU limits can cause throttling. To let the pods use all available CPU, leave out the `cpu` limit:
-
-```yaml
-spec:
-  worker:
-    resources:
-      requests:
-        memory: "512Mi"
-        cpu: "500m"
-      limits:
-        memory: "1Gi"  # No CPU limit
-```
-
-**Risk:** Pods can consume all available CPU on the node, potentially affecting other workloads. Use with [node affinity](../scaling/use-node-affinity.md) to isolate tests on dedicated nodes.
-
-## Resource sizing guidelines
-
-Values to start with. Measure your own test and adjust them:
-
-| Pod | CPU request | Memory | Replicas |
-|-----|-------------|--------|----------|
-| Master | 100-500m. It coordinates and doesn't generate load | 256-512Mi, depending on test complexity and UI usage | Always 1 |
-| Worker | 500-1000m, depending on the test script. A Locust process uses at most one core | 512Mi-1Gi, depending on data handling | Depends on the request rate, see [Scale worker replicas](../scaling/scale-workers.md) |
-
-## Verify resource configuration
-
-Check the resources of the master pod:
-
-```bash
-kubectl describe pod -l performance-test-pod-name=resource-optimized-test-master | grep -A 10 "Limits:\|Requests:"
-```
-
-## Monitor resource usage
-
-Check actual resource consumption:
-
-```bash
-# Real-time resource usage
-kubectl top pod -l performance-test-name=resource-optimized-test
-```
-
-If pods consistently hit memory limits, they'll be OOMKilled. If they hit CPU limits, they'll be throttled (slower performance).
+Kubernetes refuses pods that exceed one of the two. The test then stays `Running` without them, see [My test is Running, but there are no pods](../../troubleshooting.md#my-test-is-running-but-there-are-no-pods).

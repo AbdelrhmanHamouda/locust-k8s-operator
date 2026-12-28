@@ -45,7 +45,7 @@ helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s
 helm install locust-operator locust-k8s-operator/locust-k8s-operator --namespace locust-system --create-namespace
 ```
 
-[Install with Helm](helm_deploy.md) has the values of the chart. For clusters that manage operators with OLM, see [Install with OLM](olm.md).
+[Install with Helm](helm_deploy.md) also covers upgrades and webhooks, and [Helm values](reference/helm-values.md) lists all settings. For clusters that manage operators with OLM, see [Install with OLM](olm.md).
 
 ## Describe a test
 
@@ -113,5 +113,5 @@ status:
 - [Run in CI](tutorials/ci-cd-integration.md): a complete pipeline
 - [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md): all limits, and how they are measured
 - [API reference](api_reference.md): every field of the `LocustTest`
-- [Troubleshooting](faq.md): what to do if a test doesn't start or finish
+- [Troubleshooting](troubleshooting.md): what to do if a test doesn't start or finish
 - [Verify the operator image and chart](security.md#verify-the-operator-image-and-chart): provenance, signatures and SBOMs

@@ -58,6 +58,10 @@ plugins:
         features.md: index.md
         tutorials/index.md: getting_started/index.md
         advanced_topics.md: how-to-guides/index.md
+        faq.md: troubleshooting.md
+        how-to-guides/scaling/use-node-selector.md: how-to-guides/scaling/choose-nodes.md
+        how-to-guides/scaling/use-node-affinity.md: how-to-guides/scaling/choose-nodes.md
+        how-to-guides/scaling/configure-tolerations.md: how-to-guides/scaling/choose-nodes.md
   # Generates llms.txt and a Markdown copy of each page listed here.
   - llmstxt:
       markdown_description: >-
@@ -72,25 +76,28 @@ plugins:
         Get started:
           - index.md: What the operator does, how to install it, a test with limits and how to read its result
           - getting_started/index.md: Five-minute quick start
-          - tutorials/first-load-test.md: A realistic first load test
-          - helm_deploy.md: Helm chart installation and values
+          - helm_deploy.md: Install, configure, upgrade and uninstall with the Helm chart
           - olm.md: Installation with the Operator Lifecycle Manager
           - how_does_it_work.md: What the operator creates and how it runs a test
-          - locust-on-kubernetes.md: How distributed Locust works on Kubernetes, deployment options, a full walkthrough, CI usage and scaling
+          - locust-on-kubernetes.md: How distributed Locust works on Kubernetes, three ways to run it compared, and how many workers a test needs
         Guides:
           # The * matches subdirectories too.
           - how-to-guides/*.md
+          - tutorials/first-load-test.md: A realistic test with several kinds of requests, and how to keep its results
           - tutorials/production-deployment.md: Resources, scheduling and observability for larger runs
         Run in CI:
-          - tutorials/ci-cd-integration.md: Running load tests from GitHub Actions
+          - tutorials/ci-cd-integration.md: A shell script for any pipeline, a GitHub Actions workflow, and limits for single endpoints
         Reference:
-          - api_reference.md: LocustTest field reference
+          - api_reference.md: Every field of the LocustTest spec by its path in the YAML, with type, default and limits
+          - reference/status.md: Phases, conditions and every reason, what each means and what to do about it
+          - reference/v1.md: Fields of the deprecated version locust.io/v1
+          - reference/helm-values.md: Every Helm value with its default, and the flags and environment variables of the operator
           - metrics_and_dashboards.md: Operator metrics, OpenTelemetry and Locust metrics
           - security.md: RBAC, pod security, secrets, and how to verify the image and the chart
           - migration.md: Upgrade notes for each version, including v1 to v2
           - comparison.md: Comparison with the k6 operator and plain manifests
         Troubleshooting:
-          - faq.md: Common questions and troubleshooting
+          - troubleshooting.md: What to do when a test stays Pending, has no pods, fails or never ends
         Project:
           - roadmap.md: What may come next
           - contribute.md: How to contribute
@@ -171,38 +178,39 @@ nav:
   - Home: index.md
   - Get started:
       - Quick start: getting_started/index.md
-      - First load test: tutorials/first-load-test.md
       - Install with Helm: helm_deploy.md
       - Install with OLM: olm.md
       - How it works: how_does_it_work.md
       - Locust on Kubernetes: locust-on-kubernetes.md
   - Guides:
       - Overview: how-to-guides/index.md
+      - Write a realistic test: tutorials/first-load-test.md
       - Set pass/fail thresholds: how-to-guides/configuration/set-thresholds.md
-      - Monitor test status: how-to-guides/observability/monitor-test-status.md
-      - Configure resources: how-to-guides/configuration/configure-resources.md
+      - Follow a running test: how-to-guides/observability/monitor-test-status.md
+      - Set CPU and memory: how-to-guides/configuration/configure-resources.md
       - Scale workers: how-to-guides/scaling/scale-workers.md
-      - Use a node selector: how-to-guides/scaling/use-node-selector.md
-      - Use node affinity: how-to-guides/scaling/use-node-affinity.md
-      - Configure tolerations: how-to-guides/scaling/configure-tolerations.md
+      - Choose the nodes: how-to-guides/scaling/choose-nodes.md
       - Use a runtime class: how-to-guides/scaling/use-runtime-class.md
-      - Configure automatic cleanup: how-to-guides/configuration/configure-ttl.md
+      - Clean up finished tests: how-to-guides/configuration/configure-ttl.md
       - Mount volumes: how-to-guides/configuration/mount-volumes.md
       - Use a private registry: how-to-guides/configuration/use-private-registry.md
       - Inject secrets: how-to-guides/security/inject-secrets.md
-      - Configure pod security: how-to-guides/security/configure-pod-security.md
-      - Configure Kafka: how-to-guides/configuration/configure-kafka.md
-      - Configure OpenTelemetry: how-to-guides/observability/configure-opentelemetry.md
-      - Production deployment: tutorials/production-deployment.md
-      - Validate with Kind: how-to-guides/validate-with-kind.md
+      - Harden the pods: how-to-guides/security/configure-pod-security.md
+      - Test Kafka: how-to-guides/configuration/configure-kafka.md
+      - Send metrics with OpenTelemetry: how-to-guides/observability/configure-opentelemetry.md
+      - Run large tests: tutorials/production-deployment.md
+      - Try it on a laptop with Kind: how-to-guides/validate-with-kind.md
   - Run in CI: tutorials/ci-cd-integration.md
   - Reference:
-      - API reference: api_reference.md
-      - Metrics and dashboards: metrics_and_dashboards.md
+      - LocustTest: api_reference.md
+      - Status and conditions: reference/status.md
+      - LocustTest v1: reference/v1.md
+      - Helm values: reference/helm-values.md
+      - Metrics: metrics_and_dashboards.md
       - Security: security.md
       - Upgrade notes: migration.md
       - Comparison: comparison.md
-  - Troubleshooting: faq.md
+  - Troubleshooting: troubleshooting.md
   - Project:
       - Contributing: contribute.md
       - Local development: local-development.md

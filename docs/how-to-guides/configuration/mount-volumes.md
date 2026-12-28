@@ -1,90 +1,70 @@
 ---
-title: Mount volumes to test pods
-description: Attach data, certificates, or configuration files from various sources
+title: Mount volumes
+description: Mount test data, certificates and configuration files into Locust master and worker pods from a PersistentVolumeClaim, ConfigMap, Secret or emptyDir.
 ---
 
-# Mount volumes to test pods
+# Mount volumes
 
-Mount test data, TLS certificates, or configuration files into Locust pods from PersistentVolumes, ConfigMaps, Secrets, or EmptyDir.
+`spec.volumes` and `spec.volumeMounts` bring files into the Locust pods, such as test data, TLS certificates or configuration. They take the same volumes as a pod, and each mount can be limited to the master or the workers.
 
-!!! info "v2 API only"
-    Volume mounting is only available in the v2 API.
+This needs version 2.0 or later of the operator and the API `locust.io/v2`.
 
-## Prerequisites
+## Test data from a PersistentVolumeClaim { #mount-a-persistentvolumeclaim }
 
-- Locust Kubernetes Operator v2.0+ installed
-- Volume source created (PVC, ConfigMap, or Secret)
+A PersistentVolumeClaim (PVC) shares large files between all pods of a test. Create it in the namespace of the test:
 
-## Mount a PersistentVolumeClaim
-
-Use a PVC to share large test data files across pods:
-
-```yaml
-apiVersion: locust.io/v2
-kind: LocustTest
-metadata:
-  name: pvc-volume-test
-spec:
-  image: locustio/locust:2.43.3
-  testFiles:
-    configMapRef: my-test
-  master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
-  worker:
-    command: "--locustfile /lotest/src/test.py"
-    replicas: 3
-  volumes:  # Define the volume
-    - name: test-data
-      persistentVolumeClaim:
-        claimName: test-data-pvc  # Must exist in same namespace
-  volumeMounts:  # Mount into pods
-    - name: test-data
-      mountPath: /data  # Access files at /data in containers
-      target: both      # Mount to both master and worker pods
-```
-
-Create the PVC first:
-
-```yaml
+```yaml title="pvc.yaml"
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: test-data-pvc
 spec:
   accessModes:
-    - ReadOnlyMany  # Multiple pods can read
+    - ReadOnlyMany  # Not every StorageClass supports this
   resources:
     requests:
       storage: 10Gi
 ```
 
-!!! warning "StorageClass compatibility"
-    Not all StorageClasses support `ReadOnlyMany` (ROX) access mode. Check your cluster's StorageClass documentation to confirm ROX support before using this access mode.
-
-Apply both:
-
-```bash
-kubectl apply -f pvc.yaml
-kubectl apply -f locusttest-pvc.yaml
-```
-
-## Mount a ConfigMap
-
-Mount configuration files from a ConfigMap. Only these fields differ from the manifest above:
-
-```yaml
+```yaml title="checkout.yaml"
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: checkout
 spec:
+  image: locustio/locust:2.43.3
+  testFiles:
+    configMapRef: checkout-test
+  master:
+    command: "--locustfile /lotest/src/checkout_test.py --host https://api.example.com"
+  worker:
+    command: "--locustfile /lotest/src/checkout_test.py"
+    replicas: 3
   volumes:
-    - name: config-files
-      configMap:
-        name: app-config  # ConfigMap containing config files
+    - name: test-data
+      persistentVolumeClaim:
+        claimName: test-data-pvc
   volumeMounts:
-    - name: config-files
-      mountPath: /config  # Files appear at /config/key1, /config/key2, etc.
+    - name: test-data
+      mountPath: /data
       target: both
 ```
 
-Create the ConfigMap:
+```bash
+kubectl apply -f pvc.yaml
+kubectl apply -f checkout.yaml
+```
+
+Check the files in a worker pod:
+
+```bash
+WORKER_POD=$(kubectl get pod -l performance-test-pod-name=checkout-worker -o jsonpath='{.items[0].metadata.name}')
+kubectl exec $WORKER_POD -- ls -la /data
+```
+
+## Configuration from a ConfigMap { #mount-a-configmap }
+
+Each key of the ConfigMap becomes a file:
 
 ```bash
 kubectl create configmap app-config \
@@ -92,19 +72,36 @@ kubectl create configmap app-config \
   --from-file=settings.yaml
 ```
 
-Your test script can read files:
+Only these fields differ from the manifest above:
+
+```yaml
+spec:
+  volumes:
+    - name: config-files
+      configMap:
+        name: app-config
+  volumeMounts:
+    - name: config-files
+      mountPath: /config
+      target: both
+```
+
+The test script reads the file as usual:
 
 ```python
 import json
 
-# Read config from mounted volume
 with open('/config/config.json') as f:
     config = json.load(f)
 ```
 
-## Mount a Secret
+## Certificates from a Secret { #mount-a-secret }
 
-Mount TLS certificates or API keys as files:
+```bash
+kubectl create secret generic tls-secret \
+  --from-file=tls.crt=cert.pem \
+  --from-file=tls.key=key.pem
+```
 
 ```yaml
 spec:
@@ -115,56 +112,41 @@ spec:
   volumeMounts:
     - name: tls-certs
       mountPath: /certs
-      readOnly: true  # Best practice for secrets
+      readOnly: true
       target: both
 ```
 
-Create the secret:
-
-```bash
-kubectl create secret generic tls-secret \
-  --from-file=tls.crt=cert.pem \
-  --from-file=tls.key=key.pem
-```
-
-Use in test:
+This request uses them as client certificates:
 
 ```python
 import requests
 
-# Use client certificates
 response = requests.get(
     'https://api.example.com',
     cert=('/certs/tls.crt', '/certs/tls.key')
 )
 ```
 
-## Use EmptyDir for temporary storage
+`env.secretMounts` does the same with fewer lines, see [Inject secrets](../security/inject-secrets.md#method-4-secret-file-mounts).
 
-An `emptyDir` is temporary storage that belongs to one pod. Its containers share it, but each worker pod has its own:
+## Temporary storage with emptyDir { #use-emptydir-for-temporary-storage }
+
+An `emptyDir` belongs to one pod and is deleted with it. The containers of the pod share it, but each worker pod has its own:
 
 ```yaml
 spec:
   volumes:
     - name: cache
-      emptyDir: {}  # Created when pod starts, deleted when pod stops
+      emptyDir: {}
   volumeMounts:
     - name: cache
       mountPath: /tmp/cache
-      target: worker  # Only workers need cache
+      target: worker
 ```
 
-## Target specific pod types
+## Limit a mount to the master or the workers { #target-specific-pod-types }
 
-`target` controls which pods receive the volume mount:
-
-| Target | Master | Worker | Use case |
-|--------|--------|--------|----------|
-| `master` | ✓ | ✗ | Master-only processing or UI data |
-| `worker` | ✗ | ✓ | Worker-specific data or libraries |
-| `both` (default) | ✓ | ✓ | Shared test data or configuration |
-
-A test can have several volumes with different targets:
+`target` is `master`, `worker` or `both`, which is the default. A test can have several volumes with different targets:
 
 ```yaml
 spec:
@@ -177,53 +159,34 @@ spec:
   volumeMounts:
     - name: shared-data
       mountPath: /data
-      target: both         # Both master and workers read test data
+      target: both
     - name: worker-cache
       mountPath: /cache
-      target: worker       # Only workers need cache space
+      target: worker
 ```
 
 ## Reserved mount paths
 
-Don't use the following paths, or paths above or below them, for volume mounts. The [validation webhook](../../helm_deploy.md#webhook-configuration-optional) rejects them, but it is off by default. Without it, the operator only checks `/locust-operator`.
+Don't mount volumes at these paths, or above or below them:
 
-| Path | Purpose | Customizable |
+| Path | Purpose | Can be changed |
 |------|---------|--------------|
-| `/lotest/src` | Test script mount point | Yes, via `testFiles.srcMountPath` |
-| `/opt/locust/lib` | Library mount point | Yes, via `testFiles.libMountPath` |
+| `/lotest/src` | Test script | Yes, with `testFiles.srcMountPath` |
+| `/opt/locust/lib` | Libraries | Yes, with `testFiles.libMountPath` |
 | `/locust-operator` | Script of the operator, only in tests with [thresholds](set-thresholds.md#good-to-know) | No |
 
-If you customize these paths, the custom paths become reserved instead. If `testFiles` names only one of the two ConfigMaps, only the path of that one is reserved. Without `testFiles`, both are.
+If a test sets other paths for the script and the libraries, those are reserved instead. If `testFiles` names only one of the two ConfigMaps, only the path of that one is reserved. Without `testFiles`, both are.
+
+The [validation webhook](../../reference/helm-values.md#webhook-configuration-optional) rejects a test that uses a reserved path, but it is off by default. Without it, the operator only checks `/locust-operator`.
 
 ## Reserved volume names
 
-The following volume name patterns are reserved:
+The operator uses these names for its own volumes, so give others to the volumes of a test:
 
-| Pattern | Purpose |
+| Name | Purpose |
 |---------|---------|
-| `<crName>-master` | Master ConfigMap volume |
-| `<crName>-worker` | Worker ConfigMap volume |
-| `locust-lib` | Library ConfigMap volume |
-| `secret-*` | Secret volumes from `env.secretMounts` |
+| `<test-name>-master` | ConfigMap of the master |
+| `<test-name>-worker` | ConfigMap of the workers |
+| `locust-lib` | ConfigMap with the libraries |
+| `secret-*` | Secrets from `env.secretMounts` |
 | `locust-operator` | Script of the operator, only in tests with thresholds |
-
-Choose different names for your volumes to avoid conflicts.
-
-## Verify volume mount
-
-Check that volumes are mounted correctly:
-
-```bash
-# Get a worker pod name
-WORKER_POD=$(kubectl get pod -l performance-test-pod-name=<cr-name>-worker -o jsonpath='{.items[0].metadata.name}')
-
-# Check mount exists
-kubectl exec $WORKER_POD -- ls -la /data
-
-# Verify file contents
-kubectl exec $WORKER_POD -- cat /data/test-file.json
-```
-
-## Related guides
-
-- [Inject secrets](../security/inject-secrets.md): pass credentials as environment variables, or mount them with `env.secretMounts`
