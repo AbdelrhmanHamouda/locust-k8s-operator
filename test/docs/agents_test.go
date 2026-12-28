@@ -45,6 +45,9 @@ func TestAgentsPage(t *testing.T) {
 	} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, file), []byte(codeBlock(t, page, contains)), 0o600))
 	}
+	assert.Equal(t, codeBlock(t, page, "Ask me for"), codeBlock(t, "docs/index.md", "Ask me for"),
+		"the button on the home page copies the prompt of docs/index.md")
+
 	run := func(commands string) (string, error) {
 		return shell(t, cluster.KubeConfig, "set -e; cd "+dir+"; kubectl create namespace agents "+
 			"--dry-run=client -o yaml | kubectl apply -f - >&2\n"+

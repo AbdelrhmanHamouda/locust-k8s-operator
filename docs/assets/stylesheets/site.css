@@ -79,7 +79,7 @@ svg{flex:none}
 .btn-quiet:focus-visible{border-radius:16px}
 .btn-quiet:disabled{cursor:default;opacity:.6}
 
-.no-js :is(#scheme,.actions button,.menu){display:none} /* they need JavaScript */
+.no-js :is(#scheme,.actions button,.menu,.needs-js){display:none} /* they need JavaScript */
 
 /* a copy button and its tick */
 .done{display:none;color:var(--green)}

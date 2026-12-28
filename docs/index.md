@@ -47,6 +47,14 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator --namespace
 
 [Install with Helm](helm_deploy.md) also covers upgrades and webhooks, and [Helm values](reference/helm-values.md) lists all settings. For clusters that manage operators with OLM, see [Install with OLM](olm.md).
 
+An AI agent can do the installation, the test and the report. Give it this prompt:
+
+```text title="Prompt"
+Read https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md
+and follow it to load test a service on Kubernetes. Ask me for the target,
+the load and the limits first.
+```
+
 ## Describe a test
 
 The test script `checkout_test.py` is in the ConfigMap `checkout-test`. The operator mounts it at `/lotest/src`. Apply the ConfigMap and the test in the same namespace.
