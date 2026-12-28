@@ -47,6 +47,8 @@ The operator mounts the files of this ConfigMap at `/lotest/src` in every Locust
 kubectl create configmap demo-test --from-file=demo_test.py
 ```
 
+A script can also [consist of several files](../tutorials/first-load-test.md#split-the-script-into-several-files).
+
 ## 4. Run the load test
 
 Start a small web server as the target. Only send load to systems whose owner has agreed to it.
@@ -130,6 +132,7 @@ To remove the operator as well, see [Uninstall](../helm_deploy.md#uninstalling-t
 
 ## Where to go next
 
+- [Change the script and run it again](../troubleshooting.md#why-cant-i-update-a-running-test): a finished test doesn't run again by itself
 - [Write a realistic test](../tutorials/first-load-test.md): several kinds of requests, with 100 users
 - [Set pass/fail thresholds](../how-to-guides/configuration/set-thresholds.md): all limits, and how they are measured
 - [Run in CI](../tutorials/ci-cd-integration.md): let a pipeline fail if a test misses its limits
