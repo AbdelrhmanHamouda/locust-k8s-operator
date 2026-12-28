@@ -27,7 +27,7 @@
 /* Weight and tracking are set by eye: Inter 4 with optical size runs lighter and tighter than Inter 3 */
 .home h1{font-size:56px;line-height:58px;font-weight:550;letter-spacing:-.018em;text-wrap:balance;max-width:13em}
 .lead{margin-top:16px;max-width:33em;font-size:17px;line-height:28px;letter-spacing:-.012em;color:var(--sec);text-wrap:pretty}
-.acts{display:flex;align-items:center;gap:12px;margin:24px 0 0 -2px}
+.acts{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:24px 0 0 -2px}
 .cmd{display:inline-flex;align-items:center;gap:12px;height:40px;padding:0 14px 0 18px;border-radius:20px;border:1px solid var(--line);background:var(--fill);font:400 13px/20px var(--md-code-font-family);color:var(--mid);transition:background .15s}
 .cmd:hover{background:var(--bar)}
 .cmd:focus-visible{border-radius:20px}
@@ -122,7 +122,7 @@
 @keyframes show{from{opacity:0}}
 
 /* ---------- sections ---------- */
-.home section+section{padding-top:104px}
+.home section+section{padding-top:88px}
 .home h2{font-size:28px;line-height:36px;font-weight:550;letter-spacing:-.012em;text-wrap:balance}
 .home h2 span{display:block;color:var(--sec)}
 .home h2 code{font-family:inherit}
@@ -146,7 +146,7 @@
 .sheet .cl{padding-left:18px}
 
 /* pipeline */
-.pair{display:grid;grid-template-columns:3fr 2fr}
+.pair{display:grid;grid-template-columns:minmax(700px,3fr) 2fr} /* 700px: no command wraps */
 .cell{min-width:0;padding:22px 20px 24px}
 .cell+.cell{border-left:1px solid var(--line)}
 .cell .cap{margin-top:14px;font-size:15px;line-height:24px;letter-spacing:-.009em}
@@ -180,12 +180,16 @@
   .load::before{width:calc(24px + var(--from)/var(--n)*100%)}
   .out .lim::before{width:16px}
   .out{display:block}
+  .lims{width:auto;max-width:384px;margin-right:calc(100% - var(--end)/var(--n)*100% + 16px)} /* ends before the line of the verdict */
   .end{height:356px}
   .fin{position:relative;top:0;right:auto;margin:12px calc(100% - var(--end)/var(--n)*100% - 7.5px) 0 0}
-  .reason{grid-template-columns:1fr 440px;gap:40px}
+  .reason{grid-template-columns:1fr min(440px,50%);gap:40px}
   .facts{gap:24px}
-  .pair{grid-template-columns:2fr 1fr}
+  .pair{grid-template-columns:minmax(0,700px) minmax(260px,1fr)}
 }
+
+/* The swarm begins behind the row of buttons. */
+@media (min-width:861px) and (max-width:1180px){.swarm{width:calc(100% - 692px)}}
 
 /* ---------- phone ---------- */
 @media (max-width:860px){
@@ -193,11 +197,10 @@
   .swarm{position:relative;order:2;width:auto;height:208px;margin:4px 0 -36px;-webkit-mask:linear-gradient(transparent,#000 64px,#000 164px,transparent 184px);mask:linear-gradient(transparent,#000 64px,#000 164px,transparent 184px)}
   .hero{display:flex;flex-direction:column}
   .run{order:3}
-  .home h1{font-size:40px;line-height:44px}
+  .home h1{font-size:clamp(34px,9.9vw,40px);line-height:1.1} /* two lines from 360px on */
   .lead{margin-top:16px;font-size:17px;line-height:26px}
-  .acts{flex-direction:column;align-items:stretch;margin:24px 0 0}
+  .acts{margin:24px 0 0;gap:12px 8px}
   .btn,.cmd{height:44px;border-radius:22px}
-  .cmd{justify-content:space-between}
 
   .run{display:flex;flex-direction:column;margin:0 12px;--n:var(--end)}
   .stage{display:contents}
@@ -220,7 +223,7 @@
   .load .bar,.load .bar .d{color:var(--text)}
   .load::before,.out .lim::before,.file .cl::after{display:none}
   .users{inset:44px 0 0}
-  .lims{width:auto}
+  .lims{max-width:none;margin:0}
   .out{margin-top:20px}
   .end{top:62px;height:318px}
   .end::before{box-shadow:0 0 0 3px var(--p2)}
@@ -235,7 +238,7 @@
   .run .cl{font-size:11.5px}
   .run figcaption{order:3;margin:20px 12px 0}
 
-  .home section+section{padding-top:80px}
+  .home section+section{padding-top:64px}
   .home h2{font-size:26px;line-height:32px}
   .cap{font-size:17px;line-height:26px}
   .box{margin:32px 12px 0}
@@ -255,4 +258,10 @@
   .facts p{grid-row:2;grid-column:1;margin:0}
   .facts .more{grid-row:1/3;grid-column:2;align-self:center;padding:14px 0 14px 28px}
   .facts .more span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+/* The two buttons share a line, and the command fills the next one. */
+@media (max-width:670px){
+  .acts>*{flex:1 1 auto}
+  .btn{padding:0 14px}
+  .cmd{flex-basis:100%;justify-content:space-between}
 }
