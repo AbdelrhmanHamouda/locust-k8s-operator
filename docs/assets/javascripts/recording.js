@@ -2,13 +2,13 @@
    data-times has the second at which each command was entered or each line printed.
    Without JavaScript, or if less motion is preferred, the text is simply there. */
 document.querySelectorAll(".recording").forEach(function (box) {
-  var d = document, code = box.querySelector("pre > code"), typing = 22, longest = 1400;
+  var d = document, code = box.querySelector("pre > code"), typing = 14, longest = 1100;
   var times = box.dataset.times.split(" ").map(Number);
 
   /* One element for each line */
   var html = code.innerHTML.replace(/\n((?:<\/span>)+)/g, "$1\n").replace(/\n$/, "");
   code.innerHTML = html.split("\n").map(function (line) {
-    return '<span class="ln">' + (line || " ")
+    return '<span class="ln' + (/^(<[^>]*>)*# /.test(line) ? " note" : "") + '">' + (line || " ")
       .replace(/\bSucceeded\b/, '<b class="ok">$&</b>').replace(/\bFailed\b/, '<b class="bad">$&</b>') + "</span>";
   }).join("");
   var lines = Array.from(code.children), caret = d.createElement("i");

@@ -5,7 +5,45 @@ description: What the Locust Kubernetes Operator creates for a load test, how th
 
 # How it works
 
-A test is a `LocustTest`, a custom resource. The operator creates the master and the workers for it, follows the test until it has ended, and writes the result to the status of the `LocustTest`. The [home page](index.md) shows a recorded run.
+A test is a `LocustTest`, a custom resource. The operator creates the master and the workers for it, follows the test until it has ended, and writes the result to the status of the `LocustTest`.
+
+Here the same test runs twice. The first release answers in time, the second one is too slow, so the test fails:
+
+<div class="recording" data-title="Recorded on 28 December 2026. Waits are shortened." data-times="0 0.2 0.7 1 1 1 4.2 4.4 4.8 51.8 53.6 55.2 69.3 69.8 70.1 70.8 70.9 71.5 71.6 71.6 74.8 75.4 75.6 114.9 116.9 118.7 119" markdown>
+
+```console
+$ kubectl apply -f checkout.yaml
+locusttest.locust.io/checkout created
+$ kubectl get locusttest checkout -w
+NAME       PHASE     WORKERS   CONNECTED   AGE
+checkout   Running   2                     0s
+checkout   Running   2                     0s
+checkout   Running   2         1           4s
+checkout   Running   2         1           4s
+checkout   Running   2         2           4s
+checkout   Succeeded   2         2           51s
+$ kubectl get locusttest checkout \
+    -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
+Test completed successfully: 187 requests, 0% failed, p50 23ms, p95 43ms, p99 62ms
+# The next release answers more slowly
+$ kubectl delete locusttest checkout
+locusttest.locust.io "checkout" deleted from default namespace
+$ kubectl apply -f checkout.yaml
+locusttest.locust.io/checkout created
+$ kubectl get locusttest checkout -w
+NAME       PHASE     WORKERS   CONNECTED   AGE
+checkout   Running   2                     1s
+checkout   Running   2         1           4s
+checkout   Running   2         1           5s
+checkout   Running   2         2           5s
+checkout   Running   2         2           44s
+checkout   Failed    2         2           46s
+$ kubectl get locusttest checkout \
+    -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
+p95 1.2s is above 800ms
+```
+
+</div>
 
 ## What the operator creates { #architecture-overview }
 

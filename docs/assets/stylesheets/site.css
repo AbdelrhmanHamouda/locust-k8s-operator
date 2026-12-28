@@ -230,7 +230,9 @@ svg{flex:none}
 .rec-head button:hover{box-shadow:inset 0 0 0 1px var(--edge)}
 .recording .ln{display:block;width:max-content;min-width:1px}
 .recording b{font-weight:400}
-.recording .caret{position:absolute;width:1ch;height:18px;margin:2px 0 0;background:var(--code-key);opacity:.8}
+.recording .ok{color:var(--green)} .recording .bad{color:var(--red)}
+.recording .ln.note,.recording .ln.note *{color:var(--code-dim)}
+.recording .caret{position:absolute;width:1ch;height:18px;margin:14px 0 0 20px;background:var(--code-key);opacity:.8}
 .recording .caret[hidden]{display:none}
 .recording .highlight :is(.gp){color:var(--code-key)}
 
