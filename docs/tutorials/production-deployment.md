@@ -174,7 +174,7 @@ spec:
       endpoint: "http://otel-collector.monitoring:4317"  # http:// means no TLS, https:// means TLS
       protocol: "grpc"  # or "http/protobuf"
       extraEnvVars:
-        OTEL_METRIC_EXPORT_INTERVAL: "10000"  # Every 10 seconds instead of every minute
+        OTEL_METRIC_EXPORT_INTERVAL: "5000"  # Every 5 seconds instead of every minute
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
 ```
 

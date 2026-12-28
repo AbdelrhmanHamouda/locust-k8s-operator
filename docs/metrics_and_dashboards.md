@@ -41,7 +41,7 @@ receivers:
 exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
-  otlphttp:
+  otlp_http:  # Before version 0.144 of the collector: otlphttp
     endpoint: http://jaeger-collector:4318
     tls:
       insecure: true
@@ -53,10 +53,28 @@ service:
       exporters: [prometheus]
     traces:
       receivers: [otlp]
-      exporters: [otlphttp]
+      exporters: [otlp_http]
 ```
 
-The Helm chart can [deploy a collector](helm_deploy.md#opentelemetry-collector-optional) for you, but you have to configure where it sends the data. Its Service only has the OTLP ports. For the Prometheus exporter above, add a Service of your own that selects `app.kubernetes.io/component: otel-collector` and has port 8889.
+The Helm chart can [deploy a collector](helm_deploy.md#opentelemetry-collector-optional) for you, but you have to configure where it sends the data. Its Service only has the OTLP ports. For the Prometheus exporter above, add a Service of your own:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector-prometheus
+  namespace: locust-system  # The namespace of the collector
+  labels:
+    app.kubernetes.io/component: otel-collector
+spec:
+  selector:
+    app.kubernetes.io/component: otel-collector
+  ports:
+    - name: prometheus
+      port: 8889
+```
+
+With the Prometheus Operator, you also need [a ServiceMonitor for it](how-to-guides/observability/configure-opentelemetry.md#step-4-query-traces-and-metrics).
 
 ---
 
@@ -162,11 +180,13 @@ rate(controller_runtime_reconcile_time_seconds_sum[5m])
   / rate(controller_runtime_reconcile_time_seconds_count[5m])
 
 # Current workqueue depth
-workqueue_depth
+workqueue_depth{job="locust-operator-metrics"}
 
 # Queue processing rate
-rate(workqueue_adds_total[5m])
+rate(workqueue_adds_total{job="locust-operator-metrics"}[5m])
 ```
+
+The kubelet also has `workqueue` metrics, so these two queries need the filter. With the chart's ServiceMonitor, `job` is the name of the metrics Service, by default `locust-operator-metrics`. With the scrape job above it is `locust-operator`. `workqueue_depth` only appears once the operator has handled a test.
 
 ---
 

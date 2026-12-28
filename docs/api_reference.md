@@ -486,7 +486,7 @@ spec:
       endpoint: "http://otel-collector.monitoring:4317"
       protocol: "grpc"
       extraEnvVars:
-        OTEL_METRIC_EXPORT_INTERVAL: "10000"
+        OTEL_METRIC_EXPORT_INTERVAL: "5000"
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
   
   thresholds:

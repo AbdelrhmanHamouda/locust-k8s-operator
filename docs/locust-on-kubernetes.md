@@ -231,23 +231,25 @@ A finished test ends in the `Succeeded` or `Failed` phase, and the `TestComplete
 #!/usr/bin/env bash
 set -euo pipefail
 
-TEST_NAME="checkout-$(date +%Y%m%d-%H%M%S)"
+TEST_NAME="checkout-$(date +%Y%m%d-%H%M%S)-${RANDOM}"
 
 # Runs when the script ends, also after an error: keep the results, then stop the load
 finish() {
   result=$?
-  kubectl get locusttest "${TEST_NAME}" -o yaml > locust-status.yaml || echo "No status" >&2
-  kubectl logs "job/${TEST_NAME}-master" > locust-summary.txt || echo "No master log" >&2
+  kubectl get locusttest "${TEST_NAME}" -o yaml > "${TEST_NAME}-status.yaml" || echo "No status" >&2
+  kubectl logs "job/${TEST_NAME}-master" > "${TEST_NAME}-master.log" || echo "No master log" >&2
   kubectl delete locusttest "${TEST_NAME}" --ignore-not-found || result=1
   exit "$result"
 }
 trap finish EXIT
 
-# Creates the ConfigMap, or updates it if it exists
+# Creates the ConfigMap, or updates it. A warning about an annotation is harmless
 kubectl create configmap demo-test --from-file=demo_test.py \
   --dry-run=client -o yaml | kubectl apply -f -
 
-sed "s/name: demo$/name: ${TEST_NAME}/" demo.yaml | kubectl apply -f -
+# Creates the test from demo.yaml under its own name
+kubectl patch -f demo.yaml --local --type=merge -o yaml \
+  -p "{\"metadata\":{\"name\":\"${TEST_NAME}\"}}" | kubectl create -f -
 
 kubectl wait "locusttest/${TEST_NAME}" \
   --for=condition=TestCompleted --timeout=15m

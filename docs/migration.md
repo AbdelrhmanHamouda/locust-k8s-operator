@@ -234,15 +234,17 @@ The conversion webhook automatically converts v1 CRs to v2 format when stored. V
 kubectl get locusttests -A
 
 # Check a specific CR
-kubectl describe locusttest <name>
+kubectl describe locusttest <name> -n <namespace>
 ```
+
+If the list shows the column `MASTER_CMD` instead of `PHASE`, `kubectl` still remembers the old version of the API. Run `kubectl get locusttests.v2.locust.io -A` once.
 
 #### Verify Conversion
 
 Read the command of a test that you created through v1:
 
 ```bash
-kubectl get locusttests.v2.locust.io <name> -o jsonpath='{.spec.master.command}'
+kubectl get locusttests.v2.locust.io <name> -n <namespace> -o jsonpath='{.spec.master.command}'
 ```
 
 This prints the `masterCommandSeed` of your v1 manifest. If it prints nothing, see [Conversion Webhook Not Working](#conversion-webhook-not-working). The deprecation warning of `kubectl` doesn't show whether the webhook works.
@@ -344,7 +346,7 @@ A write through v1 deletes every field that v1 doesn't have (`N/A` in the [field
 ### What to Tell Your Teams
 
 - Your old files still work until version 3 of the operator. New ones should use `locust.io/v2`.
-- `kubectl get locusttests` now shows whether a test is `Running`, `Succeeded` or `Failed`. Failed requests also make it `Failed`, unless you [set thresholds](how-to-guides/configuration/set-thresholds.md).
+- `kubectl get locusttests` now shows whether a test is `Running`, `Succeeded` or `Failed`. If it still shows `MASTER_CMD`, run `kubectl get locusttests.v2.locust.io` once. Failed requests also make it `Failed`, unless you [set thresholds](how-to-guides/configuration/set-thresholds.md).
 - As before, applying a changed file over an existing test does nothing. Delete the test first.
 - Test names no longer need a dot.
 

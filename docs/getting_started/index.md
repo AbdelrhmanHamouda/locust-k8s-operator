@@ -30,6 +30,9 @@ helm repo update
 helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system \
   --create-namespace
+
+# Wait until it is ready
+kubectl rollout status deployment/locust-operator --namespace locust-system --timeout=2m
 ```
 
 ## 2. Create a test script
