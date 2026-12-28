@@ -27,12 +27,9 @@ run:
     - {key: p95, has: ">p95<", label: "p95: 800ms. 26ms were measured"}
     - {key: fail, has: ">failureRatio<", label: "failureRatio: 1%. 0% failed"}
   message: ["Test completed successfully: 185 requests, 0% failed,", "p50 24ms, p95 26ms, p99 29ms"]
-  # What the commands of the block "shell" print, line by line
-  output: ["locusttest.locust.io/checkout created", "locusttest.locust.io/checkout condition met", ""]
 # The same test against a slow version of the service
 failed:
   answer: 1.2s
-  message: p95 1.2s is above 800ms
 ---
 
 # Locust Kubernetes Operator

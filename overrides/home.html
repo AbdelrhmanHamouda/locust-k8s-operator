@@ -143,21 +143,20 @@
 <section aria-labelledby="ci">
   <div class="wrap"><h2 id="ci">Use it in any pipeline. <span>All it needs is <code>kubectl</code> and access to the cluster.</span></h2></div>
   <div class="box pair">
-    <div class="cell shell">
-      <div class="file-h">shell<button class="cp" type="button" data-clipboard-target="#commands" aria-label="Copy the three commands">{{ copy_icons() }}</button></div>
-      <pre id="commands" hidden>{{ code_block("shell") }}</pre>
-      <div class="term highlight language-bash">
+    <div class="cell">
+      <div class="term">
         {% for line in code_block("shell") | lines %}
-          <p><span class="prompt" aria-hidden="true">$ </span><span class="line">{{ line }}</span></p>
-          {% if run.output[loop.index0] %}<p class="said">{{ run.output[loop.index0] }}</p>{% endif %}
+          {% set words = line | striptags | split(" ") | list %}
+          {% set n = 2 if words[0] == "kubectl" else 1 %}
+          <p><b>{{ words[:n] | join(" ") }}</b> {{ words[n:] | join(" ") }}</p>
         {% endfor %}
       </div>
       <p class="cap">Apply the test, wait until it completes, then check the phase. {{ more("tutorials/ci-cd-integration/", "Run in CI") }}</p>
     </div>
     <div class="cell">
       <ul class="exit">
-        <li>{{ icon("ok", "ok") }}<span>Succeeded</span><code>exit 0</code><p>{{ run.message | join(" ") }}</p></li>
-        <li>{{ icon("no", "bad") }}<span>Failed</span><code>exit 1</code><p>{{ page.meta.failed.message }}</p></li>
+        <li>{{ icon("ok", "ok") }}Succeeded<code>exit 0</code></li>
+        <li>{{ icon("no", "bad") }}Failed<code>exit 1</code></li>
       </ul>
       <p class="cap">If a limit was missed, the last command fails. The pipeline stops there, and the slow version never reaches production.</p>
     </div>

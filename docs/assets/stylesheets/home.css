@@ -10,6 +10,11 @@
 .btn:hover{background:var(--btn-hover)}
 .btn:focus-visible{border-radius:20px}
 
+/* Code on this page is quiet, so that the yellow load and the verdict stand out. */
+.home{--code-bg:var(--p1)}
+.yml{--code-text:var(--text);--code-num:var(--code-text);--md-code-hl-string-color:var(--code-text);--md-code-hl-keyword-color:var(--sec);--md-code-hl-punctuation-color:var(--sec)}
+.file .yml{--code-text:var(--mid)}
+
 /* ---------- hero ---------- */
 .hero{position:relative;padding-top:32px}
 .hero>.wrap,.run{z-index:1}.hero>.wrap{position:relative}
@@ -145,20 +150,12 @@
 .cell .cap{margin-top:14px;font-size:15px;line-height:24px;letter-spacing:-.009em}
 .cell .more{margin-left:8px;color:var(--text)}
 .more .i{color:var(--sec)}
-.cell{display:flex;flex-direction:column}
-.cell .cap{margin-top:auto;padding-top:14px}
-.cell.shell{padding:0}
-.shell .file-h{padding:0 16px 0 20px;border-bottom:1px solid var(--line);border-radius:12px 0 0;background:var(--code-bg)}
-.term{padding:14px 20px 16px;border-bottom:1px solid var(--line);background:var(--code-bg);font:400 13px/24px var(--md-code-font-family);color:var(--code-text)}
+.term{font:400 13px/26px var(--md-code-font-family);color:var(--sec)}
 .term p{white-space:pre-wrap;overflow-wrap:anywhere;padding-left:2ch;text-indent:-2ch}
-.term :is(.prompt,.said){color:var(--code-dim)}
-.term .flag{white-space:nowrap}
-.term .said{padding-left:0;text-indent:0;margin-bottom:8px}
-.shell .cap{margin:0;padding:18px 20px 22px}
+.term b{font-weight:400;color:var(--text)}
 .exit{font-size:14px;line-height:20px;font-weight:510}
-.exit li{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:2px 10px;padding-bottom:12px}
-.exit p{grid-column:2/-1;font-size:13px;font-weight:400;color:var(--sec)}
-.exit code{font-size:13px;font-weight:400;color:var(--sec)}
+.exit li{display:flex;align-items:center;gap:10px;height:32px}
+.exit code{margin-left:auto;font-size:13px;font-weight:400;color:var(--sec)}
 
 /* trust */
 .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:32px;margin-top:32px;font-size:15px;line-height:24px;letter-spacing:-.009em}
@@ -248,8 +245,7 @@
   .cell{padding:16px 16px 20px}
   .cell+.cell{border-left:0;border-top:1px solid var(--line)}
   .cell .more{margin-left:0}
-  .shell .file-h{border-radius:12px 12px 0 0;padding:0 16px}
-  .term{padding:12px 16px 14px;font-size:12px;line-height:20px}
+  .term{font-size:12px;line-height:22px}
   .shell .cap{padding:16px 16px 20px}
   .facts{display:block;margin-top:32px}
   .facts li{display:grid;grid-template-columns:1fr auto;column-gap:16px;padding:14px 0}
