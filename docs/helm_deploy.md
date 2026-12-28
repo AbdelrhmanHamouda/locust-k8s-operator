@@ -164,6 +164,8 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --set webhook.certManager.enabled=true
 ```
 
+If you upgrade with a values file, set these values there too. Otherwise the upgrade turns the webhook off.
+
 !!! warning "Switching `webhook.enabled` from `true` to `false`"
     LocustTests that are still stored as v1 lose their commands, workers and
     ConfigMap. [Store them as v2
