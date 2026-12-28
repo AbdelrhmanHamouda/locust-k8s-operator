@@ -102,10 +102,14 @@ annotations:
       description: Built with Go 1.27.5, the Kubernetes 1.37 client libraries and controller-runtime 0.25.3
     - kind: changed
       description: The operator keeps only the pods of tests in memory, not all pods of the cluster, and can no longer delete Services
+    - kind: changed
+      description: Helm refuses values that the chart does not know
     - kind: fixed
       description: k8s.clusterRole.enabled=false works. The operator then handles only the tests in its own namespace
     - kind: fixed
       description: Tests with autostart set to false start
+    - kind: fixed
+      description: A test script can import the files of testFiles.libConfigMapRef
     - kind: fixed
       description: Secrets with a dot or a long name, quoted arguments, and values of the v1 chart work
     - kind: fixed

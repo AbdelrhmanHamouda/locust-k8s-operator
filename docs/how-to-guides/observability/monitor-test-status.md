@@ -36,7 +36,7 @@ A test goes from `Pending` to `Running`, and ends as `Succeeded` or `Failed`. Se
     Jobs that already exist stay, so that you can read the logs of their pods. The pods may keep running, and could even start their load later. Delete the LocustTest to stop them. See [Failed does not stop the load](../../how_does_it_work.md#failed-does-not-stop-the-load).
 
 !!! note "Grace period"
-    The operator waits 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during image pulls and startup.
+    The operator waits up to 2 minutes after pod creation before it reports pod failures, so that image pulls and startup cause no false alarms. It reports them earlier if the test ends or a worker fails.
 
 ## Check status conditions
 

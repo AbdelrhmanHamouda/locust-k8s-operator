@@ -108,12 +108,21 @@ func secretKeyEnvVar(name, secretName, key string) corev1.EnvVar {
 	}
 }
 
-// buildEnvVars combines Kafka env vars, OTel env vars, and user-defined env vars.
+// buildEnvVars combines Kafka env vars, OTel env vars, PYTHONPATH, and user-defined
+// env vars.
 func buildEnvVars(lt *locustv2.LocustTest, cfg *config.OperatorConfig) []corev1.EnvVar {
 	testVars := buildOTelEnvVars(lt)
+	var ownVars []corev1.EnvVar
 	if lt.Spec.Env != nil {
-		testVars = append(testVars, lt.Spec.Env.Variables...)
+		ownVars = lt.Spec.Env.Variables
 	}
+	if files := lt.Spec.TestFiles; files != nil && files.LibConfigMapRef != "" &&
+		!slices.ContainsFunc(ownVars, func(v corev1.EnvVar) bool { return v.Name == envPythonPath }) {
+		// Lets the test script import the library files
+		_, libPath := files.MountPaths()
+		testVars = append(testVars, corev1.EnvVar{Name: envPythonPath, Value: libPath})
+	}
+	testVars = append(testVars, ownVars...)
 
 	// The kubelet resolves every reference, also one that a later variable overrides.
 	// Without its Secret the container would not start.

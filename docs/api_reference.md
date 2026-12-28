@@ -101,9 +101,9 @@ The operator sets `performance-test-name`, `performance-test-pod-name` and `mana
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `configMapRef` | string | No | - | ConfigMap containing test files |
-| `libConfigMapRef` | string | No | - | ConfigMap containing library files |
+| `libConfigMapRef` | string | No | - | ConfigMap containing library files, which the test script can `import`. The operator sets `PYTHONPATH` to `libMountPath` for this. If your image or `env.configMapRefs` sets `PYTHONPATH`, that value is replaced. Set the whole path in `env.variables` to keep it |
 | `srcMountPath` | string | No | `/lotest/src` | Mount path for test files |
-| `libMountPath` | string | No | `/opt/locust/lib` | Mount path for library files |
+| `libMountPath` | string | No | `/opt/locust/lib` | Mount path for library files. Only on `PYTHONPATH` if `libConfigMapRef` is set |
 
 #### SchedulingConfig
 
@@ -263,7 +263,7 @@ stateDiagram-v2
 !!! warning "`Failed` does not stop the load"
     Jobs that already exist stay, and their pods may keep running or start later. Delete the LocustTest to stop them. See [Failed does not stop the load](how_does_it_work.md#failed-does-not-stop-the-load).
 
-The operator waits 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during normal startup activities like image pulling, volume mounting, and scheduling.
+The operator waits up to 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during normal startup activities like image pulling, volume mounting, and scheduling.
 
 #### Condition Types
 
@@ -338,12 +338,12 @@ The operator shortens each text that comes from Kubernetes or a container to 102
 
 | Status | Reason | Meaning |
 |--------|--------|---------|
-| `True` | `PodsHealthy` | All pods are healthy |
-| `True` | `PodsStarting` | Within 2-minute grace period (not yet checking) |
+| `True` | `PodsHealthy` | All pods are ready, or none has failed after the grace period. `Locust ended with an error, see TestCompleted` means that the test failed on the master, for example because of a missed threshold |
+| `True` | `PodsStarting` | Within the 2-minute grace period, and not all pods are ready. Failures are not reported yet |
 | `False` | `ImagePullError` | One or more pods cannot pull container image |
 | `False` | `ConfigurationError` | ConfigMap or Secret for an environment variable not found |
 | `False` | `SchedulingError` | Pod cannot be scheduled (node affinity, resources) |
-| `False` | `CrashLoopBackOff` | A container exited with an error. Locust itself is never restarted |
+| `False` | `CrashLoopBackOff` | A container exited with an error or was killed, for example because it ran out of memory. Locust itself is never restarted |
 | `False` | `InitializationError` | Init container failed |
 | `False` | `MasterDisrupted` | The master pod is being stopped, or was, before Locust ended. The message says why. The test fails once the pod has ended |
 

@@ -54,6 +54,35 @@ func TestBuildEnvVars_CopiesVariables(t *testing.T) {
 	assert.Equal(t, "test", lt.Spec.Env.Variables[0].Value)
 }
 
+func TestBuildEnvVars_PythonPath(t *testing.T) {
+	own := &locustv2.EnvConfig{Variables: []corev1.EnvVar{{Name: "PYTHONPATH", Value: "/mine"}}}
+	for _, tt := range []struct {
+		name  string
+		files *locustv2.TestFilesConfig
+		env   *locustv2.EnvConfig
+		want  []string
+	}{
+		{"no test files", nil, nil, nil},
+		{"no library", &locustv2.TestFilesConfig{ConfigMapRef: "tests", LibMountPath: "/lib"}, nil, nil},
+		{"library", &locustv2.TestFilesConfig{LibConfigMapRef: "lib"}, nil, []string{"/opt/locust/lib"}},
+		{"library with its own path", &locustv2.TestFilesConfig{LibConfigMapRef: "lib", LibMountPath: "/lib"}, nil, []string{"/lib"}},
+		{"the value of the test wins", &locustv2.TestFilesConfig{LibConfigMapRef: "lib"}, own, []string{"/mine"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := newTestLocustTest()
+			lt.Spec.TestFiles, lt.Spec.Env = tt.files, tt.env
+
+			var got []string
+			for _, envVar := range buildEnvVars(lt, newTestConfig()) {
+				if envVar.Name == "PYTHONPATH" {
+					got = append(got, envVar.Value)
+				}
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 // The kubelet resolves every reference. So the operator leaves out its own one for a
 // variable that the test sets, or the test would need a Secret that it doesn't use.
 func TestBuildEnvVars_KafkaCredentialsSecret(t *testing.T) {
