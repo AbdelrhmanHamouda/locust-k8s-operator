@@ -151,7 +151,8 @@
         {% for line in code_block("shell") | lines %}
           {% set words = line | striptags | split(" ") | list %}
           {% set n = 2 if words[0] == "kubectl" else 1 %}
-          <p><b>{{ words[:n] | join(" ") }}</b> {{ words[n:] | join(" ") }}</p>
+          {#- Lines break only between two arguments -#}
+          <p><b>{{ words[:n] | join(" ") }}</b>{% for word in words[n:] %}{{ " " }}{% if loop.previtem not in ["-o", "="] %}<span>{% endif %}{{ word }}{% if word not in ["-o", "="] %}</span>{% endif %}{% endfor %}</p>
         {% endfor %}
       </div>
       <p class="cap">Apply the test, wait until it completes, then check the phase. {{ more("tutorials/ci-cd-integration/", "Run in CI") }}</p>

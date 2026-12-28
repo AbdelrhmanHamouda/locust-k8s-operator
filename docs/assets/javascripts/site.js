@@ -17,6 +17,15 @@
     });
   });
 
+  /* The search draws itself out of reach of site.css. Give it the type of the site. */
+  d.addEventListener("focusin", function (e) {
+    var root = e.target.shadowRoot;
+    if (!root || !root.adoptedStyleSheets || root.adoptedStyleSheets.length) return;
+    var css = new CSSStyleSheet();
+    css.replaceSync("dialog[class]{--letter-spacing:-.1px}h2,h3,h4{font-weight:590}code{font-family:var(--md-code-font-family);letter-spacing:0}");
+    root.adoptedStyleSheets = [css];
+  });
+
   /* A copy button shows a tick for two seconds. The theme copies, and announces it. */
   var pressed, copied = JSON.parse($("#__config").textContent).translations["clipboard.copied"];
   d.addEventListener("click", function (e) {
@@ -87,9 +96,26 @@
     });
   });
 
-  /* A short name in code stays on one line. */
+  /* Code breaks between words, or in a long name after a dot, a slash or an underscore, but not after a hyphen. */
   d.querySelectorAll(".md-typeset :not(pre)>code").forEach(function (c) {
-    if (/^\S{1,34}$/.test(c.textContent)) c.classList.add("word");
+    var text = c.textContent;
+    if (/^\S{1,30}$/.test(text)) { c.classList.add("whole"); return }
+    if (c.children.length) return;
+    c.textContent = "";
+    text.split(/(\s+)/).forEach(function (word) {
+      (word.length > 30 ? word.match(/[^./=_]*[./=_]+|[^./=_]+/g) : [word]).forEach(function (part, i) {
+        if (i) c.append(d.createElement("wbr"));
+        c.append(part.length < 35 && /\S/.test(part) ? mark(part, "whole") : part);
+      });
+    });
+  });
+
+  /* A diagram keeps a readable size on a phone, and scrolls. */
+  d.querySelectorAll(".mermaid").forEach(function (m) {
+    var box = d.createElement("div");
+    box.className = "diagram";
+    m.replaceWith(box);
+    box.append(m);
   });
 
   /* The names of the columns, for tables that become a list on a phone. The roles keep

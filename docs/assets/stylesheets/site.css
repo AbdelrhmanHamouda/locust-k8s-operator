@@ -5,13 +5,16 @@
 @font-face{font-family:"Inter";src:url(../fonts/inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
 @font-face{font-family:"Inter";src:url(../fonts/inter-italic.woff2) format("woff2");font-weight:400 700;font-style:italic;font-display:swap}
 @font-face{font-family:"Geist Mono";src:url(../fonts/geist-mono.woff2) format("woff2");font-weight:400 500;font-display:swap}
+/* Until Inter is there, Arial at the width of Inter, so that the text hardly moves */
+@font-face{font-family:"Inter fallback";src:local("Arial"),local("Liberation Sans");font-weight:400 540;size-adjust:106.5%;ascent-override:91%;descent-override:22.6%;line-gap-override:0%}
+@font-face{font-family:"Inter fallback";src:local("Arial Bold"),local("Liberation Sans Bold");font-weight:541 700;size-adjust:95%;ascent-override:102%;descent-override:25.4%;line-gap-override:0%}
 /* Lines of the trees in code blocks */
 @font-face{font-family:"Geist Mono";src:url(../fonts/geist-mono-symbols.woff2) format("woff2");font-weight:400 500;font-display:swap;unicode-range:U+2500-259F}
 
 /* ---------- colours ---------- */
 [data-md-color-scheme]{
   --swarm:#ffd60a; --ink:#171717; /* desert locusts turn this yellow when they swarm; it belongs to the load */
-  --md-text-font:"Inter"; --md-code-font:"Geist Mono";
+  --md-text-font:"Inter","Inter fallback"; --md-code-font:"Geist Mono";
 
   /* What Zensical draws with */
   --md-default-fg-color:var(--text); --md-default-fg-color--light:var(--sec); --md-default-fg-color--lighter:var(--wire); --md-default-fg-color--lightest:var(--line);
@@ -61,9 +64,7 @@
 /* ---------- base ---------- */
 html{font-size:125%;background:#08090a;color-scheme:dark;scrollbar-color:#8a8f98 transparent}
 html[data-scheme=default]:not(:has(body)),html:has(>[data-md-color-scheme=default]){background:#fff;color-scheme:light;scrollbar-color:#62666d transparent}
-body{font:450 14px/20px var(--md-text-font-family);font-feature-settings:"cv01","ss03";font-optical-sizing:auto;overflow-x:clip}
-aside,input,button{font-feature-settings:inherit}
-code,kbd,pre{font-feature-settings:normal;font-variant-ligatures:none}
+body{font:450 14px/20px var(--md-text-font-family);overflow-x:clip}
 button{color:inherit;letter-spacing:inherit;cursor:pointer}
 svg{flex:none}
 ::selection{background:var(--swarm);color:var(--ink)}
@@ -175,19 +176,20 @@ svg{flex:none}
 .md-content__inner::before{display:none}
 
 .md-typeset{font-size:16px;line-height:26px;letter-spacing:-.011em}
-.md-typeset :is(p,ul,ol,dl,blockquote){max-width:38em;margin:0 0 16px}
+.md-typeset :is(p,ul,ol,dl,blockquote){max-width:38em;margin:0 0 16px;text-wrap:pretty}
 .md-typeset :is(h1,h2,h3,h4,h5,h6){color:var(--text);font-weight:550;text-wrap:balance}
 .md-typeset h1{margin:0 0 20px;font-size:40px;line-height:44px;letter-spacing:-.018em}
 .md-typeset h2{margin:56px 0 12px;font-size:24px;line-height:32px;letter-spacing:-.012em}
 .md-typeset h3{margin:36px 0 8px;font-size:18px;line-height:26px;letter-spacing:-.012em}
 .md-typeset h2+h3{margin-top:20px}
-.md-typeset :is(h4,h5,h6){margin:28px 0 6px;font-size:16px;line-height:26px;letter-spacing:-.011em;text-transform:none}
+.md-typeset :is(h4,h5,h6){margin:28px 0 6px;font-size:16px;line-height:26px;font-weight:590;letter-spacing:-.011em;text-transform:none}
 .md-typeset hr{margin:40px 0;border-bottom:1px solid var(--line)}
 .md-typeset :is(strong,b){font-weight:590;color:var(--text)}
 .md-typeset a{text-decoration-line:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:var(--wire);transition:text-decoration-color .15s}
 .md-typeset a:hover{text-decoration-color:currentColor}
 .md-typeset a:is(:hover,:focus) code{background:var(--fill)}
-.md-typeset .headerlink{margin-left:8px;color:var(--sec);text-decoration:none;font-weight:450}
+/* Takes no room, so that it never wraps to a line of its own */
+.md-typeset .headerlink{position:absolute;margin-left:8px;color:var(--sec);text-decoration:none;font-weight:450}
 .md-typeset .headerlink:focus-visible{opacity:1}
 .md-typeset li{margin-bottom:6px}
 .md-typeset li::marker{color:var(--sec)}
@@ -197,9 +199,9 @@ svg{flex:none}
 [dir=ltr] .md-typeset blockquote{padding:0 0 0 18px;border-left:1px solid var(--edge)}
 
 /* code */
-.md-typeset code{padding:2px 5px;border-radius:5px;background:var(--fill);color:var(--text);font-size:.86em;word-break:normal;overflow-wrap:anywhere}
-.md-typeset code.word{white-space:nowrap}
-.md-typeset :is(h1,h2,h3,h4,h5,h6) code{padding:0;background:none;font-size:.92em}
+.md-typeset code{padding:2px 5px;border-radius:5px;background:var(--fill);color:var(--text);font-size:.875em;letter-spacing:0;word-break:normal;overflow-wrap:anywhere}
+.md-typeset .whole{white-space:nowrap}
+.md-typeset :is(h1,h2,h3,h4,h5,h6) code{padding:0;background:none;font-size:.92em;letter-spacing:-.01em}
 .md-typeset pre{margin:0;line-height:22px}
 .md-typeset .highlight{position:relative;margin:20px 0 24px;border:1px solid var(--line);border-radius:12px;background:var(--code-bg)}
 .md-typeset pre>code{padding:13px 18px 14px;border-radius:12px;background:none;color:var(--code-text);font-size:13px;line-height:22px;overflow-wrap:normal;scrollbar-color:var(--wire) transparent}
@@ -235,7 +237,7 @@ svg{flex:none}
 .rec-head button{height:28px;min-width:80px;padding:0 12px;border-radius:14px;background:var(--fill);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:510;color:var(--text)}
 .rec-head button:hover{box-shadow:inset 0 0 0 1px var(--edge)}
 .recording .ln{display:block;width:max-content;min-width:1px}
-.recording b{font-weight:400}
+.recording b{font-weight:inherit}
 .recording .ok{color:var(--green)} .recording .bad{color:var(--red)}
 .recording .ln.note,.recording .ln.note *{color:var(--code-dim)}
 .recording .caret{position:absolute;width:1ch;height:18px;margin:14px 0 0 20px;background:var(--code-key);opacity:.8}
@@ -246,7 +248,7 @@ svg{flex:none}
 .md-typeset__scrollwrap.md-typeset__scrollwrap{margin:20px 0 28px;overflow-x:auto;scrollbar-color:var(--wire) transparent}
 .md-typeset__table.md-typeset__table{display:block;padding:0;margin:0}
 .md-typeset table:not([class]){border:0;border-radius:0;background:none;font-size:14px;line-height:22px;letter-spacing:-.006em}
-.md-typeset table:not([class]) :is(th,td){min-width:0;padding:10px 24px 10px 0;border-top:1px solid var(--line)}
+.md-typeset table:not([class]) :is(th,td){min-width:0;padding:10px 24px 10px 0;border-top:1px solid var(--line);font-weight:inherit}
 .md-typeset table:not([class]) :is(th,td):last-child{padding-right:0}
 .md-typeset table:not([class]) th{padding-top:0;border-top:0;font-size:13px;font-weight:510;color:var(--sec);white-space:nowrap}
 .md-typeset table:not([class]) tbody tr:last-child td{border-bottom:1px solid var(--line)}
@@ -285,7 +287,14 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 .md-typeset .contents li{margin:0}
 .md-typeset .contents a{display:block;padding:6px 0;color:var(--sec);text-decoration:none}
 
-.md-typeset .mermaid{margin:20px 0 24px}
+.md-typeset .mermaid{margin:0}
+.diagram{margin:20px 0 24px;overflow-x:auto;scrollbar-color:var(--wire) transparent}
+@media (max-width:700px){.diagram>.mermaid{min-width:560px}}
+
+/* The smaller the text, the less tracking */
+.md-typeset :is(.admonition-title,.filename,.rec-head,th,.changed,.turn span){letter-spacing:0}
+.md-typeset :is(.tabbed-labels,.footnote,.btn-quiet){letter-spacing:-.006em}
+.md-typeset :is(.admonition-title,th) code{font-size:.92em}
 
 /* tabs */
 .md-typeset .tabbed-set{margin:20px 0 24px}
@@ -301,7 +310,7 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 /* footnotes */
 .md-typeset .footnote{font-size:14px;line-height:22px;color:var(--sec)}
 .md-typeset .footnote hr{margin:40px 0 20px}
-.md-typeset .footnote-ref{font-weight:450}
+.md-typeset .footnote-ref{font-size:inherit;font-weight:450}
 .md-typeset .footnote-backref{opacity:1;transform:none}
 
 /* the end of a page */
