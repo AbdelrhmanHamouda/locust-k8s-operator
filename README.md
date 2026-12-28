@@ -65,6 +65,8 @@ Or from the repository:
 helm install locust-operator charts/locust-k8s-operator/
 ```
 
+If your cluster manages its operators with OLM, see [Install with OLM](https://abdelrhmanhamouda.github.io/locust-k8s-operator/olm/).
+
 Already have `locust.io/v1` manifests? They keep working if you enable the conversion webhook, which is off by default. The [migration guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/) walks through moving to `v2`. The v1 API is deprecated and slated for removal in v3.
 
 ## Adopters

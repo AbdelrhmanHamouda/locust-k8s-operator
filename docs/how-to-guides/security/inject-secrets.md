@@ -72,7 +72,7 @@ Inject all keys from a Secret as environment variables with an optional prefix.
 ```bash
 kubectl create secret generic api-credentials \
   --from-literal=API_TOKEN=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... \
-  --from-literal=API_KEY=sk_live_51H8... \
+  --from-literal=LOGIN_PASSWORD=test-password \
   --from-literal=DB_PASSWORD=secure-password-here
 ```
 
@@ -84,6 +84,28 @@ spec:
     secretRefs:
       - name: api-credentials     # Secret name
         # No prefix, so the keys are used as they are
+```
+
+**Access in your locustfile**, for example to log in:
+
+```python
+import os
+
+from locust import HttpUser, between, task
+
+PASSWORD = os.environ["LOGIN_PASSWORD"]  # Fails at the start if it is missing
+
+class ShopUser(HttpUser):
+    wait_time = between(1, 2)
+
+    def on_start(self):
+        login = {"username": "loadtest", "password": PASSWORD}
+        response = self.client.post("/login", json=login, timeout=10)
+        self.client.headers["Authorization"] = f"Bearer {response.json()['token']}"
+
+    @task
+    def view_orders(self):
+        self.client.get("/orders", timeout=10)
 ```
 
 !!! warning "Who can read the values"

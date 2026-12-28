@@ -13,7 +13,7 @@ tags:
 
 ## Installation
 
-You need a Kubernetes cluster, version 1.29 or newer, and [Helm 3](https://helm.sh/docs/intro/install/).
+You need a Kubernetes cluster, version 1.29 or newer, and [Helm 3](https://helm.sh/docs/intro/install/). If your cluster manages its operators with OLM, you can [install with OLM](olm.md) instead.
 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
@@ -165,6 +165,8 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --set webhook.enabled=true \
   --set webhook.certManager.enabled=true
 ```
+
+If you upgrade with a values file, set these values there too. Otherwise the upgrade turns the webhook off.
 
 !!! warning "Switching `webhook.enabled` from `true` to `false`"
     LocustTests that are still stored as v1 lose their commands, workers and
@@ -366,3 +368,9 @@ helm uninstall locust-operator --namespace locust-system
     The CRD is part of the chart. Uninstalling it deletes all LocustTests in all namespaces, together with their Jobs, pods and logs.
 
     Save what you need, then delete the tests with `kubectl delete locusttests --all --all-namespaces` while the operator still runs. Otherwise the deletion can hang, because nothing is left to remove the operator's finalizer.
+
+The namespace stays. If nothing else runs in it, delete it:
+
+```bash
+kubectl delete namespace locust-system
+```

@@ -19,6 +19,8 @@ Get your first distributed load test running on Kubernetes.
 
 ## 1. Install the operator
 
+If your cluster manages its operators with OLM, [install the bundle](../olm.md) instead.
+
 ```bash
 # Add the Helm repository
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
@@ -42,7 +44,7 @@ class DemoUser(HttpUser):
     @task  # Define a task that users will execute
     def get_homepage(self):
         # Simple test that requests the homepage repeatedly
-        self.client.get("/")
+        self.client.get("/", timeout=10)
 EOF
 ```
 
@@ -100,6 +102,8 @@ demo   Running   2          2           15s
 demo   Succeeded 2          2           2m20s
 ```
 
+The load stops after 1 minute. The master stays for another minute, so that you can look at the web UI.
+
 To access the Locust web UI and view real-time statistics:
 
 ```bash
@@ -117,9 +121,12 @@ kubectl delete configmap demo-test
 kubectl delete service,deployment demo-target
 ```
 
+To remove the operator as well, see [Uninstalling the Chart](../helm_deploy.md#uninstalling-the-chart).
+
 ## What's Next?
 
 - **[Locust on Kubernetes guide](../locust-on-kubernetes.md)** - How distributed Locust maps onto Kubernetes, the deployment options, CI usage and scaling
 - **[Your First Load Test](../tutorials/first-load-test.md)** - Build a realistic test with multiple scenarios (10 minutes)
 - **[CI/CD Integration](../tutorials/ci-cd-integration.md)** - Automate tests in your pipeline (15 minutes)
+- **[Helm values](../helm_deploy.md#configuration)** - All settings of the operator, such as default resources and metrics
 - **[API Reference](../api_reference.md)** - Complete LocustTest CR specification

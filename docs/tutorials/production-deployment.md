@@ -36,7 +36,10 @@ This script extends the `ecommerce_test.py` from Tutorial 1. Each user logs in o
 # production_test.py
 from locust import HttpUser, task, between
 import logging
+import os
 import uuid
+
+PASSWORD = os.environ["SHOP_PASSWORD"]  # From a Secret, see step 4
 
 class ProductionShopperUser(HttpUser):
     """Production-grade e-commerce load test with authentication and realistic behavior."""
@@ -49,8 +52,8 @@ class ProductionShopperUser(HttpUser):
         # Authenticate with the API
         response = self.client.post("/api/v1/auth/login", json={
             "username": "loadtest@example.com",
-            "password": "test-password"
-        }, name="Login")
+            "password": PASSWORD
+        }, name="Login", timeout=10)
 
         if response.status_code == 200:
             # Store auth token for subsequent requests
@@ -63,21 +66,21 @@ class ProductionShopperUser(HttpUser):
     @task(5)  # 50% of requests - most common action
     def browse_products(self):
         """Browse product catalog - main landing page."""
-        self.client.get("/api/v1/products", name="Browse Products")
+        self.client.get("/api/v1/products", name="Browse Products", timeout=10)
 
     @task(2)  # 20% of requests
     def search_products(self):
         """Search for specific products."""
         search_terms = ["laptop", "phone", "tablet", "monitor"]
         term = search_terms[hash(str(self.user_id)) % len(search_terms)]
-        self.client.get(f"/api/v1/products?q={term}", name="Search Products")
+        self.client.get(f"/api/v1/products?q={term}", name="Search Products", timeout=10)
 
     @task(2)  # 20% of requests
     def view_product_detail(self):
         """View specific product details."""
         # Simulate viewing different products
         product_id = 1000 + (hash(str(self.user_id)) % 100)
-        self.client.get(f"/api/v1/products/{product_id}", name="View Product Detail")
+        self.client.get(f"/api/v1/products/{product_id}", name="View Product Detail", timeout=10)
 
     @task(1)  # 10% of requests
     def add_to_cart(self):
@@ -86,12 +89,14 @@ class ProductionShopperUser(HttpUser):
         self.client.post("/api/v1/cart", json={
             "product_id": product_id,
             "quantity": 1
-        }, name="Add to Cart")
+        }, name="Add to Cart", timeout=10)
 
     def on_stop(self):
         """Called when user stops - cleanup if needed."""
         logging.info("User session ended")
 ```
+
+Don't write passwords into the script, because it ends up in a ConfigMap. [Inject secrets](../how-to-guides/security/inject-secrets.md) shows all ways to pass them to a test.
 
 ## Step 2: Prepare dedicated nodes
 
@@ -121,6 +126,9 @@ spec:
   image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages. Without OpenTelemetry, use locustio/locust:2.43.3
   testFiles:
     configMapRef: production-test
+  env:
+    secretRefs:
+      - name: shop-login  # Sets SHOP_PASSWORD
   master:
     command: |
       --locustfile /lotest/src/production_test.py
@@ -176,6 +184,11 @@ The resources are [values to start with](../how-to-guides/configuration/configur
 
 ```bash
 kubectl create namespace load-testing
+
+# Create the Secret with the password for the login
+kubectl create secret generic shop-login \
+  --from-literal=SHOP_PASSWORD=test-password \
+  --namespace load-testing
 
 # Create ConfigMap from enhanced test script
 kubectl create configmap production-test \

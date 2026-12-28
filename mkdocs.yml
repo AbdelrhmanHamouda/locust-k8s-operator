@@ -42,6 +42,7 @@ plugins:
           - locust-on-kubernetes.md: How distributed Locust works on Kubernetes, deployment options, a full walkthrough, CI usage and scaling
           - getting_started/index.md: Five-minute quick start
           - helm_deploy.md: Helm chart installation and values
+          - olm.md: Installation with the Operator Lifecycle Manager
         Reference:
           - api_reference.md: LocustTest field reference
           - how_does_it_work.md: What the operator creates and how it runs a test
@@ -273,6 +274,7 @@ nav:
       - Quick Start: getting_started/index.md
       - Locust on Kubernetes guide: locust-on-kubernetes.md
       - Install the Operator: helm_deploy.md
+      - Install with OLM: olm.md
   - Tutorials:
       - Overview: tutorials/index.md
       - "Your First Load Test (10 min)": tutorials/first-load-test.md

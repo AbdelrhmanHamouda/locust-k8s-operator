@@ -362,7 +362,7 @@ Appears once the master Job has been created.
 |--------|--------|---------|
 | `True` | `SpecChangeIgnored` | CR spec was modified after creation. Changes are ignored. Delete and recreate to apply. |
 
-The `SpecDrifted` condition only appears after the CR spec was edited.
+The `SpecDrifted` condition only appears if the CR spec was edited before the test finished.
 
 #### Events
 

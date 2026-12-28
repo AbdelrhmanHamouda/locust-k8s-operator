@@ -124,7 +124,7 @@ class DemoUser(HttpUser):
 
     @task
     def get_homepage(self):
-        self.client.get("/")
+        self.client.get("/", timeout=10)
 EOF
 
 kubectl create configmap demo-test --from-file=demo_test.py
@@ -233,9 +233,10 @@ set -euo pipefail
 
 TEST_NAME="checkout-$(date +%Y%m%d-%H%M%S)"
 
-# Runs when the script ends, also after an error: keep the log, then stop the load
+# Runs when the script ends, also after an error: keep the results, then stop the load
 finish() {
   result=$?
+  kubectl get locusttest "${TEST_NAME}" -o yaml > locust-status.yaml || echo "No status" >&2
   kubectl logs "job/${TEST_NAME}-master" > locust-summary.txt || echo "No master log" >&2
   kubectl delete locusttest "${TEST_NAME}" --ignore-not-found || result=1
   exit "$result"
@@ -251,6 +252,9 @@ sed "s/name: demo$/name: ${TEST_NAME}/" demo.yaml | kubectl apply -f -
 kubectl wait "locusttest/${TEST_NAME}" \
   --for=condition=TestCompleted --timeout=15m
 
+# Say why, then fail unless the test passed
+kubectl get locusttest "${TEST_NAME}" \
+  -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
 PHASE=$(kubectl get locusttest "${TEST_NAME}" -o jsonpath='{.status.phase}')
 [ "$PHASE" = "Succeeded" ]
 ```
@@ -271,6 +275,7 @@ Some notes for pipelines:
 
     If a limit is exceeded, the test becomes `Failed` and its status says by how much. If you set thresholds without `failureRatio`, failed requests alone don't fail the test. This needs version 2.4.0 or later of the operator and Locust 2.11.0 or later. [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md) has the details.
 
+- To shorten the run, set `spec.master.autoquit.timeout: 5`. By default, Locust waits another 60 seconds after the test, for people who look at the web UI.
 - The [CI/CD tutorial](tutorials/ci-cd-integration.md) has a complete GitHub Actions workflow, including saving the results as build artefacts and running on a schedule.
 - Pin the Locust image tag so a run today and a run next month use the same Locust.
 
