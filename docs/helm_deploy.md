@@ -70,6 +70,8 @@ kubectl logs -f -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
 
 ## Configuration
 
+Helm refuses keys that the chart doesn't know, so a misspelt one fails the install or upgrade.
+
 The `config.*` values of the v1 chart still work but are deprecated, see [Backward Compatibility](#backward-compatibility).
 
 ### Deployment Settings

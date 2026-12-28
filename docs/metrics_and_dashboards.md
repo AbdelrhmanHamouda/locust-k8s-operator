@@ -56,7 +56,7 @@ service:
       exporters: [otlphttp]
 ```
 
-The Helm chart can [deploy a collector](helm_deploy.md#opentelemetry-collector-optional) for you, but you have to configure where it sends the data.
+The Helm chart can [deploy a collector](helm_deploy.md#opentelemetry-collector-optional) for you, but you have to configure where it sends the data. Its Service only has the OTLP ports. For the Prometheus exporter above, add a Service of your own that selects `app.kubernetes.io/component: otel-collector` and has port 8889.
 
 ---
 

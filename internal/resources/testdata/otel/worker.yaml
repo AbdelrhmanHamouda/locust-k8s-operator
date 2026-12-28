@@ -50,6 +50,8 @@ spec:
           value: "2"
         - name: C
           value: "3"
+        - name: PYTHONPATH
+          value: /opt/locust/lib
         image: locust:v1
         imagePullPolicy: IfNotPresent
         name: shop-worker

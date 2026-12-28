@@ -28,6 +28,8 @@ Running tests carry on. Before you upgrade, check whether one of these applies t
 - **Your values file still has `config.*` keys.** They take effect again. [Check them](#new-helm-values).
 - **Your TTL is `0`.** It now takes effect: Jobs and their logs are deleted as soon as they finish. See [TTL of 0](how-to-guides/configuration/configure-ttl.md#ttl-of-0).
 - **You set `k8s.clusterRole.enabled: false` and gave the operator a ClusterRole yourself.** It now only handles its own namespace. Set the value to `true`, or delete the tests in other namespaces first. Afterwards, [deleting them hangs](security.md#namespace-scoped-vs-cluster-scoped).
+- **Your values file has keys that the chart doesn't know.** `helm upgrade` now refuses them. Correct or delete them.
+- **You use `libConfigMapRef`, and your image or `env.configMapRefs` sets `PYTHONPATH`.** The operator now replaces it. [Set it in `env.variables`](api_reference.md#testfilesconfig) instead.
 - **A script reads messages in the status.** They have changed. Use the phase and the reasons.
 - **You write to tests through `locust.io/v1`.** Wait until the rollout has finished. Until then, a write can erase the status, and a finished test can run again.
 - **Tests with a short TTL are about to end.** Wait for them, or they can end as `Failed`.

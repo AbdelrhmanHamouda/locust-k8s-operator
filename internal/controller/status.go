@@ -20,6 +20,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -39,6 +40,10 @@ import (
 )
 
 const (
+	msgTestRunning = "Test is running"
+	// msgStartedByHand is for autostart: false. The operator can't see whether
+	// somebody has started the load.
+	msgStartedByHand = "You start the load in Locust's web UI"
 	msgTestSucceeded = "Test completed successfully"
 	msgTestFailed    = "Test failed"
 	// msgWorkersNotStarted is for a test whose workers still wait for the master.
@@ -331,6 +336,13 @@ func masterOutcome(lt *locustv2.LocustTest, obs observation, complete bool) outc
 	return end
 }
 
+func runningMessage(master *batchv1.Job) string {
+	if resources.StartsLoad(master) {
+		return msgTestRunning
+	}
+	return msgStartedByHand
+}
+
 func successMessage(exit *containerExit) string {
 	if exit == nil || exit.message == "" {
 		return msgTestSucceeded
@@ -363,6 +375,14 @@ func podsHealthy(obs observation) (status metav1.ConditionStatus, reason, messag
 		return metav1.ConditionFalse, locustv2.ReasonMasterDisrupted, obs.stopped
 	case obs.pods == nil:
 		return "", "", ""
+	case obs.masterExit.ownError():
+		// That is the result of the test, not a failure of the master pod
+		others := slices.DeleteFunc(slices.Clone(obs.pods.FailedPods), func(f PodFailureInfo) bool { return f.Job == obs.master.name })
+		if len(others) == 0 {
+			return metav1.ConditionTrue, locustv2.ReasonPodsHealthy, msgLocustFailed
+		}
+		reason, message = buildFailureMessage(others)
+		return metav1.ConditionFalse, reason, message
 	case obs.pods.Healthy:
 		return metav1.ConditionTrue, obs.pods.Reason, obs.pods.Message
 	}
@@ -432,6 +452,9 @@ func nextStatus(lt *locustv2.LocustTest, obs observation) locustv2.LocustTestSta
 		st.Phase = locustv2.PhaseRunning
 		if st.StartTime == nil {
 			st.StartTime = &obs.now
+		}
+		if obs.master.job != nil {
+			set(locustv2.ConditionTypeTestCompleted, metav1.ConditionFalse, locustv2.ReasonTestInProgress, runningMessage(obs.master.job))
 		}
 	}
 

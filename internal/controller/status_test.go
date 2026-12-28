@@ -114,6 +114,35 @@ func TestNextStatus_Initial(t *testing.T) {
 	}
 }
 
+func TestNextStatus_MessageWhileNotCompleted(t *testing.T) {
+	message := func(lt *locustv2.LocustTest, obs observation) string {
+		obs.now = testNow
+		return findCondition(nextStatus(lt, obs).Conditions, locustv2.ConditionTypeTestCompleted).Message
+	}
+	for _, tt := range []struct {
+		name   string
+		master locustv2.MasterSpec
+		want   string
+	}{
+		{"default", locustv2.MasterSpec{}, "Test is running"},
+		{"no autostart", locustv2.MasterSpec{Autostart: ptr.To(false)}, "You start the load in Locust's web UI"},
+		{"no autostart, but headless", locustv2.MasterSpec{Autostart: ptr.To(false), ExtraArgs: []string{"--headless"}}, "Test is running"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := newStatusTestCR(locustv2.PhasePending)
+			lt.Spec.Master = tt.master
+			owned := ownedResources(t, lt)
+			master, worker := present("test-master", owned[1].(*batchv1.Job)), present("test-worker", owned[2].(*batchv1.Job))
+
+			assert.Equal(t, "Test has not started", message(lt, observation{master: master, worker: notCreated("test-worker")}))
+			assert.Equal(t, tt.want, message(lt, observation{master: master, worker: worker}))
+			// As an earlier operator left it
+			lt.Status.Phase = locustv2.PhaseRunning
+			assert.Equal(t, tt.want, message(lt, observation{master: master, worker: worker}))
+		})
+	}
+}
+
 func TestNextStatus_Phase(t *testing.T) {
 	const master, worker = "test-master", "test-worker"
 	running := func() *batchv1.Job { return jobWith(1) }
@@ -557,6 +586,37 @@ func TestNextStatus_PodsHealthy(t *testing.T) {
 	assert.Equal(t, metav1.ConditionFalse, cond.Status)
 	assert.Equal(t, locustv2.ReasonPodCrashLoop, cond.Reason)
 	assert.Contains(t, cond.Message, "test-worker-xyz")
+}
+
+// The failure of Locust is left out without changing what the operator saw. The Job of
+// the master can be gone by then.
+func TestPodsHealthy_LocustFailed(t *testing.T) {
+	failures := []PodFailureInfo{
+		{Name: "m-1", Job: "m", FailureType: locustv2.ReasonPodCrashLoop, ErrorMessage: "code 1"},
+		{Name: "w-1", Job: "w", FailureType: locustv2.ReasonPodImagePullError, ErrorMessage: "no image"},
+	}
+	obs := observation{master: missing("m"), worker: present("w", jobWith(1)), masterExit: &containerExit{code: 1},
+		pods: &PodHealthStatus{Reason: locustv2.ReasonPodImagePullError, FailedPods: failures}}
+
+	status, reason, message := podsHealthy(obs)
+
+	assert.Equal(t, metav1.ConditionFalse, status)
+	assert.Equal(t, locustv2.ReasonPodImagePullError, reason)
+	assert.Equal(t, "ImagePullError: 1 pod(s) affected [w-1]: no image", message)
+	assert.Equal(t, "m-1", obs.pods.FailedPods[0].Name)
+	assert.Equal(t, "w-1", obs.pods.FailedPods[1].Name)
+}
+
+func TestPodsHealthy_MasterEvicted(t *testing.T) {
+	obs := observation{master: present("m", jobWith(0, batchv1.JobFailed)), worker: present("w", jobWith(1)),
+		masterExit: &containerExit{code: 1, reason: "Error", podFailure: "Evicted"},
+		pods:       &PodHealthStatus{Reason: locustv2.ReasonPodCrashLoop, Message: "code 1", FailedPods: []PodFailureInfo{{Name: "m-1", Job: "m"}}}}
+
+	status, reason, message := podsHealthy(obs)
+
+	assert.Equal(t, metav1.ConditionFalse, status)
+	assert.Equal(t, locustv2.ReasonPodCrashLoop, reason)
+	assert.Equal(t, "code 1", message)
 }
 
 func TestNextStatus_SpecDrifted(t *testing.T) {

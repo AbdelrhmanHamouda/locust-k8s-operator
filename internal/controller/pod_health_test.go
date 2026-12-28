@@ -285,6 +285,58 @@ func TestCheckPodHealth(t *testing.T) {
 	}
 }
 
+// The grace period hides failures while pods start. It has no purpose once they all
+// have, or once the test is over.
+func TestCheckPodHealth_GracePeriodEndsEarly(t *testing.T) {
+	lt := testInPhase(locustv2.PhaseRunning)
+	lt.Spec.Worker.Replicas = 2
+	owned := ownedResources(t, lt)
+	master, worker := owned[1].(*batchv1.Job), owned[2].(*batchv1.Job)
+	pod := func(job *batchv1.Job, state corev1.ContainerState, ready bool) corev1.Pod {
+		pod := locustPodOf(job, state)
+		pod.CreationTimestamp = testNow
+		pod.Status.ContainerStatuses[0].Ready = ready
+		return *pod
+	}
+	ready := func(job *batchv1.Job) corev1.Pod { return pod(job, containerRunning, true) }
+	starting := func(job *batchv1.Job) corev1.Pod { return pod(job, containerRunning, false) }
+	ended := func(job *batchv1.Job, code int32) corev1.Pod { return pod(job, exited(code, "", ""), false) }
+	done := master.DeepCopy()
+	done.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}}
+
+	for _, tt := range []struct {
+		name   string
+		job    *batchv1.Job // of the master
+		master []corev1.Pod
+		worker []corev1.Pod
+		want   string // reason
+	}{
+		{"all ready", master, []corev1.Pod{ready(master)}, []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodsHealthy},
+		{"workers ended well", master, []corev1.Pod{ready(master)}, []corev1.Pod{ended(worker, 0), ended(worker, 0)}, locustv2.ReasonPodsHealthy},
+		{"master not ready", master, []corev1.Pod{starting(master)}, []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodsStarting},
+		{"a worker pod is missing", master, []corev1.Pod{ready(master)}, []corev1.Pod{ready(worker)}, locustv2.ReasonPodsStarting},
+		{"the master pod is missing", master, nil, []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodsStarting},
+		{"a worker failed", master, []corev1.Pod{ready(master)}, []corev1.Pod{ready(worker), ended(worker, 1)}, locustv2.ReasonPodsStarting},
+		{"Locust failed, the Job has not yet", master, []corev1.Pod{ended(master, 1)}, []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodsStarting},
+		{"the test is over", done, []corev1.Pod{ended(master, 1)}, []corev1.Pod{ready(worker), ready(worker)}, locustv2.ReasonPodCrashLoop},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			obs := observation{now: testNow, master: present(master.Name, tt.job), worker: present(worker.Name, worker)}
+
+			status, requeueAfter := checkPodHealth(t.Context(), lt, obs, testPods{master: tt.master, worker: tt.worker})
+
+			assert.Equal(t, tt.want, status.Reason)
+			assert.Equal(t, tt.want == locustv2.ReasonPodsStarting, status.InGracePeriod)
+			assert.Equal(t, status.InGracePeriod, requeueAfter > 0)
+		})
+	}
+
+	// Something refuses the worker Job, such as a quota
+	obs := observation{now: testNow, master: present(master.Name, master), worker: notCreated(worker.Name)}
+	status, _ := checkPodHealth(t.Context(), lt, obs, testPods{master: []corev1.Pod{ready(master)}})
+	assert.Equal(t, locustv2.ReasonPodsStarting, status.Reason)
+}
+
 // Pods of a deleted test keep its labels until garbage collection is done with
 // them, and anybody can create a pod with these labels.
 func TestReconcile_IgnoresFailedPodsOfOthers(t *testing.T) {

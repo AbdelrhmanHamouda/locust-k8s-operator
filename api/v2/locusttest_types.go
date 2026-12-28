@@ -162,7 +162,9 @@ type TestFilesConfig struct {
 	// +optional
 	ConfigMapRef string `json:"configMapRef,omitempty"`
 
-	// LibConfigMapRef is the name of the ConfigMap containing library files.
+	// LibConfigMapRef is the name of the ConfigMap containing library files. The test
+	// script can import them: the operator sets PYTHONPATH to LibMountPath, unless
+	// env.variables has a PYTHONPATH.
 	// +optional
 	LibConfigMapRef string `json:"libConfigMapRef,omitempty"`
 

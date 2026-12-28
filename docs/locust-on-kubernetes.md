@@ -130,7 +130,22 @@ EOF
 kubectl create configmap demo-test --from-file=demo_test.py
 ```
 
-The operator mounts the ConfigMap at `/lotest/src/` in the master and every worker. For tests split across several files, `testFiles.libConfigMapRef` mounts a second ConfigMap with your helper modules; see the [API reference](api_reference.md).
+The operator mounts the ConfigMap at `/lotest/src/` in the master and every worker.
+
+Small helper files can go into the same ConfigMap: repeat `--from-file` for each one. A plain `import` then works.
+
+For helpers that several tests share, make a second ConfigMap and name it in `testFiles.libConfigMapRef`. Its files can be imported the same way:
+
+```bash
+kubectl create configmap shared-helpers --from-file=shop_helpers.py
+```
+
+```yaml
+spec:
+  testFiles:
+    configMapRef: demo-test
+    libConfigMapRef: shared-helpers # the test script can `import shop_helpers`
+```
 
 ### 4. Describe the test
 

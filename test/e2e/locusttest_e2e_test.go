@@ -166,6 +166,25 @@ var _ = Describe("LocustTest", Ordered, func() {
 		})
 	})
 
+	Context("with library files", func() {
+		It("should let the test script import them", func() {
+			file := filepath.Join(testdataDir, "v2", "locusttest-lib.yaml")
+			DeferCleanup(func() { _, _ = utils.DeleteFromFile(namespace, file) })
+			_, err := utils.ApplyFromFile(namespace, file)
+			Expect(err).NotTo(HaveOccurred())
+
+			// The test only ends well if the import works on the master and the worker.
+			// The time is for the image, which may not be on the node yet.
+			Eventually(func() string {
+				phase, _ := utils.GetResourceField("locusttest", namespace, "e2e-test-lib", ".status.phase")
+				return phase
+			}, 5*time.Minute, time.Second).Should(Or(Equal("Succeeded"), Equal("Failed")))
+			phase, err := utils.GetResourceField("locusttest", namespace, "e2e-test-lib", ".status.phase")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(phase).To(Equal("Succeeded"))
+		})
+	})
+
 	Context("with custom volumes", func() {
 		const crName = "e2e-test-volumes"
 
