@@ -2,9 +2,14 @@
 commitizen:
   annotated_tag: true
   bump_message: "bump(release): v$current_version \u2192 v$new_version"
+  changelog_merge_prerelease: true
+  ignored_tag_formats:
+  - locust-k8s-operator-*
   name: cz_conventional_commits
-  tag_format: $major.$minor.$patch$prerelease
+  prerelease_offset: 1
+  tag_format: $version
   update_changelog_on_bump: true
   version: 2.4.0-rc.1
   version_files:
   - charts/locust-k8s-operator/Chart.yaml:^appVersion
+  version_scheme: semver2

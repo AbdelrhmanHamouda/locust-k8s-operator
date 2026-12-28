@@ -67,15 +67,19 @@ curl -s https://abdelrhmanhamouda.github.io/locust-k8s-operator/artifacthub-repo
 
 ## Cut a release candidate
 
-Wait until CI on `master` is green for the commit you want to tag. The release workflow doesn't run the tests again. Start the workflow [Weekly tests](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/weekly-e2e.yaml) by hand and wait for it too. Then tag the commit:
+Wait until CI on `master` is green for the commit you want to tag. The release workflow doesn't run the tests again. Start the workflow [Weekly tests](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/weekly-e2e.yaml) by hand and wait for it too. Then let [Commitizen](https://github.com/commitizen-tools/commitizen) make the version, the changelog and the tag:
 
 ```bash
 git switch master && git pull
-git tag -a 2.4.0-rc.1 -m "2.4.0-rc.1"
-git push origin 2.4.0-rc.1
+cz bump --prerelease rc
+git push origin master
 ```
 
-Don't use `cz bump --prerelease rc` for this. It writes `2.4.0rc0`, which isn't a semantic version, so the workflow refuses it.
+Wait until CI on `master` is green for that commit too, then push the tag:
+
+```bash
+git push origin 2.4.0-rc.1
+```
 
 When the run is green, install the candidate and [verify it](security.md#verify-the-operator-image-and-chart):
 
@@ -85,7 +89,7 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system --create-namespace --version 2.4.0-rc.1
 ```
 
-If you find a problem, fix it on `master` and tag `2.4.0-rc.2`. Don't move or reuse a tag that was published.
+If you find a problem, fix it on `master` and run `cz bump --prerelease rc` again. It makes `2.4.0-rc.2`. Don't move or reuse a tag that was published.
 
 ## Merge pull requests with the release in mind
 
@@ -107,7 +111,7 @@ git push --force-with-lease origin <next-branch>
 
 Before the first stable release with an OCI chart, check that [the package on `ghcr.io` is public](#one-time-set-up-for-the-oci-chart). The docs that go live with the release tell people to install from there.
 
-[Commitizen](https://github.com/commitizen-tools/commitizen) works out the version from the commits, updates `CHANGELOG.md` and `appVersion` in `Chart.yaml`, and creates the tag. Use version 4.4.1 or newer (`cz version`). Older ones treat a candidate's tag as a release of its own and split the changelog in two.
+Commitizen works out the version from the commits, updates `CHANGELOG.md` and `appVersion` in `Chart.yaml`, and creates the tag. The changes of the candidates move into the section of the stable release.
 
 ```bash
 git switch master && git pull
