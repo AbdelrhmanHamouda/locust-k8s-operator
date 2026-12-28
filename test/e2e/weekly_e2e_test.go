@@ -244,14 +244,6 @@ var _ = Describe("Settings of the chart and of tests", Label(labelWeekly, "setti
 			helmChart("install", "-f", docFile(kafkaPage, `protocol: "SASL_SSL"`), "--set", "otelCollector.enabled=true")
 			apply("-f", testdataLoad, "-f", testdataWeekly+"locusttests-waiting.yaml",
 				"-f", testdataWeekly+"locusttest-runs.yaml")
-
-			By("building the Locust image with OpenTelemetry")
-			const image = "example.com/locust-otel:e2e"
-			build := exec.Command("docker", "build", "-t", image, "-")
-			build.Stdin = strings.NewReader(docBlock(otelPage, "FROM locustio/locust"))
-			_, err = utils.Run(build)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(utils.LoadImageToKindClusterWithName(image)).To(Succeed())
 			applyWithExamples(testNamespace, testdataWeekly+"locusttest-otel.yaml", docBlock(otelPage, "openTelemetry:"))
 		})
 
@@ -261,9 +253,10 @@ var _ = Describe("Settings of the chart and of tests", Label(labelWeekly, "setti
 			Eventually(func() (string, error) {
 				return kubectl("logs", "-n", operatorNamespace, "deployment/locust-operator-otel-collector", "--tail=-1")
 			}, endTimeout, time.Second).Should(And(
-				ContainSubstring("service.name: Str(my-load-test)"),
+				ContainSubstring("service.name: Str(e2e-otel)"),
+				ContainSubstring("service.namespace: Str("+testNamespace+")"),
 				ContainSubstring("environment: Str(staging)"),
-				MatchRegexp(`Name: http\.client\.(request\.)?duration`),
+				ContainSubstring("Name: locust.client.duration"),
 			))
 		})
 

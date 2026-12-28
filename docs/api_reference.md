@@ -192,7 +192,7 @@ See [Configure pod security settings](how-to-guides/security/configure-pod-secur
 | `endpoint` | string | Required if enabled | - | URL of the OTel collector (e.g., `http://otel-collector:4317`) |
 | `protocol` | string | No | `grpc` | Protocol: `grpc` or `http/protobuf` |
 | `insecure` | bool | No | `false` | Connect without TLS. Only for `grpc` and an endpoint without a scheme |
-| `extraEnvVars` | map[string]string | No | - | Additional OTel environment variables |
+| `extraEnvVars` | map[string]string | No | - | Additional OTel environment variables. By default, `OTEL_SERVICE_NAME` is the name of the test, and `OTEL_RESOURCE_ATTRIBUTES` starts with `service.namespace=<namespace>` |
 
 #### ThresholdsConfig
 
@@ -411,7 +411,7 @@ kind: LocustTest
 metadata:
   name: comprehensive-test
 spec:
-  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages
+  image: locustio/locust-otel:2.48.0  # Contains the OpenTelemetry packages
   imagePullPolicy: IfNotPresent
   
   master:
@@ -483,7 +483,7 @@ spec:
       endpoint: "http://otel-collector.monitoring:4317"
       protocol: "grpc"
       extraEnvVars:
-        OTEL_SERVICE_NAME: "load-test"
+        OTEL_METRIC_EXPORT_INTERVAL: "10000"
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
   
   thresholds:

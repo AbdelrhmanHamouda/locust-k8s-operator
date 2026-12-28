@@ -118,7 +118,7 @@ metadata:
   name: production-load-test
   namespace: load-testing
 spec:
-  image: registry.example.com/locust-otel:2.43.3  # Your image with the OpenTelemetry packages. Without OpenTelemetry, use locustio/locust:2.43.3
+  image: locustio/locust-otel:2.48.0  # Contains the OpenTelemetry packages. Without OpenTelemetry, use locustio/locust:2.48.0
   testFiles:
     configMapRef: production-test
   master:
@@ -166,7 +166,7 @@ spec:
       endpoint: "http://otel-collector.monitoring:4317"  # http:// means no TLS, https:// means TLS
       protocol: "grpc"  # or "http/protobuf"
       extraEnvVars:
-        OTEL_SERVICE_NAME: "production-load-test"
+        OTEL_METRIC_EXPORT_INTERVAL: "10000"  # Every 10 seconds instead of every minute
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
 ```
 
@@ -225,7 +225,7 @@ kubectl get pod -l performance-test-pod-name=production-load-test-master \
   -n load-testing -o yaml | grep OTEL_
 ```
 
-In your tracing backend, such as Jaeger or Tempo, filter by `service.name=production-load-test`.
+In your tracing backend, such as Jaeger or Tempo, filter by `service.name=production-load-test`. For metrics, see the [queries for Prometheus](../how-to-guides/observability/configure-opentelemetry.md#step-4-query-traces-and-metrics).
 
 ### Access real-time Locust UI
 
