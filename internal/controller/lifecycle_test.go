@@ -321,27 +321,35 @@ func TestReconcile_ServiceOfOlderOperatorIsCreatedAgain(t *testing.T) {
 
 // The workers know the IP of the deleted Service, but nobody may choose an IP here.
 func TestReconcile_ServiceIsCreatedAgainWithoutItsIP(t *testing.T) {
-	lt := testInPhase(locustv2.PhaseRunning)
-	owned := ownedResources(t, lt)
-	worker := owned[2].(*batchv1.Job)
-	worker.Spec.Template.Spec.HostAliases = []corev1.HostAlias{{IP: "10.0.0.7", Hostnames: []string{"my-test-master"}}}
-	r, _ := newTestReconciler(owned[1], worker, lt)
-	refused := 0
-	r.Client = interceptor.NewClient(r.Client.(client.WithWatch), interceptor.Funcs{
-		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
-			if service, ok := obj.(*corev1.Service); ok && service.Spec.ClusterIP != "" {
-				refused++
-				return apierrors.NewForbidden(schema.GroupResource{Resource: "services"}, service.Name, errors.New("no fixed IPs"))
-			}
-			return c.Create(ctx, obj, opts...)
-		},
-	})
+	services := schema.GroupResource{Resource: "services"}
+	for name, refusal := range map[string]error{
+		"forbidden":             apierrors.NewForbidden(services, "my-test-master", errors.New("no fixed IPs")),
+		"webhook with code 400": apierrors.NewBadRequest("no fixed IPs"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			lt := testInPhase(locustv2.PhaseRunning)
+			owned := ownedResources(t, lt)
+			worker := owned[2].(*batchv1.Job)
+			worker.Spec.Template.Spec.HostAliases = []corev1.HostAlias{{IP: "10.0.0.7", Hostnames: []string{"my-test-master"}}}
+			r, _ := newTestReconciler(owned[1], worker, lt)
+			refused := 0
+			r.Client = interceptor.NewClient(r.Client.(client.WithWatch), interceptor.Funcs{
+				Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+					if service, ok := obj.(*corev1.Service); ok && service.Spec.ClusterIP != "" {
+						refused++
+						return refusal
+					}
+					return c.Create(ctx, obj, opts...)
+				},
+			})
 
-	current, _, err := reconcileOnce(t, r, lt)
-	require.NoError(t, err)
-	assert.Equal(t, 1, refused)
-	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
-	require.NoError(t, r.Get(context.Background(), keyOf(owned[0]), &corev1.Service{}))
+			current, _, err := reconcileOnce(t, r, lt)
+			require.NoError(t, err)
+			assert.Equal(t, 1, refused)
+			assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+			require.NoError(t, r.Get(context.Background(), keyOf(owned[0]), &corev1.Service{}))
+		})
+	}
 }
 
 // The cache still has the LocustTest from before its deletion, and garbage

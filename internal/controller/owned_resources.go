@@ -245,8 +245,9 @@ func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locu
 
 	service, blocked, err := createOwned(ctx, r, lt, kindService, desired, &corev1.Service{})
 	if blocked != nil && desired.Spec.ClusterIP != "" &&
-		(blocked.reason == locustv2.ReasonResourceInvalid || blocked.reason == locustv2.ReasonResourceForbidden) {
-		// Another Service can have the IP by now, or a policy does not allow to choose it
+		(blocked.reason == locustv2.ReasonResourceInvalid || blocked.reason == locustv2.ReasonResourceForbidden || apierrors.IsBadRequest(err)) {
+		// Another Service can have the IP by now, or a policy does not allow to choose
+		// it. Some webhooks refuse with the code 400.
 		desired.Spec.ClusterIP = ""
 		service, blocked, err = createOwned(ctx, r, lt, kindService, desired, &corev1.Service{})
 	}
