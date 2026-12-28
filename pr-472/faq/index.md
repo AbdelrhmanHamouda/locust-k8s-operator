@@ -18,6 +18,21 @@ There is one exception. If you edit the spec after the operator has created the 
 
 Delete the LocustTest and apply the same file again. To keep the earlier runs, give each one its own name instead, for example `my-test-01` and `my-test-02`.
 
+If you changed the test script, [update its ConfigMap first](#i-changed-my-locustfile-but-the-test-runs-the-old-one).
+
+### I changed my locustfile, but the test runs the old one
+
+The pods read the script from the ConfigMap, not from your file. Update the ConfigMap, then delete the test and create it again:
+
+```bash
+kubectl create configmap my-test-scripts --from-file=test.py=./test.py \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl delete locusttest my-test
+kubectl apply -f locusttest.yaml
+```
+
+Repeat `--from-file` for every file in the ConfigMap, also for those that you didn't change. Otherwise they are removed from it. The first time, `kubectl` can warn about a missing annotation, which is harmless. If a `kubectl port-forward` to the old test is open, start it again.
+
 ## Scaling
 
 ### What's the maximum number of workers?
@@ -52,7 +67,7 @@ Apart from that last case, a test whose pods cannot start is `Running`, not `Pen
 A quota on CPU, memory or the number of pods, Pod Security admission or a `LimitRange` refuses the pods, not the Jobs. The operator sees no unhealthy pod, so the test stays `Running` with `PodsHealthy=True`. The events of the Jobs show the reason:
 
 ```bash
-kubectl describe job <test-name>-master <test-name>-worker
+kubectl describe job --show-events <test-name>-master <test-name>-worker
 ```
 
 Kubernetes keeps trying, so the pods appear once there is room for them.
@@ -101,7 +116,7 @@ Check the workers:
 
 Workers typically connect within 30-60 seconds after pod startup.
 
-In rare cases, a worker connects more than 2 minutes late, because its first connection attempt got lost while the cluster was still setting up the master Service. The test then starts by itself, unless `--expect-workers-max-wait` is shorter. To avoid this, [start the workers after the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master).
+Sometimes a worker connects about 30 seconds late, in rare cases more than 2 minutes, because its first connection attempt got lost while the cluster was still setting up the master Service. The test then starts by itself, unless `--expect-workers-max-wait` is shorter. To avoid this, [start the workers after the master](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#start-workers-after-the-master).
 
 Locust does not start the load before all workers have connected. By default, it waits without a limit. See [If some workers never join](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/#if-some-workers-never-join).
 

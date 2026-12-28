@@ -51,7 +51,7 @@ class DemoUser(HttpUser):
     wait_time = between(1, 2)
     @task
     def get_homepage(self):
-        self.client.get("/")
+        self.client.get("/", timeout=10)
 '
 
 kubectl apply -f - <<EOF

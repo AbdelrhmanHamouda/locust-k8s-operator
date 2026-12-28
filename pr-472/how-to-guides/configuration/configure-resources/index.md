@@ -28,7 +28,7 @@ helm upgrade --install locust-operator locust-k8s-operator/locust-k8s-operator \
   -f values.yaml
 ```
 
-These defaults apply to all Locust pods unless overridden in individual CRs.
+These are defaults, not a maximum. A test can override them. To cap what tests can use, see [Enforce a maximum](#enforce-a-maximum).
 
 ## Configure per-test resources
 
@@ -88,6 +88,36 @@ locustPods:
 ```
 
 Workers get `cpu: "250m"` (from unified) and `memory: "512Mi"` (from role-specific). If a CR also sets `spec.worker.resources`, it replaces the entire block.
+
+## Enforce a maximum
+
+A test can override the Helm values, and a test that sets only `requests` runs without limits. To cap what a team can use, add a LimitRange and a ResourceQuota to the namespace of its tests:
+
+```yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: load-tests
+  namespace: team-a
+spec:
+  limits:
+    - type: Container
+      max:  # Also the limit of a container that has none
+        cpu: "1"
+        memory: 1Gi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: load-tests
+  namespace: team-a
+spec:
+  hard:  # Enough for one test with 10 workers and the default resources
+    limits.cpu: "12"
+    limits.memory: 12Gi
+```
+
+Kubernetes refuses pods that exceed one of the two. The test then stays `Running` without them, see [My test is Running, but there are no pods](https://abdelrhmanhamouda.github.io/locust-k8s-operator/faq/#my-test-is-running-but-there-are-no-pods).
 
 ## Disable CPU limits for performance tests
 

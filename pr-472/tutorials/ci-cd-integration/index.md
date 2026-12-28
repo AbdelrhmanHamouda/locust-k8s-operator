@@ -1,6 +1,6 @@
 # CI/CD Integration (15 minutes)
 
-Automate your load tests to run on every deployment or on a schedule.
+Automate your load tests to run on every deployment or on a schedule. This tutorial uses GitHub Actions. For any other CI system, there is a [shell script](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/#running-it-from-ci).
 
 ## Prerequisites
 
@@ -26,7 +26,7 @@ your-repo/
         └── ecommerce_test.py
 ```
 
-The script only describes the load. What makes the test fail goes into the LocustTest, in the next step.
+The script only describes the load. What makes the test fail goes into the LocustTest, in the next step. Keep `timeout=10` in your own requests: Locust doesn't count a request that never gets an answer, so a server that hangs could pass the test.
 
 ## Step 2: Create the GitHub Actions workflow
 
@@ -58,8 +58,8 @@ jobs:
           mkdir -p $HOME/.kube
           # Write kubeconfig from GitHub secret
           echo "${{ secrets.KUBECONFIG }}" > $HOME/.kube/config
-          # Verify connectivity
-          kubectl cluster-info
+          # Verify connectivity and permissions
+          kubectl get locusttests
 
       - name: Create/update test ConfigMap
         run: |
@@ -91,9 +91,15 @@ jobs:
                 --users 100
                 --spawn-rate 10
                 --run-time 5m
+              autoquit:
+                # Seconds until Locust quits after the test. The default of 60 is for the web UI.
+                # Leave this out if Prometheus collects the metrics of the test.
+                timeout: 5
             worker:
               command: "--locustfile /lotest/src/ecommerce_test.py"
               replicas: 5
+              startup:
+                policy: MasterReady  # Avoids that a worker connects late and delays the test
             thresholds:
               p95: 800ms
               failureRatio: "1%"
@@ -102,7 +108,7 @@ jobs:
       - name: Wait for the result
         run: |
           # TestCompleted becomes True whether the test passed or failed.
-          # Allow for pod scheduling + 5m run time + 1m autoquit.
+          # Allow for the start of the pods and the run time of 5m.
           kubectl wait locusttest/${TEST_NAME} --for=condition=TestCompleted --timeout=10m
 
           # Say why, then fail this step unless the test passed
@@ -155,7 +161,7 @@ Your workflow needs a kubeconfig to access the cluster. Add it as a GitHub secre
 
 1. Create secret `KUBECONFIG` and paste the raw kubeconfig YAML content (GitHub secrets handle arbitrary text, no encoding needed)
 
-**Security note:** For production, use a service account with minimal permissions instead of full admin kubeconfig.
+**Security note:** For production, use a service account with [this role](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#user-rbac-for-test-creators) instead of a full admin kubeconfig. The role is for one namespace, so set that namespace in the kubeconfig.
 
 ## Step 4: Run and verify
 

@@ -9,6 +9,7 @@ The Locust Kubernetes Operator runs distributed Locust load tests on Kubernetes.
 - [Locust on Kubernetes guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/index.md): How distributed Locust works on Kubernetes, deployment options, a full walkthrough, CI usage and scaling
 - [Quick Start](https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/index.md): Five-minute quick start
 - [Install the Operator](https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/index.md): Helm chart installation and values
+- [Install with OLM](https://abdelrhmanhamouda.github.io/locust-k8s-operator/olm/index.md): Installation with the Operator Lifecycle Manager
 
 ## Reference
 

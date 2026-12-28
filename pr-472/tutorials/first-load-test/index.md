@@ -30,7 +30,8 @@ class ShopperUser(HttpUser):
         # The name parameter helps identify requests in statistics
         self.client.get(
             "/anything/products",
-            name="GET /products"
+            name="GET /products",
+            timeout=10
         )
 
     @task(1)  # This task runs 1x as often (25% of requests)
@@ -39,7 +40,8 @@ class ShopperUser(HttpUser):
         # Simulate viewing product ID 42
         self.client.get(
             "/anything/products/42",
-            name="GET /products/:id"
+            name="GET /products/:id",
+            timeout=10
         )
 EOF
 ```
@@ -50,6 +52,7 @@ EOF
 - **`wait_time = between(1, 3)`**: Adds a pause between requests, as real users do.
 - **`@task(3)` and `@task(1)`**: Task weights control distribution. Weight 3 means "run 3x as often as weight 1", giving us 75%/25% split.
 - **`name` parameter**: Groups similar URLs (like `/products/42`, `/products/99`) into one statistic row. Without this, you'd see hundreds of separate rows.
+- **`timeout=10`**: A request without an answer counts as failed after 10 seconds.
 
 The `/anything` paths belong to [go-httpbin](https://github.com/mccutchen/go-httpbin), a small mock API that accepts any request there and returns 200. You'll run it in your own cluster in the next step, so you don't need a real e-commerce backend. Only send load to systems that you own or are allowed to test.
 

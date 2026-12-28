@@ -45,7 +45,7 @@ service:
       exporters: [otlphttp]
 ```
 
-The Helm chart can [deploy a collector](https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#opentelemetry-collector-optional) for you, but you have to configure where it sends the data.
+The Helm chart can [deploy a collector](https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#opentelemetry-collector-optional) for you, but you have to configure where it sends the data. Its Service only has the OTLP ports. For the Prometheus exporter above, add a Service of your own that selects `app.kubernetes.io/component: otel-collector` and has port 8889.
 
 ______________________________________________________________________
 
@@ -269,6 +269,39 @@ spec:
       interval: 15s
 ```
 
+### Scraping Tests without the Prometheus Operator
+
+This job finds the master pods of running tests through their `prometheus.io/*` annotations:
+
+```yaml
+scrape_configs:
+  - job_name: 'locust-tests'
+    scrape_interval: 15s
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      # Only running pods of tests. Other pods can have the annotation too, and
+      # the pod of a finished test stays
+      - source_labels:
+          - __meta_kubernetes_pod_label_performance_test_name
+          - __meta_kubernetes_pod_annotation_prometheus_io_scrape
+          - __meta_kubernetes_pod_phase
+        action: keep
+        regex: .+;true;Running
+      - source_labels:
+          - __address__
+          - __meta_kubernetes_pod_annotation_prometheus_io_port
+        regex: (.+):\d+;(\d+)
+        replacement: $1:$2
+        target_label: __address__
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_label_performance_test_name]
+        target_label: performance_test_name
+```
+
+The service account of Prometheus must be allowed to `get`, `list` and `watch` pods in all namespaces.
+
 ### Available Locust Metrics
 
 The exporter provides these metrics, among others. All of them are gauges: the exporter copies the current value from Locust on each scrape.
@@ -340,10 +373,10 @@ topk(5, sum(locust_errors) by (name, method, error))
 
 The three rate queries leave out tests without users. Locust averages these rates up to the last request and not up to now, so they keep their last value after a test stops.
 
-When you scrape with one of the chart's monitors, add `namespace="<namespace>"` and `performance_test_name="<test-name>"` to look at a single test. The name alone isn't unique across namespaces.
+When you scrape with one of the chart's monitors or the job above, add `namespace="<namespace>"` and `performance_test_name="<test-name>"` to look at a single test. The name alone isn't unique across namespaces.
 
 ### Integration Examples
 
-- **Prometheus**: use one of the [chart's monitors](#scraping-tests-with-the-prometheus-operator), or a scrape job that follows the `prometheus.io/scrape: "true"` annotation.
+- **Prometheus**: use one of the [chart's monitors](#scraping-tests-with-the-prometheus-operator), or a [scrape job](#scraping-tests-without-the-prometheus-operator) that follows the `prometheus.io/scrape: "true"` annotation.
 - **Grafana**: build a dashboard with the queries above, or start from one of the existing [Locust dashboards](https://grafana.com/grafana/dashboards/?search=locust).
 - **New Relic and Datadog**: let the Prometheus agent or integration discover pods by the `prometheus.io/*` annotations. [Issue #118](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues/118) describes set-ups that run thousands of tests.

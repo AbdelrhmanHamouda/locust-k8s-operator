@@ -114,13 +114,28 @@ class DemoUser(HttpUser):
 
     @task
     def get_homepage(self):
-        self.client.get("/")
+        self.client.get("/", timeout=10)
 EOF
 
 kubectl create configmap demo-test --from-file=demo_test.py
 ```
 
-The operator mounts the ConfigMap at `/lotest/src/` in the master and every worker. For tests split across several files, `testFiles.libConfigMapRef` mounts a second ConfigMap with your helper modules; see the [API reference](https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md).
+The operator mounts the ConfigMap at `/lotest/src/` in the master and every worker.
+
+Small helper files can go into the same ConfigMap: repeat `--from-file` for each one. A plain `import` then works.
+
+For helpers that several tests share, make a second ConfigMap and name it in `testFiles.libConfigMapRef`. Its files can be imported the same way:
+
+```bash
+kubectl create configmap shared-helpers --from-file=shop_helpers.py
+```
+
+```yaml
+spec:
+  testFiles:
+    configMapRef: demo-test
+    libConfigMapRef: shared-helpers # the test script can `import shop_helpers`
+```
 
 ### 4. Describe the test
 
@@ -210,9 +225,10 @@ set -euo pipefail
 
 TEST_NAME="checkout-$(date +%Y%m%d-%H%M%S)"
 
-# Runs when the script ends, also after an error: keep the log, then stop the load
+# Runs when the script ends, also after an error: keep the results, then stop the load
 finish() {
   result=$?
+  kubectl get locusttest "${TEST_NAME}" -o yaml > locust-status.yaml || echo "No status" >&2
   kubectl logs "job/${TEST_NAME}-master" > locust-summary.txt || echo "No master log" >&2
   kubectl delete locusttest "${TEST_NAME}" --ignore-not-found || result=1
   exit "$result"
@@ -228,6 +244,9 @@ sed "s/name: demo$/name: ${TEST_NAME}/" demo.yaml | kubectl apply -f -
 kubectl wait "locusttest/${TEST_NAME}" \
   --for=condition=TestCompleted --timeout=15m
 
+# Say why, then fail unless the test passed
+kubectl get locusttest "${TEST_NAME}" \
+  -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
 PHASE=$(kubectl get locusttest "${TEST_NAME}" -o jsonpath='{.status.phase}')
 [ "$PHASE" = "Succeeded" ]
 ```
@@ -248,6 +267,8 @@ Some notes for pipelines:
   ```
 
   If a limit is exceeded, the test becomes `Failed` and its status says by how much. If you set thresholds without `failureRatio`, failed requests alone don't fail the test. This needs version 2.4.0 or later of the operator and Locust 2.11.0 or later. [Set pass/fail thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md) has the details.
+
+- To shorten the run, set `spec.master.autoquit.timeout: 5`. By default, Locust waits another 60 seconds after the test, for people who look at the web UI.
 
 - The [CI/CD tutorial](https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/index.md) has a complete GitHub Actions workflow, including saving the results as build artefacts and running on a schedule.
 
