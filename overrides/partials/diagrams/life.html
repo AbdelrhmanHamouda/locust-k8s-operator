@@ -1,0 +1,32 @@
+<pre class="mermaid"><code>stateDiagram-v2
+    [*] --&gt; Pending: LocustTest created
+    Pending --&gt; Running: Both Jobs created, workers started
+    Running --&gt; Succeeded: Locust exits with code 0
+    Running --&gt; Failed: A Job fails or is deleted, or pods unhealthy
+    Pending --&gt; Failed: Resource invalid, name taken or spec changed
+    Pending --&gt; Failed: Master Job failed or deleted, or its pod unhealthy
+    Succeeded --&gt; [*]
+    Failed --&gt; [*]</code></pre>
+<svg viewBox="4 4 794 616" width="794" height="616">
+<marker id="tip-l" refX="3" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 8 6 0 12 3 6z"/></marker>
+<circle class="dot" cx="469" cy="19" r="7"/>
+<path class="to" marker-end="url(#tip-l)" d="M469 26v98"/>
+<path class="to" marker-end="url(#tip-l)" d="M440 170v13q0 7-7 7H217q-7 0-7 7v117"/>
+<path class="to" marker-end="url(#tip-l)" d="M190 359v24q0 7-7 7h-72q-7 0-7 7v95"/>
+<path class="to" marker-end="url(#tip-l)" d="M229 359v24q0 7 7 7h72q7 0 7 7v74q0 7 7 7h111q7 0 7 7v7"/>
+<path class="to" marker-end="url(#tip-l)" d="M469 170v322"/>
+<path class="to" marker-end="url(#tip-l)" d="M498 170v13q0 7 7 7h177q7 0 7 7v274q0 7-7 7H505q-7 0-7 7v7"/>
+<path class="to" marker-end="url(#tip-l)" d="M104 538v33q0 7 7 7h186q7 0 7 7v7"/>
+<path class="to" marker-end="url(#tip-l)" d="M469 538v13q0 7-7 7H311q-7 0-7 7v27"/>
+<rect x="401" y="130" width="136" height="40" rx="5"/><text x="469" y="156">Pending</text>
+<rect x="142" y="319" width="136" height="40" rx="5"/><text x="210" y="345">Running</text>
+<rect x="36" y="498" width="136" height="40" rx="5"/><text x="104" y="524">Succeeded</text>
+<rect x="401" y="498" width="136" height="40" rx="5"/><text x="469" y="524">Failed</text>
+<circle class="end" cx="304" cy="605" r="7"/><circle class="end" cx="304" cy="605" r="2.5"/>
+<rect class="gap" x="464" y="66" width="12" height="24"/><text class="on" x="469" y="84">LocustTest created</text>
+<rect class="gap" x="205" y="210" width="12" height="48"/><text class="on" x="210" y="228"><tspan x="210">Both Jobs created,</tspan> <tspan x="210" dy="24">workers started</tspan></text>
+<rect class="gap" x="97" y="422" width="12" height="24"/><text class="on" x="102" y="440">Locust exits with code 0</text>
+<rect class="gap" x="310" y="410" width="12" height="48"/><text class="on" x="315" y="428"><tspan x="315">A Job fails or is deleted, or</tspan> <tspan x="315" dy="24">pods unhealthy</tspan></text>
+<rect class="gap" x="464" y="310" width="12" height="48"/><text class="on" x="469" y="328"><tspan x="469">Resource invalid, name</tspan> <tspan x="469" dy="24">taken or spec changed</tspan></text>
+<rect class="gap" x="684" y="298" width="12" height="72"/><text class="on" x="689" y="316"><tspan x="689">Master Job failed or</tspan> <tspan x="689" dy="24">deleted, or its pod</tspan> <tspan x="689" dy="24">unhealthy</tspan></text>
+</svg>

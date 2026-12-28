@@ -3,13 +3,10 @@
 
 /* ---------- fonts ---------- */
 @font-face{font-family:"Inter";src:url(../fonts/inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
-@font-face{font-family:"Inter";src:url(../fonts/inter-italic.woff2) format("woff2");font-weight:400 700;font-style:italic;font-display:swap}
 @font-face{font-family:"Geist Mono";src:url(../fonts/geist-mono.woff2) format("woff2");font-weight:400 500;font-display:swap}
 /* Until Inter is there, Arial at the width of Inter, so that the text hardly moves */
 @font-face{font-family:"Inter fallback";src:local("Arial"),local("Liberation Sans");font-weight:400 540;size-adjust:106.5%;ascent-override:91%;descent-override:22.6%;line-gap-override:0%}
 @font-face{font-family:"Inter fallback";src:local("Arial Bold"),local("Liberation Sans Bold");font-weight:541 700;size-adjust:95%;ascent-override:102%;descent-override:25.4%;line-gap-override:0%}
-/* Lines of the trees in code blocks */
-@font-face{font-family:"Geist Mono";src:url(../fonts/geist-mono-symbols.woff2) format("woff2");font-weight:400 500;font-display:swap;unicode-range:U+2500-259F}
 
 /* ---------- colours ---------- */
 [data-md-color-scheme]{
@@ -232,6 +229,7 @@ svg{flex:none}
 .md-typeset .recording .highlight{margin:0;border:0;background:none}
 .recording .md-code__nav{display:none}
 .md-typeset .recording pre>code{padding:12px 20px 18px}
+.js .recording:not(:has(>.rec-head)){padding-top:53px} /* the place of the bar, until the script adds it */
 .rec-head{display:flex;align-items:center;gap:16px;padding:12px 12px 12px 20px;border-bottom:1px solid var(--line);color:var(--mid);font-size:13px;line-height:20px;font-weight:510}
 .rec-head span{margin-left:auto;font-family:var(--md-code-font-family);font-weight:400;color:var(--code-num);font-variant-numeric:tabular-nums}
 .rec-head button{height:28px;min-width:80px;padding:0 12px;border-radius:14px;background:var(--fill);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:510;color:var(--text)}
@@ -289,7 +287,18 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 
 .md-typeset .mermaid{margin:0}
 .diagram{margin:20px 0 24px;overflow-x:auto;scrollbar-color:var(--wire) transparent}
-@media (max-width:700px){.diagram>.mermaid{min-width:560px}}
+@media (max-width:700px){.diagram>*{min-width:560px}}
+/* The finished drawings in overrides/partials/diagrams */
+.diagram>svg{display:block;fill:var(--sec);stroke-width:1}
+.diagram text{font:450 16px/24px var(--md-text-font-family);fill:var(--mid);text-anchor:middle}
+.diagram .on{fill:var(--sec)}
+.diagram :is(rect,.node){fill:var(--bar);stroke:var(--bar-line)}
+.diagram .gap{fill:var(--bg);stroke:none} /* where a line stops for its label */
+.diagram .area{fill:var(--line);stroke:var(--wire)}
+.diagram .to{fill:none;stroke:var(--sec)}
+.diagram .dots{stroke-dasharray:2}
+.diagram .load{stroke-width:3.5}
+.diagram .end{fill:var(--bar);stroke:var(--sec)}
 
 /* The smaller the text, the less tracking */
 .md-typeset :is(.admonition-title,.filename,.rec-head,th,.changed,.turn span){letter-spacing:0}

@@ -150,7 +150,7 @@ new MutationObserver(() => { dress(); draw() }).observe(body, {attributes: true,
 if (still) return;
 
 /* one clock: a slow start, a steady flight, a long settling. The pointer wakes it again. */
-let v = 0, wake = 0, seen = true, last = 0, raf = 0, run = 0;
+let v = 0, wake = 0, seen = true, last = 0, raf = 0, run = 0, down = 0;
 time = 0;
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x) };
 function frame(now) {
@@ -165,15 +165,14 @@ function frame(now) {
   const f = 1 - Math.exp(-dt * 2.2);
   bx += (tx - bx) * f;
   by += (ty - by) * f;
-  const s = Math.min(1, scrollY / 600);
-  tilt += (s - tilt) * f;
+  tilt += (down - tilt) * f;
   draw();
-  if (run < 12.1 || wake > 0 || Math.abs(tx - bx) + Math.abs(ty - by) + Math.abs(s - tilt) > .002) go(); else last = 0;
+  if (run < 12.1 || wake > 0 || Math.abs(tx - bx) + Math.abs(ty - by) + Math.abs(down - tilt) > .002) go(); else last = 0;
 }
 function go() { if (!raf && seen && !document.hidden) raf = requestAnimationFrame(frame) }
 new IntersectionObserver(e => { seen = e[0].isIntersecting; last = 0; go() }).observe(host);
 document.addEventListener("visibilitychange", () => { last = 0; go() });
-addEventListener("scroll", go, {passive: true});
+addEventListener("scroll", () => { down = Math.min(1, scrollY / 600); go() }, {passive: true});
 addEventListener("pointermove", e => {
   if (e.pointerType === "touch") return;
   tx = e.clientX / innerWidth * 2 - 1;

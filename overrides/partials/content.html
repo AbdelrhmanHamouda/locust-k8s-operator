@@ -1,4 +1,5 @@
 {% from "partials/icon.html" import icon %}
+{% from "partials/diagrams.html" import draw %}
 {% set toc = page.toc %}
 {% set first = toc | first %}
 {% if first and first.level == 1 %}
@@ -12,12 +13,13 @@
     </details>
   {% endif %}
 {% endset %}
-{% if "\u003ch1" in page.content %}
+{% set text = draw(page.content) %}
+{% if "\u003ch1" in text %}
   {#- Screens without room for the table of contents get it below the heading. #}
-  {{ page.content | replace("</h1>", "</h1>" ~ contents) }}
+  {{ text | replace("</h1>", "</h1>" ~ contents) }}
 {% else %}
   <h1>{{ page.title }}</h1>{{ contents }}
-  {{ page.content }}
+  {{ text }}
 {% endif %}
 <div class="page-end">
   {% if page.meta.git_revision_date_localized %}

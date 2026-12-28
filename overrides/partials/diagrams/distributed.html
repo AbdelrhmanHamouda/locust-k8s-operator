@@ -1,0 +1,37 @@
+<pre class="mermaid"><code>flowchart LR
+    CM[(ConfigMap&lt;br/&gt;locustfile)] -.-&gt; M
+    CM -.-&gt; W1
+    CM -.-&gt; W2
+    CM -.-&gt; W3
+    subgraph cluster [Kubernetes namespace]
+        M[Master pod&lt;br/&gt;--master] --- S[Service&lt;br/&gt;port 5557]
+        W1[Worker pod] --&gt; S
+        W2[Worker pod] --&gt; S
+        W3[Worker pod] --&gt; S
+    end
+    W1 &amp; W2 &amp; W3 ==load==&gt; T[System under test]</code></pre>
+<svg viewBox="4 4 929 457" width="929" height="457">
+<marker id="tip-d" refX="0" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10z"/></marker>
+<rect class="area" x="226" y="12" width="424" height="441"/><text x="438" y="30">Kubernetes namespace</text>
+<path class="to dots" marker-end="url(#tip-d)" d="M156 218h13q7 0 7-7V94q0-7 7-7h54"/>
+<path class="to dots" marker-end="url(#tip-d)" d="M156 237h33q7 0 7-7v-26q0-7 7-7h34"/>
+<path class="to dots" marker-end="url(#tip-d)" d="M156 255h33q7 0 7 7v38q0 7 7 7h34"/>
+<path class="to dots" marker-end="url(#tip-d)" d="M156 274h13q7 0 7 7v117q0 7 7 7h54"/>
+<path class="to" d="M402 197h72"/>
+<path class="to" marker-end="url(#tip-d)" d="M402 91h23q7 0 7 7v80q0 7 7 7h22"/>
+<path class="to" marker-end="url(#tip-d)" d="M402 303h23q7 0 7-7v-80q0-7 7-7h22"/>
+<path class="to" marker-end="url(#tip-d)" d="M402 401h35q7 0 7-7V228q0-7 7-7h10"/>
+<path class="to load" marker-end="url(#tip-d)" d="M402 83h271q7 0 7 7v78q0 7 7 7h58q7 0 7 7v109q0 7 7 7"/>
+<path class="to load" marker-end="url(#tip-d)" d="M402 311h36a6 6 0 0 1 12 0h309"/>
+<path class="to load" marker-end="url(#tip-d)" d="M402 409h271q7 0 7-7v-12q0-7 7-7h58q7 0 7-7v-45q0-7 7-7"/>
+<path class="node" d="M12 203v85a72 13 0 0 0 144 0v-85a72 13 0 0 0-144 0 72 13 0 0 0 144 0"/><text x="84" y="250"><tspan x="84">ConfigMap</tspan> <tspan x="84" dy="24">locustfile</tspan></text>
+<rect x="250" y="63" width="152" height="48"/><text x="326" y="93">Worker pod</text>
+<rect x="250" y="161" width="152" height="72"/><text x="326" y="191"><tspan x="326">Master pod</tspan> <tspan x="326" dy="24">--master</tspan></text>
+<rect x="250" y="283" width="152" height="48"/><text x="326" y="313">Worker pod</text>
+<rect x="250" y="381" width="152" height="48"/><text x="326" y="411">Worker pod</text>
+<rect x="474" y="167" width="152" height="72"/><text x="550" y="197"><tspan x="550">Service</tspan> <tspan x="550" dy="24">port 5557</tspan></text>
+<rect x="772" y="275" width="152" height="72"/><text x="848" y="305"><tspan x="848">System under</tspan> <tspan x="848" dy="24">test</tspan></text>
+<rect class="gap" x="696" y="165" width="40" height="18"/><text class="on" x="716" y="180">load</text>
+<rect class="gap" x="696" y="302" width="40" height="18"/><text class="on" x="716" y="317">load</text>
+<rect class="gap" x="696" y="373" width="40" height="18"/><text class="on" x="716" y="388">load</text>
+</svg>

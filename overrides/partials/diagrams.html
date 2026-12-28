@@ -1,0 +1,15 @@
+{#- Puts finished drawings in place of the diagrams of a page, because Mermaid takes 1.6 MB
+    to draw them in the browser. Each file in diagrams/ has the source as it is in the page,
+    then its drawing. A diagram that isn't here, or whose source has changed, is drawn by
+    Mermaid. -#}
+{% macro draw(content) -%}
+{%- set page_ = namespace(content=content) -%}
+{%- if 'class="mermaid"' in content -%}
+  {%- for name in ["created", "life", "distributed"] -%}
+    {%- set file %}{% include "partials/diagrams/" ~ name ~ ".html" %}{% endset -%}
+    {%- set parts = file | split("</pre>") | list -%}
+    {%- set page_.content = page_.content | replace(parts[0] ~ "</pre>", '<div class="diagram">' ~ parts[1] ~ "</div>") -%}
+  {%- endfor -%}
+{%- endif -%}
+{{ page_.content }}
+{%- endmacro %}

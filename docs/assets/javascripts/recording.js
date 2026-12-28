@@ -53,7 +53,8 @@ document.querySelectorAll(".recording").forEach(function (box) {
     caret.hidden = now >= end;
     caret.style.top = Math.min(row, lines.length - 1) * 22 + "px";
     caret.style.left = column + "ch";
-    clock.textContent = Math.floor(real / 60) + ":" + String(Math.floor(real % 60)).padStart(2, "0");
+    var time = Math.floor(real / 60) + ":" + String(Math.floor(real % 60)).padStart(2, "0");
+    if (clock.textContent !== time) clock.textContent = time;
   }
 
   var now = end, started = 0, frame = 0;

@@ -260,7 +260,6 @@
   .cell+.cell{border-left:0;border-top:1px solid var(--line)}
   .cell .more{margin-left:0}
   .term{font-size:12px;line-height:22px}
-  .shell .cap{padding:16px 16px 20px}
   .home .used{padding-top:32px}
   .used .wrap{grid-template-columns:minmax(0,1fr);gap:20px}
   .used .wrap::before,.used .wrap::after{margin:0}
