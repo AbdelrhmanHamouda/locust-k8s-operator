@@ -70,3 +70,4 @@ release. Move each value to the new key and delete the old one:
 {{- end }}
 
 📖 Docs: {{ .Chart.Home | default "https://github.com/AbdelrhmanHamouda/locust-k8s-operator" }}
+   For AI agents: https://abdelrhmanhamouda.github.io/locust-k8s-operator/llms.txt

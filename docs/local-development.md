@@ -67,7 +67,7 @@ See the [Testing Guide](integration-testing.md) for single tests and the end-to-
 ### Code Generation
 
 ```bash
-# Generate CRDs, RBAC, and webhook manifests
+# Generate CRDs, RBAC, webhook manifests and the JSON schema in docs/schemas
 make manifests
 
 # Generate DeepCopy implementations

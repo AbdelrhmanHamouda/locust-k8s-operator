@@ -115,6 +115,27 @@ All fields, each with a link to its entry:
 
 `kubectl` has a short version of the same for the installed version of the operator. The path is that of the heading, for example `kubectl explain locusttest.spec.master.autoquit`.
 
+## Check a manifest without a cluster { #json-schema }
+
+The fields are also available as a [JSON schema](schemas/locusttest-v2.json) with a fixed address. It covers a whole manifest of version `locust.io/v2` and reports unknown fields.
+
+Editors that use the YAML language server, such as VS Code with the YAML extension from Red Hat, check the file and suggest fields if it starts with this line:
+
+```text
+# yaml-language-server: $schema=https://abdelrhmanhamouda.github.io/locust-k8s-operator/schemas/locusttest-v2.json
+```
+
+In a pipeline, [kubeconform](https://github.com/yannh/kubeconform) checks it along with other Kubernetes manifests:
+
+```bash
+kubeconform -strict -summary \
+  -schema-location default \
+  -schema-location 'https://abdelrhmanhamouda.github.io/locust-k8s-operator/schemas/{{.ResourceKind}}-{{.ResourceAPIVersion}}.json' \
+  checkout.yaml
+```
+
+The schema belongs to the latest release and can't express every rule, for example that a response time limit is at least `1ms`. The API server of a cluster with the operator checks the rest with `kubectl create --dry-run=server -f checkout.yaml`.
+
 ## Name and image
 
 ### `metadata.name` { #metadata.name }

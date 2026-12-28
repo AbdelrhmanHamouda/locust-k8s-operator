@@ -13,6 +13,8 @@ Kubernetes operator for <a href="https://github.com/locustio/locust">Locust</a>.
 
 Docs: [abdelrhmanhamouda.github.io/locust-k8s-operator](https://abdelrhmanhamouda.github.io/locust-k8s-operator/) · [Quick start](https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/) · [Compare alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/) · New to Locust on Kubernetes? Read the [practical guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/).
 
+For AI agents: [how to run a test](https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/) on one page, and all docs as Markdown in [llms.txt](https://abdelrhmanhamouda.github.io/locust-k8s-operator/llms.txt).
+
 -----------------------------
 
 [//]: # (Badges)

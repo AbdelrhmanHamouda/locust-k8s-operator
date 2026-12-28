@@ -49,7 +49,7 @@ const chart = repo + "/charts/locust-k8s-operator"
 
 // How examples start that this test cannot check. They belong to other projects, or
 // show a part of a pod.
-var notOurs = regexp.MustCompile(`^(#.*\n)*(apiVersion: (external-secrets\.io|monitoring\.coreos\.com)/|` +
+var notOurs = regexp.MustCompile(`^(#.*\n)*(apiVersion: (external-secrets\.io|(monitoring|operators)\.coreos\.com)/|` +
 	`(name|receivers|scrape_configs|securityContext):| *prometheus\.io/scrape:)`)
 
 var separator = regexp.MustCompile(`(?m)^---[ \t]*(#.*)?\n`)
@@ -114,6 +114,9 @@ func checkExample(t *testing.T, example string) {
 	obj := &unstructured.Unstructured{Object: content}
 	switch {
 	case content["kind"] != nil:
+		if obj.GroupVersionKind() == locustv2.GroupVersion.WithKind("LocustTest") {
+			require.NoError(t, checkSchema(t, content))
+		}
 		if obj.GetNamespace() == "" {
 			obj.SetNamespace("default")
 		}

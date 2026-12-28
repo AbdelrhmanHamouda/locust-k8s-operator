@@ -71,8 +71,11 @@ plugins:
         reports the phase (Pending, Running, Succeeded, Failed) and conditions,
         and keeps the Jobs and pods until the LocustTest is deleted or its TTL
         expires. A test with thresholds fails if a limit was missed. Installed
-        with Helm or OLM.
+        with Helm or OLM. The JSON schema of a LocustTest is at
+        https://abdelrhmanhamouda.github.io/locust-k8s-operator/schemas/locusttest-v2.json
       sections:
+        For AI agents:
+          - agents.md: Everything to install the operator, write a test, run it and read the result, with the known traps
         Get started:
           - index.md: What the operator does, how to install it, a test with limits and how to read its result
           - getting_started/index.md: Five-minute quick start
@@ -210,6 +213,7 @@ nav:
       - Security: security.md
       - Upgrade notes: migration.md
       - Comparison: comparison.md
+      - For AI agents: agents.md
   - Troubleshooting: troubleshooting.md
   - Project:
       - Contributing: contribute.md
