@@ -177,7 +177,7 @@ Without the chart, `--leader-elect` is off by default. Turn it on before you run
 
 ### Immutable Tests
 
-Tests are **immutable by design**. Once a LocustTest CR is created, updates to its `spec` are **ignored** by the operator. The operator sets a `SpecDrifted` condition on the CR to indicate when spec changes have been detected but not applied. An edit between the creation of the two Jobs is the exception: it [fails the test](#when-a-resource-cannot-be-created) with the reason `SpecChanged`.
+Tests are **immutable by design**. Once a LocustTest CR is created, updates to its `spec` are **ignored** by the operator. If the test is still running, the operator sets the `SpecDrifted` condition. A finished test doesn't show that its spec was edited. An edit between the creation of the two Jobs is the exception: it [fails the test](#when-a-resource-cannot-be-created) with the reason `SpecChanged`.
 
 To change a test, delete the LocustTest and create it again with the new configuration. Each run therefore uses exactly the configuration it was created with.
 

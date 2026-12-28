@@ -124,7 +124,7 @@ If you have existing v1 `LocustTest` CRs, the conversion webhook is **required**
 You **must**:
 
 1. Install [cert-manager](https://cert-manager.io/docs/installation/) before upgrading
-1. Enable the webhook during upgrade: `--set webhook.enabled=true`
+1. Enable the webhook in the values file that you upgrade with, see [step 1](#step-1-update-helm-chart)
 1. [Verify the conversion](#verify-conversion) after the upgrade
 
 If you only use v2 CRs (or are starting fresh), the webhook is optional.
@@ -136,7 +136,7 @@ The 1.x operator didn't record which Jobs belong to which test, so the v2 operat
 - If a Job or the Service of the test still exists, the test becomes `Failed` with the reason `NameConflict` (from 2.4). A TTL removes only the Jobs, so the Service `<test-name>-master` is normally still there (dots in the test name become dashes). You have to delete the leftover Jobs and the Service yourself.
 - If the Jobs and the Service are all gone, **the load test runs again**.
 
-Wait until running tests have finished and take the backup above. Then, while the 1.x operator is still running so that it can clean up, delete the tests with `kubectl delete locusttests --all -n <namespace>`. Create the ones you need again after the upgrade.
+Wait until running tests have finished: `kubectl get pods` then shows their master pod as `1/2`, because only the metrics exporter still runs. The logs are deleted with the test, so save those you need. Take the backup above. Then, while the 1.x operator is still running so that it can clean up, delete the tests with `kubectl delete locusttests --all -n <namespace>`. Create the ones you need again after the upgrade.
 
 If you have already replaced the operator, the old tests still carry the 1.x finalizer, and deleting them hangs. Remove it with `kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'` after you have deleted the test. The conversion webhook has to be enabled for this.
 
@@ -146,7 +146,19 @@ ______________________________________________________________________
 
 #### Upgrade Command
 
+Copy `values-backup.yaml` to `values.yaml`. If it only contains `null`, empty the copy. If it sets `image.tag`, remove that, or the new chart runs the old image. To keep v1 manifests working, add:
+
+```yaml
+webhook:
+  enabled: true
+```
+
+Use this file for every later upgrade as well. An upgrade with a values file that lacks the setting turns the webhook off, and v1 manifests [stop working](#switching-webhookenabled-from-true-to-false-crd-downgrade).
+
 ```bash
+# This must not list any tests, see "Before You Begin"
+kubectl get locusttests -A
+
 # Update Helm repository
 helm repo update locust-k8s-operator
 
@@ -160,18 +172,13 @@ kubectl annotate crd locusttests.locust.io \
 # See which version you are about to install
 helm search repo locust-k8s-operator/locust-k8s-operator
 
-# Upgrade to the latest release (with webhook for v1 CR compatibility)
+# Upgrade to the latest release
 helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system \
-  -f values-backup.yaml \
-  --set webhook.enabled=true
-
-# If you don't need v1 API compatibility, you can omit --set webhook.enabled=true
+  -f values.yaml
 ```
 
 The 1.x chart installed the CRD outside the Helm release. Without the first two commands the upgrade stops with `invalid ownership metadata`. Use the name and namespace of your own release. The `keep` annotation stops a later `helm rollback` to 1.x from deleting the CRD, and with it every LocustTest in the cluster. `helm uninstall` still deletes both.
-
-If `values-backup.yaml` sets `image.tag`, remove it, or the new chart runs the old image.
 
 Without `--version`, Helm installs the latest release. Add `--version <version>` to pin the one you have tested. Don't pick a version before 2.4.0 for this upgrade: those run the load again even if the old Service is still there.
 
@@ -238,39 +245,41 @@ ______________________________________________________________________
 
 While v1 CRs continue to work, migrating to v2 format is recommended to access new features.
 
+Delete the old test before you apply the new file under the same name. Changes to an existing test [are ignored](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/#immutable-tests).
+
 #### Field Mapping Reference
 
-| v1 Field                | v2 Field                                           | Notes                                                                          |
-| ----------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `masterCommandSeed`     | `master.command`                                   | Direct mapping                                                                 |
-| `workerCommandSeed`     | `worker.command`                                   | Direct mapping                                                                 |
-| `workerReplicas`        | `worker.replicas`                                  | Direct mapping                                                                 |
-| `image`                 | `image`                                            | No change                                                                      |
-| `imagePullPolicy`       | `imagePullPolicy`                                  | No change                                                                      |
-| `imagePullSecrets`      | `imagePullSecrets`                                 | No change                                                                      |
-| `configMap`             | `testFiles.configMapRef`                           | Grouped under testFiles                                                        |
-| `libConfigMap`          | `testFiles.libConfigMapRef`                        | Grouped under testFiles                                                        |
-| `labels.master`         | `master.labels`                                    | Grouped under master                                                           |
-| `labels.worker`         | `worker.labels`                                    | Grouped under worker                                                           |
-| `annotations.master`    | `master.annotations`                               | Grouped under master                                                           |
-| `annotations.worker`    | `worker.annotations`                               | Grouped under worker                                                           |
-| `affinity.nodeAffinity` | `scheduling.affinity`                              | Uses native K8s Affinity ⚠️[1](#fn:1)                                          |
-| `tolerations`           | `scheduling.tolerations`                           | Uses native K8s Tolerations. v1 has no `tolerationSeconds`                     |
-| N/A                     | `master.resources`                                 | New: Separate resource specs for master                                        |
-| N/A                     | `worker.resources`                                 | New: Separate resource specs for worker                                        |
-| N/A                     | `master.extraArgs`                                 | New: Additional CLI arguments for master                                       |
-| N/A                     | `worker.extraArgs`                                 | New: Additional CLI arguments for worker                                       |
-| N/A                     | `worker.startup`                                   | New: When the workers start                                                    |
-| N/A                     | `master.autostart`                                 | Auto-added during conversion (default: true)                                   |
-| N/A                     | `master.autoquit`                                  | Auto-added during conversion (enabled: true, timeout: 60s)                     |
-| N/A                     | `testFiles.srcMountPath`, `testFiles.libMountPath` | New: Mount paths of the test files and libraries                               |
-| N/A                     | `scheduling.nodeSelector`                          | New: Node selector                                                             |
-| N/A                     | `scheduling.runtimeClassName`                      | New: Runtime class of the pods                                                 |
-| N/A                     | `env`                                              | New: Environment variables from ConfigMaps and Secrets, and files from Secrets |
-| N/A                     | `volumes`, `volumeMounts`                          | New: Additional volumes                                                        |
-| N/A                     | `security`                                         | New: Security contexts of the pods and the Locust container                    |
-| N/A                     | `observability`                                    | New: OpenTelemetry                                                             |
-| N/A                     | `thresholds`                                       | New: Limits for the results of the test                                        |
+| v1 Field                | v2 Field                                           | Notes                                                                                                                                                              |
+| ----------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `masterCommandSeed`     | `master.command`                                   | Direct mapping                                                                                                                                                     |
+| `workerCommandSeed`     | `worker.command`                                   | Direct mapping                                                                                                                                                     |
+| `workerReplicas`        | `worker.replicas`                                  | Direct mapping                                                                                                                                                     |
+| `image`                 | `image`                                            | No change                                                                                                                                                          |
+| `imagePullPolicy`       | `imagePullPolicy`                                  | No change                                                                                                                                                          |
+| `imagePullSecrets`      | `imagePullSecrets`                                 | No change                                                                                                                                                          |
+| `configMap`             | `testFiles.configMapRef`                           | Grouped under testFiles                                                                                                                                            |
+| `libConfigMap`          | `testFiles.libConfigMapRef`                        | Grouped under testFiles                                                                                                                                            |
+| `labels.master`         | `master.labels`                                    | Grouped under master                                                                                                                                               |
+| `labels.worker`         | `worker.labels`                                    | Grouped under worker                                                                                                                                               |
+| `annotations.master`    | `master.annotations`                               | Grouped under master                                                                                                                                               |
+| `annotations.worker`    | `worker.annotations`                               | Grouped under worker                                                                                                                                               |
+| `affinity.nodeAffinity` | `scheduling.affinity`                              | Uses native K8s Affinity ⚠️[1](#fn:1). See the [example](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-node-affinity/index.md) |
+| `tolerations`           | `scheduling.tolerations`                           | Uses native K8s Tolerations. v1 has no `tolerationSeconds`                                                                                                         |
+| N/A                     | `master.resources`                                 | New: Separate resource specs for master                                                                                                                            |
+| N/A                     | `worker.resources`                                 | New: Separate resource specs for worker                                                                                                                            |
+| N/A                     | `master.extraArgs`                                 | New: Additional CLI arguments for master                                                                                                                           |
+| N/A                     | `worker.extraArgs`                                 | New: Additional CLI arguments for worker                                                                                                                           |
+| N/A                     | `worker.startup`                                   | New: When the workers start                                                                                                                                        |
+| N/A                     | `master.autostart`                                 | Auto-added during conversion (default: true)                                                                                                                       |
+| N/A                     | `master.autoquit`                                  | Auto-added during conversion (enabled: true, timeout: 60s)                                                                                                         |
+| N/A                     | `testFiles.srcMountPath`, `testFiles.libMountPath` | New: Mount paths of the test files and libraries                                                                                                                   |
+| N/A                     | `scheduling.nodeSelector`                          | New: Node selector                                                                                                                                                 |
+| N/A                     | `scheduling.runtimeClassName`                      | New: Runtime class of the pods                                                                                                                                     |
+| N/A                     | `env`                                              | New: Environment variables from ConfigMaps and Secrets, and files from Secrets                                                                                     |
+| N/A                     | `volumes`, `volumeMounts`                          | New: Additional volumes                                                                                                                                            |
+| N/A                     | `security`                                         | New: Security contexts of the pods and the Locust container                                                                                                        |
+| N/A                     | `observability`                                    | New: OpenTelemetry                                                                                                                                                 |
+| N/A                     | `thresholds`                                       | New: Limits for the results of the test                                                                                                                            |
 
 #### Example Transformation
 
@@ -318,6 +327,15 @@ A write through v1 deletes every field that v1 doesn't have (`N/A` in the [field
 
 ______________________________________________________________________
 
+### What to Tell Your Teams
+
+- Your old files still work until version 3 of the operator. New ones should use `locust.io/v2`.
+- `kubectl get locusttests` now shows whether a test is `Running`, `Succeeded` or `Failed`. Failed requests also make it `Failed`, unless you [set thresholds](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md).
+- As before, applying a changed file over an existing test does nothing. Delete the test first.
+- Test names no longer need a dot.
+
+______________________________________________________________________
+
 ### Troubleshooting
 
 #### Common Issues
@@ -329,18 +347,7 @@ ______________________________________________________________________
 - [The command of a v1 test is empty](#verify-conversion): the webhook is off.
 - `conversion webhook for locust.io/... failed`: the API server can't reach the webhook or doesn't trust its certificate.
 
-**Solution:** Ensure cert-manager is installed and the webhook is enabled:
-
-```bash
-# Check cert-manager
-kubectl get pods -n cert-manager
-
-# Enable webhook in Helm
-helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
-  --namespace locust-system \
-  -f values-backup.yaml \
-  --set webhook.enabled=true
-```
+**Solution:** Check that cert-manager runs with `kubectl get pods -n cert-manager`. Then [turn the webhook on in your values file](#upgrade-command) and run the `helm upgrade` from there again.
 
 If the command of a test is still empty after that, create the test again from your manifest. This runs the load again.
 
@@ -405,6 +412,7 @@ kubectl create -f locusttests-v1.json
 - `values-backup.yaml` is the file from [before the upgrade](#backup-recommendations), with the values of the 1.x chart.
 - Step 1 needs the conversion webhook. Without it, the export has no usable `spec`. Use your own v1 manifests instead. Check the file before you go on, because step 2 deletes the tests.
 - The export doesn't contain the [fields that only v2 has](#lossy-conversion-details). Keep your v2 manifests if you want to upgrade again later.
+- The Secret `locust-operator-webhook-certs` and cert-manager stay. Delete them if nothing else needs them.
 - 1.x only accepts test names with a dot, such as `team.test`. Rename the others in the export.
 
 ______________________________________________________________________
