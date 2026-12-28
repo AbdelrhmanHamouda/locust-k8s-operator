@@ -17,7 +17,7 @@ If a test failed, `TestCompleted` says why. If it doesn't start, look at `Ready`
 
 ## Phases { #phase-lifecycle }
 
-A test only moves forward: from `Pending` to `Running`, then to `Succeeded` or `Failed`. The last two are final. The operator doesn't change a finished test and doesn't run it again.
+A test only moves forward: from `Pending` to `Running`, then to `Succeeded` or `Failed`. If it can't be started, it goes from `Pending` straight to `Failed`. `Succeeded` and `Failed` are final. The operator doesn't change a finished test and doesn't run it again.
 
 | Phase | Meaning |
 |-------|---------|
@@ -138,7 +138,7 @@ In a failed test, the message `Locust ended with an error, see TestCompleted` me
 
 ## Reasons when the test has Failed
 
-`Ready` is `False` with the reasons of this section, and `TestCompleted` is `True` with the same message. Its reason is `TestFailed`, unless the entry says that both have the same one.
+In a failed test, `Ready` is `False` and `TestCompleted` is `True`, both with the same message. Each entry names the condition that has the reason. If that is `PodsHealthy`, `Ready` has the reason `ResourcesFailed`. The reason of `TestCompleted` is `TestFailed`, unless the entry says otherwise.
 
 To run a failed test again, delete the LocustTest and create it again.
 

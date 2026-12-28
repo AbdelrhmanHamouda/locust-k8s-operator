@@ -44,15 +44,15 @@ spec:
   env:
     variables:
       - name: KAFKA_BOOTSTRAP_SERVERS
-        value: "different-kafka:9092"
+        value: "kafka-broker1:9092"
       - name: KAFKA_SECURITY_ENABLED
         value: "true"
       - name: KAFKA_SECURITY_PROTOCOL_CONFIG
         value: "SASL_SSL"
       - name: KAFKA_SASL_MECHANISM
-        value: "SCRAM-SHA-256"
+        value: "SCRAM-SHA-512"
       - name: KAFKA_USERNAME
-        value: "test-specific-user"
+        value: "load-test"
       - name: KAFKA_PASSWORD
         valueFrom:
           secretKeyRef:
@@ -60,7 +60,7 @@ spec:
             key: password
 ```
 
-For AWS MSK with SASL/SCRAM, use the brokers of the cluster, for example `b-1.mycluster.kafka.us-east-1.amazonaws.com:9096`.
+For AWS MSK with SASL/SCRAM, use the brokers of the cluster, for example `b-1.mycluster.kafka.us-east-1.amazonaws.com:9096`, and keep `SCRAM-SHA-512`, the only mechanism that MSK supports.
 
 ## Write the test script { #use-in-locust-test-script }
 
@@ -78,7 +78,7 @@ class KafkaUser(User):
     wait_time = between(1, 3)
 
     def on_start(self):
-        """Initialize Kafka producer using operator-injected config."""
+        """Initialize Kafka producer from the environment variables."""
         bootstrap_servers = os.getenv('KAFKA_BOOTSTRAP_SERVERS').split(',')
 
         security_enabled = os.getenv('KAFKA_SECURITY_ENABLED', 'false').lower() == 'true'

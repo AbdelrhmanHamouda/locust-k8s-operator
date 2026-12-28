@@ -73,7 +73,7 @@ PHASE=$(kubectl get locusttest "${TEST_NAME}" -o jsonpath='{.status.phase}')
 [ "$PHASE" = "Succeeded" ]
 ```
 
-It exits with 0 if the test passed. Otherwise it prints the reason, such as `p95 910ms is above 800ms`, and exits with another code. Either way it leaves two files that are worth keeping as artefacts of the build: the status of the test with its figures, and the log of the master.
+It exits with 0 if the test passed. If the test failed, it prints the reason, such as `p95 910ms is above 800ms`, and exits with another code. It also exits with an error if the test has not ended in time. In every case it leaves two files that are worth keeping as artefacts of the build: the status of the test with its figures, and the log of the master.
 
 - **Each run has its own name.** The operator ignores changes to the spec of an existing test and only sets the condition `SpecDrifted`, so a new run needs a new object.
 - **The `trap` deletes the test in every case.** Without it, a timeout of `kubectl wait` would end the script before the clean-up, and the test would keep sending load.

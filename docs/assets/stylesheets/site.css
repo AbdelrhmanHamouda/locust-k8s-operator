@@ -218,6 +218,22 @@ svg{flex:none}
 .highlight .gi{color:var(--green)} .highlight .gd{color:var(--red)}
 .md-typeset .language-text code,.highlight :is(.gp,.go){color:var(--code-dim)}
 
+/* a recorded terminal session, played by recording.js */
+.recording{--term:linear-gradient(165deg,#171a38,#0d0f1c 55%,#0a0b12);margin:24px 0 28px;border-radius:14px;background:var(--term);box-shadow:inset 0 0 0 1px rgba(165,180,252,.18)}
+[data-md-color-scheme=default] .recording{--term:linear-gradient(165deg,#e6e9ff,#f3f4ff 55%,#f9f9ff);box-shadow:inset 0 0 0 1px rgba(67,81,192,.18)}
+.md-typeset .recording .highlight{margin:0;border:0;background:none}
+.recording .md-code__nav{display:none}
+.md-typeset .recording pre>code{padding:12px 20px 18px}
+.rec-head{display:flex;align-items:center;gap:16px;padding:12px 12px 12px 20px;border-bottom:1px solid var(--line);color:var(--mid);font-size:13px;line-height:20px;font-weight:510}
+.rec-head span{margin-left:auto;font-family:var(--md-code-font-family);font-weight:400;color:var(--code-num);font-variant-numeric:tabular-nums}
+.rec-head button{height:28px;min-width:80px;padding:0 12px;border-radius:14px;background:var(--fill);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:510;color:var(--text)}
+.rec-head button:hover{box-shadow:inset 0 0 0 1px var(--edge)}
+.recording .ln{display:block;width:max-content;min-width:1px}
+.recording b{font-weight:400}
+.recording .caret{position:absolute;width:1ch;height:18px;margin:2px 0 0;background:var(--code-key);opacity:.8}
+.recording .caret[hidden]{display:none}
+.recording .highlight :is(.gp){color:var(--code-key)}
+
 /* tables: hairlines only */
 .md-typeset__scrollwrap.md-typeset__scrollwrap{margin:20px 0 28px;overflow-x:auto;scrollbar-color:var(--wire) transparent}
 .md-typeset__table.md-typeset__table{display:block;padding:0;margin:0}
@@ -265,6 +281,7 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 .md-typeset .tabbed-set{margin:20px 0 24px}
 .md-typeset .tabbed-labels{box-shadow:0 -1px var(--line) inset}
 .md-typeset .tabbed-set>.tabbed-labels>label{padding:0 0 10px;margin-right:24px;border:0;font-size:14px;line-height:20px;font-weight:510;color:var(--sec)}
+.md-typeset .tabbed-set>.tabbed-labels>label>a{padding:0;color:inherit}
 .md-typeset .tabbed-labels>label:hover{color:var(--text)}
 .md-typeset .tabbed-set>input:focus-visible~.tabbed-labels{outline:2px solid var(--ring);outline-offset:4px;border-radius:6px}
 .md-typeset .tabbed-set>.tabbed-content{width:100%;padding-top:16px}

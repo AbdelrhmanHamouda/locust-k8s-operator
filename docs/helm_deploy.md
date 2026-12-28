@@ -48,6 +48,8 @@ locustPods:
 
 Helm refuses keys that the chart doesn't know, so a misspelt one fails the install or upgrade. [Helm values](reference/helm-values.md) lists all of them with their defaults:
 
+<div id="deployment-settings"></div><div id="kubernetes-resources"></div><div id="operator-resources"></div><div id="feature-toggles"></div><div id="metrics-exporter"></div><div id="job-configuration"></div><div id="pod-scheduling"></div>
+
 - [The operator](reference/helm-values.md#operator): image, replicas, resources, scheduling and permissions
 - [The pods of the tests](reference/helm-values.md#test-pods){ #locust-pod-configuration }: default resources, clean-up and metrics exporter
 - [Monitors for the Prometheus Operator](reference/helm-values.md#prometheus-operator-monitors){ #prometheus-operator-monitors }
@@ -72,7 +74,7 @@ The webhooks do two things. They [check each test](how_does_it_work.md#validatio
 
 === "With a certificate from elsewhere"
 
-    Create a Secret named `locust-operator-webhook-certs` with the keys `tls.crt` and `tls.key` in the namespace of the operator. The certificate must be valid for `locust-operator-webhook.<namespace>.svc`. If the value `fullnameOverride` is set, it replaces `locust-operator` in both names.
+    Create a Secret named `locust-operator-webhook-certs` with the keys `tls.crt` and `tls.key` in the namespace of the operator. The certificate must be valid for `locust-operator-webhook.<namespace>.svc`. If the value `fullnameOverride` is set, it replaces `locust-operator` in these names and in the first `kubectl patch` command below.
 
     Install the chart with `webhook.enabled=true` and `webhook.certManager.enabled=false`. Then add the CA, so that the API server trusts the certificate:
 

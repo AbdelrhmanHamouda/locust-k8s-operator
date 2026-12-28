@@ -27,13 +27,19 @@ spec:
 
 ### On OpenShift { #openshift-compatibility }
 
-Leave out `runAsUser`, so that the SCC assigns a UID from the range of the namespace:
+Use the same settings without `runAsUser`, so that the SCC assigns a UID from the range of the namespace:
 
 ```yaml
 spec:
   security:
     podSecurityContext:
       runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
 ```
 
 ### Check the result { #verification }

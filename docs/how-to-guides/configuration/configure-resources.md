@@ -82,7 +82,9 @@ helm upgrade --install locust-operator locust-k8s-operator/locust-k8s-operator \
   -f values.yaml
 ```
 
-A test can override them, so they are no maximum. To set one, see [Enforce a maximum](#enforce-a-maximum).
+If the operator was installed with OLM, [set the variables in the Subscription](../../olm.md#change-settings) instead.
+
+A test can override these values, so they are no maximum. To set one, see [Enforce a maximum](#enforce-a-maximum).
 
 ## Which setting applies { #resource-precedence-chain }
 

@@ -37,11 +37,12 @@ import (
 const (
 	specPage   = "docs/api_reference.md"
 	statusPage = "docs/reference/status.md"
+	valuesPage = "docs/reference/helm-values.md"
 )
 
 // Every field of a LocustTest has an entry on its page, a heading with the path of
-// the field, which names the limits and the default of the CRD. No entry is for a
-// field that does not exist.
+// the field, which names the default, the values of an enum, and the minimum and
+// maximum of the CRD. No entry is for a field that does not exist.
 func TestReferenceHasEveryField(t *testing.T) {
 	for page, object := range map[string]any{
 		specPage:   locustv2.LocustTestSpec{},
@@ -82,6 +83,40 @@ func TestReferenceHasEveryReason(t *testing.T) {
 	for _, reason := range reasons {
 		assert.Contains(t, entries, reason[1], "%s has no entry for the reason", statusPage)
 	}
+}
+
+// Every Helm value is on its page, by its path or by that of an object it is in. The
+// monitors share one list, which has only the last part of the path.
+func TestReferenceHasEveryHelmValue(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join(repo, "charts/locust-k8s-operator/values.yaml"))
+	require.NoError(t, err)
+	values := map[string]any{}
+	require.NoError(t, yaml.Unmarshal(content, &values))
+	page, err := os.ReadFile(filepath.Join(repo, valuesPage))
+	require.NoError(t, err)
+	headings := strings.Join(regexp.MustCompile(`(?m)^### .*`).FindAllString(string(page), -1), "\n")
+	_, monitors, found := strings.Cut(string(page), "{ #monitor-settings }")
+	require.True(t, found)
+	monitors, _, _ = strings.Cut(monitors, "\n## ")
+
+	var check func(path string, value any)
+	check = func(path string, value any) {
+		if strings.Contains(headings, "`"+path+"`") {
+			return
+		}
+		if object, isObject := value.(map[string]any); isObject && len(object) > 0 {
+			for name, field := range object {
+				check(strings.TrimPrefix(path+"."+name, "."), field)
+			}
+			return
+		}
+		if _, setting, ofMonitor := strings.Cut(path, "Monitor."); ofMonitor {
+			assert.Contains(t, monitors, "\n- `"+setting+"`:", "%s: the settings of each monitor", valuesPage)
+			return
+		}
+		assert.Fail(t, valuesPage+" has no entry for "+path)
+	}
+	check("", values)
 }
 
 // referenceEntries returns the text below each heading that is a name in backticks.
@@ -163,10 +198,15 @@ func crdFacts(t *testing.T, schema map[string]any, path string) []string {
 	} else if required && strings.HasPrefix(path, "spec.") {
 		facts = append(facts, "Required.")
 	}
-	for _, limit := range []string{"minimum", "maximum"} {
-		if value, found := schema[limit]; found {
-			facts = append(facts, fmt.Sprint(value))
-		}
+	minimum, hasMinimum := schema["minimum"]
+	maximum, hasMaximum := schema["maximum"]
+	switch {
+	case hasMinimum && hasMaximum:
+		facts = append(facts, fmt.Sprintf("%v to %v.", minimum, maximum))
+	case hasMinimum:
+		facts = append(facts, fmt.Sprintf("At least %v.", minimum))
+	case hasMaximum:
+		facts = append(facts, fmt.Sprintf("At most %v.", maximum))
 	}
 	values, _ := schema["enum"].([]any)
 	for _, value := range values {

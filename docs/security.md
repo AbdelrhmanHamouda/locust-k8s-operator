@@ -243,7 +243,7 @@ The workers connect to the master on port 5557. The web UI of the master is on p
 
 ## Verify the operator image and chart
 
-From version 2.4.0 on, it is possible to check that the release workflow of this repository built the operator image and the Helm chart for the tag of that version. Older versions have no attestations or signatures.
+From version 2.4.0 on, it is possible to check that the release workflow of this repository built the operator image and the Helm chart for the tag of that version. Older versions have no attestations or signatures. Each GitHub release also has SBOMs of the linux/amd64 image, in the SPDX and CycloneDX formats.
 
 | Artifact | What to check | Tool |
 |----------|---------------|------|

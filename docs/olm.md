@@ -42,11 +42,66 @@ operator-sdk run bundle "$BUNDLE_IMG" \
   --timeout 5m
 ```
 
-If the registry needs a login or has no trusted certificate, see `operator-sdk run bundle --help`.
+For a registry without TLS, add `--use-http`. For one that needs a login or has no trusted certificate, see `operator-sdk run bundle --help`.
 
 ### For production, create a catalogue
 
-`run bundle` creates a temporary catalogue in the cluster and is [meant for testing](https://sdk.operatorframework.io/docs/olm-integration/testing-deployment/). For a lasting installation, add the image of the bundle to [a permanent catalogue](https://olm.operatorframework.io/docs/tasks/creating-a-catalog/) and [create a Subscription](https://olm.operatorframework.io/docs/tasks/install-operator-with-olm/). The package is called `locust-k8s-operator`, its channel `stable`.
+`run bundle` creates a temporary catalogue in the cluster and is [meant for testing](https://sdk.operatorframework.io/docs/olm-integration/testing-deployment/). For a lasting installation, put the bundle into a permanent one. This needs [`opm`](https://github.com/operator-framework/operator-registry/releases), and `BUNDLE_IMG` from above:
+
+```bash
+CATALOG_IMG=registry.example.com/platform-catalog:1
+
+mkdir catalog
+opm render "$BUNDLE_IMG" --output yaml > catalog/locust-k8s-operator.v2.4.0.yaml
+cat > catalog/package.yaml <<EOF
+schema: olm.package
+name: locust-k8s-operator
+defaultChannel: stable
+---
+schema: olm.channel
+package: locust-k8s-operator
+name: stable
+entries:
+  - name: locust-k8s-operator.v2.4.0
+EOF
+opm validate catalog
+
+opm generate dockerfile catalog
+docker build -f catalog.Dockerfile -t "$CATALOG_IMG" .
+docker push "$CATALOG_IMG"
+```
+
+Then apply the catalogue and a Subscription. With `Manual`, each installation and upgrade waits until somebody approves its InstallPlan:
+
+```yaml
+apiVersion: operators.coreos.com/v1alpha1
+kind: CatalogSource
+metadata:
+  name: platform-catalog
+  namespace: operators
+spec:
+  sourceType: grpc
+  image: registry.example.com/platform-catalog:1
+  grpcPodConfig:
+    securityContextConfig: restricted
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: locust-k8s-operator
+  namespace: operators
+spec:
+  name: locust-k8s-operator
+  channel: stable
+  source: platform-catalog
+  sourceNamespace: operators
+  installPlanApproval: Manual
+```
+
+```bash
+kubectl get installplans -n operators
+kubectl patch installplan <name> -n operators --type=merge -p '{"spec":{"approved":true}}'
+```
 
 ## Check the installation
 
@@ -92,7 +147,7 @@ operator-sdk run bundle-upgrade "$BUNDLE_IMG" --namespace operators --timeout 5m
 
 The Subscription and its settings stay.
 
-If the operator comes from a permanent catalogue, don't run this command, because it replaces the image of the catalogue with a temporary pod. Add the new bundle to the catalogue instead, with the installed version under `replaces`, such as `locust-k8s-operator.v2.4.0`.
+If the operator comes from a permanent catalogue, don't run this command, because it replaces the image of the catalogue with a temporary pod. Render the new bundle into the catalogue instead, and add it to the entries of the channel with the installed version under `replaces`, such as `replaces: locust-k8s-operator.v2.4.0`. Then build the image under a new tag, set that tag in the CatalogSource and approve the new InstallPlan.
 
 ## Uninstall
 

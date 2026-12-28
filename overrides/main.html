@@ -64,4 +64,7 @@
     <script src="{{ 'assets/external/unpkg.com/mermaid@12/dist/mermaid.min.js' | url }}"></script>
   {% endif %}
   {{ super() }}
+  {% if 'class="recording"' in page.content %}
+    <script src="{{ 'assets/javascripts/recording.js' | url }}"></script>
+  {% endif %}
 {% endblock %}

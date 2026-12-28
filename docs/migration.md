@@ -40,6 +40,8 @@ kubectl delete servicemonitor locust-operator-metrics -n <namespace>
 
 ### After the upgrade { #v24-after }
 
+Read this list before the upgrade too, because these changes apply to every test that is created afterwards.
+
 - **Restarting a test by deleting its Jobs** no longer works, because it fails the test. Delete the LocustTest and create it again.
 - **Writing through `locust.io/v1`** has to wait until the rollout has finished. Until then, a write can erase the status, and a finished test can run again.
 - **Scripts that read messages in the status** have to change, because the messages have. Use the phase and the [reasons](reference/status.md).

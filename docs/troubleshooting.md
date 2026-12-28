@@ -140,10 +140,10 @@ kubectl logs job/<test-name>-master
 ```
 
 - **`Locust exited with code 1`** has several causes. By default, Locust ends like this if a single request failed, for example because the target couldn't be reached. [Set thresholds](how-to-guides/configuration/set-thresholds.md) to allow some failures. A Python error in the test script or a missing file has the same code, and shows in the logs.
-- **`Locust exited with code 137`**: the master ran out of memory. Raise [its limit](how-to-guides/configuration/configure-resources.md).
+- **`Locust exited with code 137 (OOMKilled, out of memory)`**: the master ran out of memory. Raise [its limit](how-to-guides/configuration/configure-resources.md). With `(SIGKILL)` instead, something else killed it.
 - **The message names a threshold**: a result was above its limit, and the reason is [`ThresholdsFailed`](reference/status.md#ThresholdsFailed).
 - **The message names pods**: they couldn't start or crashed. See [The pods don't start](#configmap-not-found-error).
-- **The message names a Job or Service**: it was [deleted](reference/status.md#JobDeleted), or its name [is taken](reference/status.md#NameConflict). Tests such as `a.b` and `a-b` use the same names.
+- **The message names a Job or Service**: the Job was [deleted](reference/status.md#JobDeleted), or the name of the Job or Service [is taken](reference/status.md#NameConflict). Tests such as `a.b` and `a-b` use the same names.
 
 All other reasons are in [Status and conditions](reference/status.md#reasons-when-the-test-has-failed). A failed test isn't started again, so correct the cause, delete the LocustTest and create it again.
 
@@ -270,7 +270,7 @@ The operator waits 2 minutes for it and then exits with an error. The most likel
 
 ## Helm refuses the chart { #helm-errors }
 
-- **`values don't meet the specifications of the schema(s)`**: the values file has a key that the chart doesn't know. Correct or delete it, see [Helm values](reference/helm-values.md).
+- **`values don't meet the specifications of the schema(s)`**: the values file has a key that the chart doesn't know, or a value of the wrong type or outside its limits. The error names it. Correct or delete it, see [Helm values](reference/helm-values.md).
 - **`no matches for kind "ServiceMonitor"`**: a monitor is on, but the Prometheus Operator isn't installed. Install it first, or turn the monitors off.
 - **`invalid ownership metadata`** for a ServiceMonitor or for the CRD: the object was created outside this Helm release. The [upgrade notes](migration.md) say what to do for each.
 

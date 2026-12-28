@@ -81,6 +81,7 @@ spec:
       protocol: "grpc"
       extraEnvVars:
         OTEL_METRIC_EXPORT_INTERVAL: "5000"  # Every 5 seconds instead of every minute
+        OTEL_LOGS_EXPORTER: "none"  # Remove this if the collector has a pipeline for logs
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
 ```
 

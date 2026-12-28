@@ -53,9 +53,9 @@ String. Default `IfNotPresent`. One of `Always`, `IfNotPresent` and `Never`.
 
 ### `image.pullSecrets` { #image.pullSecrets }
 
-List. Default `[]`.
+List of names, such as `[my-registry]`. Default `[]`.
 
-The pull secrets for the operator image. Those for the image of a test belong in the LocustTest, in [`spec.imagePullSecrets`](../api_reference.md#spec.imagePullSecrets).
+The pull secrets for the operator image, as plain names without `name:`. Those for the image of a test belong in the LocustTest, in [`spec.imagePullSecrets`](../api_reference.md#spec.imagePullSecrets).
 
 ### `replicaCount` { #replicaCount }
 

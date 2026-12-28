@@ -147,7 +147,7 @@ kubectl taint nodes node-1 dedicated=load-testing:NoSchedule-
 Taint the nodes to keep other pods away, and label them so that affinity can select them:
 
 ```bash
-kubectl taint nodes node-1 node-2 node-3 dedicated=load-testing:NoSchedule
+kubectl taint nodes node-1 node-2 node-3 dedicated=load-testing:NoSchedule --overwrite
 kubectl label nodes node-1 node-2 node-3 workload-type=load-testing
 ```
 
@@ -232,5 +232,7 @@ kubectl describe pod <pod-name> | grep -A 10 "Events:"
 | `didn't match Pod's node affinity/selector` | No node has the label, or its key or value is spelled differently in the LocustTest | Compare with `kubectl get nodes --show-labels`, and label at least one node |
 | `had taint {dedicated: load-testing}` | The toleration is missing, or its key, value or effect differs from the taint. All of them are case-sensitive | Compare with the taints in `kubectl describe node <node-name>` |
 | `Insufficient cpu`, `Insufficient memory` | The matching nodes are full | Add nodes or reduce the resource requests |
+
+After 2 minutes the test has failed, and its pods can still start and send load once the cause is gone. Delete the LocustTest first, correct the cause, then create it again.
 
 If the pods ignore the settings, they may be turned off for the whole operator. The Helm value `locustPods.affinityInjection` (environment variable `ENABLE_AFFINITY_CR_INJECTION`) controls affinity, and `locustPods.tolerationsInjection` (`ENABLE_TAINT_TOLERATIONS_CR_INJECTION`) controls tolerations. Both are on by default.

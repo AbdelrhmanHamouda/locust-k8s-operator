@@ -102,3 +102,5 @@ kubectl describe pod -l performance-test-name=checkout | grep -A 10 "Events:"
 | `manifest unknown: manifest unknown` | Check the name, the tag and the registry of the image |
 | `Couldn't find key .dockerconfigjson in Secret` | `imagePullSecrets` names a Secret of another type. Use one created with `kubectl create secret docker-registry` |
 | `dial tcp: i/o timeout` | Check that network policies allow egress to the registry: `kubectl get networkpolicies` |
+
+After 2 minutes the test has failed, and its pods can still start and send load once the cause is gone. Delete the LocustTest first, correct the cause, then create it again.

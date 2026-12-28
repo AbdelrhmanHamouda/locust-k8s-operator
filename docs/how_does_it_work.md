@@ -13,13 +13,12 @@ A test is a `LocustTest`, a custom resource. The operator creates the master and
 flowchart LR
     CR[LocustTest] --> MasterJob[Master Job] --> MasterPod[Master pod]
     CR --> Service[Master Service]
-    CR --> WorkerJob[Worker Job] --> WorkerPods[Worker pods 1..N]
-    WorkerPods -->|port 5557| Service --> MasterPod
+    CR --> WorkerJob[Worker Job] --> WorkerPods[Worker pods]
 ```
 
 - **A Job for the master**, with one pod. Unless the test uses OpenTelemetry, the pod has a second container that exports [metrics](metrics_and_dashboards.md) for Prometheus.
 - **A Job for the workers**, with as many pods as `spec.worker.replicas` says.
-- **A Service**, through which the workers reach the master.
+- **A Service**, through which the workers reach the master on port 5557.
 
 The names come from the name of the test: `checkout` gets the Jobs `checkout-master` and `checkout-worker` and the Service `checkout-master`. Dots become dashes, so the tests `team.api` and `team-api` can't exist in the same namespace at the same time. The second one fails with the reason `NameConflict`.
 
@@ -124,7 +123,7 @@ The operator has a webhook that refuses a `LocustTest` with a mistake before it 
 
 The Helm chart runs two replicas. They compete for a Kubernetes Lease, and only the replica that holds it, the leader, handles tests. If its pod crashes or is evicted, the other replica takes over once the Lease has expired, after about 15 seconds. It carries on from the status of the `LocustTest` objects.
 
-Without the chart, the flag `--leader-elect` is off. Turn it on before running more than one replica, or they work against each other.
+The chart, the OLM bundle and the manifests in `config/` set the flag `--leader-elect`. If the operator is started in another way, set it before running more than one replica, or they work against each other.
 
 ## Inside the operator
 

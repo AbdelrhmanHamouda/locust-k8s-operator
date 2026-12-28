@@ -56,7 +56,7 @@ service:
       exporters: [otlp_http]
 ```
 
-The Helm chart can [deploy a collector](../../reference/helm-values.md#opentelemetry-collector-optional), but where it sends the data has to be configured. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:
+The Helm chart can [deploy a collector](../../reference/helm-values.md#opentelemetry-collector-optional), but where it sends the data has to be configured in `otelCollector.config`. Keep the `health_check` extension of the default there, because the probes of the pod need it. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:
 
 ```yaml
 apiVersion: v1

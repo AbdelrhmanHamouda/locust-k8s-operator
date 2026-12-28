@@ -5,7 +5,7 @@ description: Install the Locust Kubernetes Operator and run a first distributed 
 
 # Quick start
 
-From a cluster without the operator to a finished load test in about five minutes. Two Locust workers send requests to a small web server in the cluster, and the test passes if the answers were fast enough.
+This page installs the operator and runs a first load test, which takes about five minutes. Two Locust workers send requests to a small web server in the cluster, and the test passes if the answers were fast enough.
 
 This needs a Kubernetes cluster of version 1.29 or newer (Kind, Minikube, GKE, EKS, AKS or any other), `kubectl` with access to it, and [Helm 3](https://helm.sh/docs/intro/install/).
 
@@ -57,7 +57,7 @@ kubectl expose deployment demo-target --port=80
 kubectl rollout status deployment/demo-target --timeout=2m
 ```
 
-Then start the test in the same namespace, because the short name `demo-target` only works there:
+Then start the test in the same namespace, because the short name `demo-target` only works there. Any namespace will do, so add `-n <namespace>` to all commands from step 3 on to use another one:
 
 ```bash
 kubectl apply -f - <<EOF
