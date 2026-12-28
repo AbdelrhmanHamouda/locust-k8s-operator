@@ -17,6 +17,7 @@ spec:
     targetPort: 0
   publishNotReadyAddresses: true
   selector:
+    locust.io/test-uid: uid-2
     performance-test-pod-name: shop-master
 status:
   loadBalancer: {}

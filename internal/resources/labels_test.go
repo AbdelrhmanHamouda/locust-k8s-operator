@@ -32,16 +32,17 @@ func TestNodeName(t *testing.T) {
 	assert.Equal(t, "a-b-c-test-worker", NodeName("a.b.c.test", Worker))
 }
 
-// The master Service selects its pod by one of these labels, and the pod health check
+// The master Service selects its pod by two of these labels, and the pod health check
 // its pods by another.
 func TestBuildLabels_ProtectsOperatorLabels(t *testing.T) {
 	userLabels := map[string]string{
 		LabelTestName:  "mine",
 		LabelPodName:   "mine",
+		LabelTestUID:   "mine",
 		labelManagedBy: "mine",
 	}
 	lt := &locustv2.LocustTest{
-		ObjectMeta: metav1.ObjectMeta{Name: "my-test"},
+		ObjectMeta: metav1.ObjectMeta{Name: "my-test", UID: "uid-1"},
 		Spec: locustv2.LocustTestSpec{
 			Master: locustv2.MasterSpec{Labels: userLabels},
 			Worker: locustv2.WorkerSpec{Labels: userLabels},
@@ -49,11 +50,15 @@ func TestBuildLabels_ProtectsOperatorLabels(t *testing.T) {
 	}
 
 	for _, mode := range []OperationalMode{Master, Worker} {
-		assert.Equal(t, map[string]string{
+		want := map[string]string{
 			labelApp:       "my-test",
 			LabelTestName:  "my-test",
 			LabelPodName:   NodeName("my-test", mode),
 			labelManagedBy: managedByValue,
-		}, buildLabels(lt, mode))
+		}
+		if mode == Master {
+			want[LabelTestUID] = "uid-1"
+		}
+		assert.Equal(t, want, buildLabels(lt, mode))
 	}
 }

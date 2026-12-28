@@ -1,5 +1,5 @@
 # Sets every field that changes the Jobs or the Service, except the ones in ../otel.
-metadata: {name: team-a.shop, namespace: load, generation: 12}
+metadata: {name: team-a.shop, namespace: load, generation: 12, uid: uid-1}
 spec:
   image: locust:v1
   imagePullPolicy: Always

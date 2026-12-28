@@ -157,7 +157,14 @@ func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.L
 	}
 
 	service := resources.BuildMasterService(lt, r.Config)
-	if obs.problem, err = r.ensureMasterService(ctx, lt, service, obs.master.created && obs.worker.created); obs.problem != nil || err != nil {
+	if job := obs.master.job; job != nil && job.Spec.Template.Labels[resources.LabelTestUID] != string(lt.UID) {
+		// Operators before 2.4 did not set this label on the master pod, but the user could
+		delete(service.Spec.Selector, resources.LabelTestUID)
+	}
+	if obs.worker.job != nil {
+		service.Spec.ClusterIP = resources.MasterIP(obs.worker.job, service.Name)
+	}
+	if service, obs.problem, err = r.ensureMasterService(ctx, lt, service, obs.master.created && obs.worker.created); obs.problem != nil || err != nil {
 		return err
 	}
 	if obs.master.created && obs.worker.created {
@@ -170,7 +177,7 @@ func (r *LocustTestReconciler) createMissing(ctx context.Context, lt *locustv2.L
 		desired  *batchv1.Job
 	}{
 		{&obs.master, master},
-		{&obs.worker, resources.BuildWorkerJob(lt, r.Config, log)},
+		{&obs.worker, resources.BuildWorkerJob(lt, r.Config, service.Spec.ClusterIP, log)},
 	} {
 		if target.observed.created {
 			continue
@@ -222,20 +229,28 @@ func invalidTest(reason string, err error) *problem {
 	}
 }
 
-// ensureMasterService creates the master Service unless the test has one. The
-// Service holds no state, so it is also created again when it was deleted. The
-// test is then already running, and no problem with the Service can fail it.
-func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locustv2.LocustTest, desired *corev1.Service, recreate bool) (*problem, error) {
+// ensureMasterService creates the master Service unless the test has one, and returns
+// it. The only state of the Service is its cluster IP, which the workers know. So it is
+// also created again when it was deleted, if possible with the same IP. The test is
+// then already running, and no problem with the Service can fail it.
+func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locustv2.LocustTest, desired *corev1.Service, recreate bool) (*corev1.Service, *problem, error) {
 	existing := &corev1.Service{}
 	err := r.Get(ctx, client.ObjectKeyFromObject(desired), existing)
 	if client.IgnoreNotFound(err) != nil {
-		return createFailed(kindService, desired.Name, err), fmt.Errorf("failed to get Service %s: %w", desired.Name, err)
+		return nil, createFailed(kindService, desired.Name, err), fmt.Errorf("failed to get Service %s: %w", desired.Name, err)
 	}
 	if err == nil && metav1.IsControlledBy(existing, lt) {
-		return nil, nil
+		return existing, nil, nil
 	}
 
 	service, blocked, err := createOwned(ctx, r, lt, kindService, desired, &corev1.Service{})
+	if blocked != nil && desired.Spec.ClusterIP != "" &&
+		(blocked.reason == locustv2.ReasonResourceInvalid || blocked.reason == locustv2.ReasonResourceForbidden || apierrors.IsBadRequest(err)) {
+		// Another Service can have the IP by now, or a policy does not allow to choose
+		// it. Some webhooks refuse with the code 400.
+		desired.Spec.ClusterIP = ""
+		service, blocked, err = createOwned(ctx, r, lt, kindService, desired, &corev1.Service{})
+	}
 	if blocked != nil && recreate {
 		blocked.permanent = false
 	}
@@ -243,7 +258,7 @@ func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locu
 		r.Recorder.Event(lt, corev1.EventTypeWarning, "ResourceDeleted",
 			fmt.Sprintf("Service %s was deleted and has been created again", desired.Name))
 	}
-	return blocked, err
+	return service, blocked, err
 }
 
 // createOwned creates a resource that belongs to the test. If the name is taken,

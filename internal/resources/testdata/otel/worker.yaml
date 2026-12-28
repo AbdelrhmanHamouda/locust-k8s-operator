@@ -78,6 +78,10 @@ spec:
         - mountPath: /tls
           name: secret-collector-tls
           readOnly: true
+      hostAliases:
+      - hostnames:
+        - shop-master
+        ip: 10.96.0.7
       restartPolicy: Never
       runtimeClassName: default-runtime
       securityContext:

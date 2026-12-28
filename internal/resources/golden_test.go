@@ -87,7 +87,7 @@ func TestBuild_Golden(t *testing.T) {
 		for name, object := range map[string]any{
 			"service.yaml": BuildMasterService(lt, &goldenConfig),
 			"master.yaml":  master,
-			"worker.yaml":  BuildWorkerJob(lt, &goldenConfig, logr.Discard()),
+			"worker.yaml":  BuildWorkerJob(lt, &goldenConfig, "10.96.0.7", logr.Discard()),
 		} {
 			file := filepath.Join(dir, name)
 			t.Run(file, func(t *testing.T) {
