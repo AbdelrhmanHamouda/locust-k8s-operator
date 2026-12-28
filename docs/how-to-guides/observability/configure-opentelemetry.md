@@ -124,7 +124,7 @@ Filter by:
 
 Older versions only export `http.client.duration`, which has no endpoint.
 
-If your collector exports to Prometheus, the label `job` is `<namespace>/<test-name>`. Set `honor_labels: true` in the scrape job for the collector, or Prometheus renames the label to `exported_job`.
+If your collector exports to Prometheus, the label `job` is `<namespace>/<test-name>`. In the scrape job for the collector, set `honor_labels: true`, or Prometheus renames the label to `exported_job`, and `scrape_interval: 15s`, because these queries need two values within a minute.
 
 ```promql
 # Requests per second for each endpoint
@@ -137,10 +137,10 @@ sum(rate(locust_client_duration_seconds_count{job="default/otel-enabled-test", e
 
 #### Percentiles
 
-By default, the first bucket of the histogram ends at 5 seconds, so percentiles of faster requests are wrong. Two settings change that:
+By default, all requests faster than 5 seconds fall into one bucket of the histogram, so their percentiles are wrong. Two settings change that. They need version 0.141 or later of the collector and 3.8 or later of Prometheus:
 
 - In the `extraEnvVars` of the test: `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION: "base2_exponential_bucket_histogram"`
-- In the scrape job for the collector: `scrape_native_histograms: true`, which needs Prometheus 3.8 or later
+- In the scrape job for the collector: `scrape_native_histograms: true`
 
 ```promql
 # 95th percentile for each endpoint, in seconds
