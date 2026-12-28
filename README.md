@@ -18,12 +18,12 @@ For AI agents: [how to run a test](https://abdelrhmanhamouda.github.io/locust-k8
 -----------------------------
 
 [//]: # (Badges)
+[![Latest release][release]][release-url]
 [![CI Pipeline][pipeline-status]][pipeline-status-url]
-[![Security Scan][security-scan]][security-scan-url]
-[![Codacy Badge][code-coverage]][code-coverage-url]
-[![Codacy Badge][code-quality]][code-quality-url]
-[![Documentation][docs]][docs-url]
-[![Docker Pulls][docker-pulls]][docker-url]
+[![Security scan][security-scan]][security-scan-url]
+[![Test coverage][code-coverage]][code-coverage-url]
+[![Artifact Hub][artifact-hub]][artifact-hub-url]
+[![Image pulls][docker-pulls]][docker-url]
 
 ## At a Glance
 
@@ -81,23 +81,25 @@ The project is actively maintained. If you have a request or want to chat, come 
 Open source licensed under Apache-2.0 license (see LICENSE file for details).
 
 [//]: # (Pipeline status badge)
+[//]: # (Release badge)
+[release]: https://img.shields.io/github/v/tag/AbdelrhmanHamouda/locust-k8s-operator?sort=semver&filter=!*-*&label=release&color=62666d
+[release-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases/latest
+
+[//]: # (Artifact Hub badge)
+[artifact-hub]: https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Flocust-k8s-operator
+[artifact-hub-url]: https://artifacthub.io/packages/helm/locust-k8s-operator/locust-k8s-operator
+
 [pipeline-status]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/ci.yaml/badge.svg?branch=master
 [pipeline-status-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/ci.yaml
 
 [//]: # (Security scan badge)
 [security-scan]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/security-scan-scheduled.yaml/badge.svg?branch=master
-[security-scan-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/code-scanning
+[security-scan-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/security-scan-scheduled.yaml
 
 [//]: # (Code coverage badge)
 [code-coverage]: https://app.codacy.com/project/badge/Coverage/70b76e69dbde4a9ebfd36ad5ccf6de78?branch=master
 [code-coverage-url]: https://app.codacy.com/gh/AbdelrhmanHamouda/locust-k8s-operator/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage
 
-[//]: # (Code quality badge)
-[code-quality]: https://app.codacy.com/project/badge/Grade/70b76e69dbde4a9ebfd36ad5ccf6de78?branch=master
-[code-quality-url]: https://app.codacy.com/gh/AbdelrhmanHamouda/locust-k8s-operator/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade
-[//]: # (Documentation badge)
-[docs]: https://img.shields.io/badge/Documentation-gh--pages-62666d
-[docs-url]:https://abdelrhmanhamouda.github.io/locust-k8s-operator/
 [//]: # (Docker badge)
 [docker-url]: https://hub.docker.com/r/lotest/locust-k8s-operator
 [docker-pulls]:https://img.shields.io/docker/pulls/lotest/locust-k8s-operator?style=flat&logo=docker&logoColor=white&label=Image%20Pulls&color=62666d&link=https%3A%2F%2Fhub.docker.com%2Fr%2Flotest%2Flocust-k8s-operator
