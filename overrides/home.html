@@ -156,8 +156,8 @@
     </div>
     <div class="cell">
       <ul class="exit">
-        <li>{{ icon("ok", "ok") }}Succeeded<code>exit 0</code></li>
-        <li>{{ icon("no", "bad") }}Failed<code>exit 1</code></li>
+        <li>{{ icon("ok", "ok") }}<span>Succeeded</span><code>exit 0</code><p>{{ run.message | join(" ") }}</p></li>
+        <li>{{ icon("no", "bad") }}<span>Failed</span><code>exit 1</code><p>{{ page.meta.failed.message }}</p></li>
       </ul>
       <p class="cap">If a limit was missed, the last command fails. The pipeline stops there, and the slow version never reaches production.</p>
     </div>

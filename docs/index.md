@@ -32,6 +32,7 @@ run:
 # The same test against a slow version of the service
 failed:
   answer: 1.2s
+  message: p95 1.2s is above 800ms
 ---
 
 # Locust Kubernetes Operator
