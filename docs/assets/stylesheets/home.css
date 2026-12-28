@@ -145,6 +145,19 @@
 .yml:focus-visible{border-radius:8px}
 .sheet .cl{padding-left:18px}
 
+/* used by */
+.home .used{padding-top:40px}
+.used .wrap{display:grid;grid-template-columns:3fr 7fr;align-items:center;gap:32px}
+.used .wrap::before,.used .wrap::after{content:"";grid-column:1/-1;height:1px;margin:0 0 -10px;background:var(--line)}
+.used .wrap::after{margin:-10px 0 0}
+.home .used h2{font-size:15px;line-height:24px;font-weight:510;letter-spacing:-.009em}
+.used h2 span{font-weight:450}
+.used ul{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+.used a{display:block}
+.used b{display:block;font-size:20px;line-height:28px;font-weight:550;letter-spacing:-.014em;color:var(--mid);transition:color .15s}
+.used a span{font-size:13px;line-height:20px;color:var(--sec)}
+.used a:hover b{color:var(--text)}
+
 /* pipeline */
 .pair{display:grid;grid-template-columns:minmax(700px,3fr) 2fr} /* 700px: no command wraps */
 .cell{min-width:0;padding:22px 20px 24px}
@@ -166,10 +179,6 @@
 .facts h3{font-size:15px;line-height:24px;font-weight:510;letter-spacing:-.009em}
 .facts p{margin:4px 0 12px;color:var(--sec);text-wrap:pretty}
 .facts .more{margin-top:auto;color:var(--text)}
-.facts.three{grid-template-columns:repeat(3,1fr)}
-.add{margin-top:28px;font-size:13px;color:var(--sec)}
-.add a{color:var(--mid);text-decoration:underline;text-decoration-color:var(--wire);text-underline-offset:4px}
-.add a:hover{color:var(--text)}
 
 /* ---------- 1024 ---------- */
 @media (max-width:1180px){
@@ -252,6 +261,12 @@
   .cell .more{margin-left:0}
   .term{font-size:12px;line-height:22px}
   .shell .cap{padding:16px 16px 20px}
+  .home .used{padding-top:32px}
+  .used .wrap{grid-template-columns:minmax(0,1fr);gap:20px}
+  .used .wrap::before,.used .wrap::after{margin:0}
+  .used ul{display:block;margin:-12px 0}
+  .used a{display:flex;align-items:baseline;justify-content:space-between;padding:8px 0}
+  .used b{font-size:17px}
   .facts{display:block;margin-top:32px}
   .facts li{display:grid;grid-template-columns:1fr auto;column-gap:16px;padding:14px 0}
   .facts li:last-child{border-bottom:1px solid var(--line)}
