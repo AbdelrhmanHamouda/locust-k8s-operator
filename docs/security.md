@@ -101,7 +101,7 @@ metadata:
   name: locusttest-creator
   namespace: performance-testing
 rules:
-  # Create and manage LocustTest CRs
+  # Create and delete LocustTests. A test can't be changed, so there is no "patch"
   - apiGroups: ["locust.io"]
     resources: ["locusttests"]
     verbs: ["get", "list", "watch", "create", "delete"]
@@ -138,6 +138,10 @@ subjects:
   - kind: User
     name: jane.doe
     apiGroup: rbac.authorization.k8s.io
+  # For a pipeline: kubectl create serviceaccount load-test-ci -n performance-testing
+  - kind: ServiceAccount
+    name: load-test-ci
+    namespace: performance-testing
 roleRef:
   kind: Role
   name: locusttest-creator

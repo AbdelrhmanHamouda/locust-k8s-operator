@@ -36,7 +36,7 @@ A test goes from `Pending` to `Running`, and ends as `Succeeded` or `Failed`. Se
     Jobs that already exist stay, so that you can read the logs of their pods. The pods may keep running, and could even start their load later. Delete the LocustTest to stop them. See [Failed does not stop the load](../../how_does_it_work.md#failed-does-not-stop-the-load).
 
 !!! note "Grace period"
-    The operator waits 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during image pulls and startup.
+    The operator waits up to 2 minutes after pod creation before it reports pod failures, so that image pulls and startup cause no false alarms. It reports them earlier if the test ends or a worker fails.
 
 ## Check status conditions
 
@@ -110,7 +110,7 @@ kubectl logs job/my-test-worker --max-log-requests=1
 | Phase `Failed`, but the target still gets load | `Failed` does not stop the pods | Delete the LocustTest |
 | `Ready=False` with `NameConflict` | Another test maps to the same resource names, for example `a.b` and `a-b` | Create the test under another name |
 | Phase `Running`, pods stay in `ContainerCreating` | A mounted ConfigMap or Secret is missing | `kubectl describe pod` |
-| Phase `Running` and `PodsHealthy=True`, but there are no pods | A quota on CPU, memory or pods, Pod Security or a `LimitRange` refuses the pods | Read the events of the Jobs: `kubectl describe job my-test-master my-test-worker` |
+| Phase `Running` and `PodsHealthy=True`, but there are no pods | A quota on CPU, memory or pods, Pod Security or a `LimitRange` refuses the pods | Read the events of the Jobs: `kubectl describe job --show-events my-test-master my-test-worker` |
 | `PodsHealthy=False` with `ImagePullError` | Wrong image name or missing imagePullSecret | Check image name in spec, verify secret exists |
 | `PodsHealthy=False` with `ConfigurationError` | Missing ConfigMap or Secret | Verify referenced resources exist: `kubectl get configmap,secret`. Delete the LocustTest, create what is missing, then create the LocustTest again |
 | `Ready=False` with `ThresholdsInvalid` | The test has `thresholds`, but the master has no `-f` argument | Add `-f` to `master.command`, then delete the LocustTest and create it again |

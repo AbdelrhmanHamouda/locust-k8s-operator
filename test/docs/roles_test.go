@@ -61,6 +61,7 @@ kubectl get pods,jobs,services,events
 kubectl auth can-i get pods --subresource=log
 kubectl auth can-i create pods --subresource=portforward
 kubectl auth can-i create pods --subresource=exec`)
+	as("system:serviceaccount:performance-testing:load-test-ci", "kubectl get locusttests")
 	as("viewer", `
 kubectl describe locusttest demo
 kubectl get pods,jobs,events

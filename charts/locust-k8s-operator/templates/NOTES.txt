@@ -12,10 +12,10 @@ Get started:
   kubectl apply -f your-locusttest.yaml
 
   # Watch status
-  kubectl get locusttest -n {{ .Release.Namespace }} -w
+  kubectl get locusttest -n <test-namespace> -w
 
   # Access the Locust web UI (port 8089)
-  kubectl port-forward -n {{ .Release.Namespace }} job/<test-name>-master 8089:8089
+  kubectl port-forward -n <test-namespace> job/<test-name>-master 8089:8089
 {{- if .Values.webhook.enabled }}
 
 Webhook: ENABLED

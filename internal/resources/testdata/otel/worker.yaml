@@ -54,6 +54,8 @@ spec:
           value: service.namespace=load
         - name: OTEL_SERVICE_NAME
           value: shop
+        - name: PYTHONPATH
+          value: /opt/locust/lib
         image: locust:v1
         imagePullPolicy: IfNotPresent
         name: shop-worker

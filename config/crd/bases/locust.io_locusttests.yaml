@@ -2202,8 +2202,10 @@ spec:
                       locustfile(s).
                     type: string
                   libConfigMapRef:
-                    description: LibConfigMapRef is the name of the ConfigMap containing
-                      library files.
+                    description: |-
+                      LibConfigMapRef is the name of the ConfigMap containing library files. The test
+                      script can import them: the operator sets PYTHONPATH to LibMountPath, unless
+                      env.variables has a PYTHONPATH.
                     type: string
                   libMountPath:
                     default: /opt/locust/lib

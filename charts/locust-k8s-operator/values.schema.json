@@ -2,9 +2,39 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/AbdelrhmanHamouda/locust-k8s-operator/charts/locust-k8s-operator/values.schema.json",
   "title": "Locust K8s Operator Helm Values",
-  "description": "Schema for validating Helm values for the Locust K8s Operator chart",
+  "description": "Schema for validating Helm values for the Locust K8s Operator chart. Keys that the chart does not know are refused",
   "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^(enabled|install|create|deploy)$": {
+      "description": "Not used here. For the condition of a chart that has this one as a dependency"
+    },
+    "^(appPort|environmentVariables|livenessProbe|readinessProbe|micronaut)$": {
+      "description": "Settings of the v1 chart without effect. Old values files still have them"
+    }
+  },
   "$defs": {
+    "podResources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requests": {
+          "$ref": "#/$defs/podAmounts"
+        },
+        "limits": {
+          "$ref": "#/$defs/podAmounts"
+        }
+      }
+    },
+    "podAmounts": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "cpu": {},
+        "memory": {},
+        "ephemeralStorage": {}
+      }
+    },
     "monitor": {
       "type": "object",
       "additionalProperties": false,
@@ -52,9 +82,35 @@
     }
   },
   "properties": {
+    "global": {
+      "description": "Values that Helm passes to every chart"
+    },
+    "config": {
+      "type": ["object", "null"],
+      "description": "Deprecated settings of the v1 chart"
+    },
+    "k8s": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "clusterRole": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Watch all namespaces with a ClusterRole, or only the release namespace with a Role"
+            }
+          }
+        },
+        "customResourceDefinition": {
+          "description": "Setting of the v1 chart without effect"
+        }
+      }
+    },
     "image": {
       "type": "object",
       "required": ["repository"],
+      "additionalProperties": false,
       "properties": {
         "repository": {
           "type": "string",
@@ -105,9 +161,11 @@
     },
     "resources": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "limits": {
           "type": "object",
+          "additionalProperties": true,
           "properties": {
             "cpu": {
               "type": "string",
@@ -121,6 +179,7 @@
         },
         "requests": {
           "type": "object",
+          "additionalProperties": true,
           "properties": {
             "cpu": {
               "type": "string",
@@ -131,12 +190,14 @@
               "pattern": "^[0-9]+(Mi|Gi|Ki|M|G|K)?$"
             }
           }
-        }
+        },
+        "claims": {}
       },
       "description": "Resource requests and limits for operator pod"
     },
     "leaderElection": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -146,6 +207,7 @@
     },
     "podDisruptionBudget": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -159,6 +221,7 @@
     },
     "metrics": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -181,6 +244,7 @@
     },
     "webhook": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -193,6 +257,7 @@
         },
         "certManager": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "enabled": {
               "type": "boolean",
@@ -204,17 +269,18 @@
     },
     "locustPods": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "resources": {
-          "type": "object",
+          "$ref": "#/$defs/podResources",
           "description": "Default resources for Locust test pods"
         },
         "masterResources": {
-          "type": "object",
+          "$ref": "#/$defs/podResources",
           "description": "Role-specific resources for master pods"
         },
         "workerResources": {
-          "type": "object",
+          "$ref": "#/$defs/podResources",
           "description": "Role-specific resources for worker pods"
         },
         "affinityInjection": {
@@ -240,6 +306,7 @@
         },
         "metricsExporter": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "image": {
               "type": "string"
@@ -252,6 +319,10 @@
             "pullPolicy": {
               "type": "string",
               "enum": ["Always", "IfNotPresent", "Never"]
+            },
+            "resources": {
+              "$ref": "#/$defs/podResources",
+              "description": "Resources for the metrics exporter"
             },
             "serviceMonitor": {
               "$ref": "#/$defs/monitor",
@@ -267,6 +338,7 @@
     },
     "otelCollector": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -287,11 +359,18 @@
         "config": {
           "type": "string",
           "description": "OTel Collector YAML configuration"
+        },
+        "podSecurityContext": {
+          "description": "Pod-level security context"
+        },
+        "containerSecurityContext": {
+          "description": "Container-level security context"
         }
       }
     },
     "kafka": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -303,6 +382,7 @@
         },
         "security": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "enabled": {
               "type": "boolean"
@@ -312,12 +392,17 @@
             },
             "saslMechanism": {
               "type": "string"
-            }
+            },
+            "jaasConfig": {}
           }
         },
         "credentials": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
+            "secretName": {},
+            "usernameKey": {},
+            "passwordKey": {},
             "useTestNamespaceSecret": {
               "type": "boolean",
               "description": "Let the test pods refer to the Secret in their own namespace"
@@ -328,6 +413,7 @@
     },
     "serviceAccount": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "create": {
           "type": "boolean",

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks the manifests that users install, without a cluster:
 # - Helm chart: the deprecated v1 values (config.*) end up in the operator's env
-#   vars, the new values win over them, and the PodDisruptionBudget covers the
-#   right pods
+#   vars, the new values win over them, unknown keys are refused, and the
+#   PodDisruptionBudget covers the right pods
 # - chart against config/: the same permissions, and the same env in OLM installs
 # - config/: nothing calls a webhook that isn't there
 # Needs helm, kubectl and yq (https://github.com/mikefarah/yq).
@@ -388,6 +388,28 @@ compare_defaults --set kafka.enabled=true,kafka.security.enabled=true
 # one in _helpers.tpl. These two must be empty there as well.
 expect_unset KAFKA_SASL_JAAS_CONFIG KAFKA_USERNAME
 compare_defaults --set kafka.enabled=true,kafka.security.enabled=true,kafka.credentials.secretName=s
+
+# Older Helm versions write "Additional property"
+expect_refused "misspelt key" "dditional propert" --set locustPods.resource.limits.memory=300Mi
+expect_refused "misspelt key at the top" "dditional propert" --set replicas=1
+expect_refused "misspelt key of a limit" "dditional propert" --set locustPods.workerResources.limits.mem=300Mi
+
+test_case "keys of charts around this one, and of the v1 chart, are not refused" -f "$v1_values" -f - <<'EOF'
+global: {imageRegistry: example.com}
+enabled: true
+environmentVariables: []
+livenessProbe: {failureThreshold: 10}
+readinessProbe: {failureThreshold: 10}
+resources: {limits: {ephemeral-storage: 1Gi}}
+EOF
+
+echo "--- every level of values.schema.json that lists its keys says what happens to others"
+open_levels=$(yq '.. | select(tag == "!!map" and has("properties") and (has("additionalProperties") | not)) | path | join(".")' \
+  "$chart/values.schema.json")
+if [ -n "$open_levels" ]; then
+  echo "FAIL: add additionalProperties to: $open_levels"
+  failures=$((failures + 1))
+fi
 
 echo "--- the PodDisruptionBudget covers the operator pods only"
 got=$(helm template test "$chart" --show-only templates/pdb.yaml | sed -n '/^spec:/,$p' | grep -v '^ *#' | tr -s ' \n' ' ')

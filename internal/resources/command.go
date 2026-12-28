@@ -24,6 +24,8 @@ import (
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/locustargs"
 	"github.com/go-logr/logr"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 )
 
 const (
@@ -68,6 +70,13 @@ func appendExtraArgs(args, extraArgs []string, logger logr.Logger) []string {
 			"behavior", "user value takes precedence")
 	}
 	return append(args, extraArgs...)
+}
+
+// StartsLoad reports whether Locust starts the load without anybody using its web UI.
+func StartsLoad(master *batchv1.Job) bool {
+	return slices.ContainsFunc(master.Spec.Template.Spec.Containers, func(c corev1.Container) bool {
+		return slices.Contains(c.Args, flagAutostart) || slices.Contains(c.Args, "--headless")
+	})
 }
 
 // buildMasterCommand constructs the command arguments for the master node.
