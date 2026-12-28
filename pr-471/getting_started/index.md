@@ -10,6 +10,8 @@ Get your first distributed load test running on Kubernetes.
 
 ## 1. Install the operator
 
+If your cluster manages its operators with OLM, [install the bundle](https://abdelrhmanhamouda.github.io/locust-k8s-operator/olm/index.md) instead.
+
 ```bash
 # Add the Helm repository
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
