@@ -85,7 +85,7 @@ The command replaces the whole list, so always give all your settings. OLM then 
 | `METRICS_EXPORTER_IMAGE` | `locustPods.metricsExporter.image` |
 | `KAFKA_BOOTSTRAP_SERVERS` | `kafka.bootstrapServers` |
 
-By default, Locust requests 250m CPU and 128Mi of memory, and its limits are 1 CPU and 1Gi. If you set a limit below that, lower the request too, or the tests fail.
+By default, Locust requests 250m CPU and 128Mi of memory, and its limits are 1 CPU and 1Gi. If you set a limit below the request, lower the request too, or the tests fail.
 
 The [Helm page](helm_deploy.md#locust-pod-configuration) describes the values. The other variables are in [config.go](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/internal/config/config.go).
 
