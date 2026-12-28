@@ -1,3 +1,38 @@
+## 2.4.0-rc.1 (2026-12-28)
+
+### Feat
+
+- **kafka**: let test pods refer to a Secret with the Kafka credentials (#440)
+- **worker**: start workers once the master accepts connections (#431)
+- **release**: sign releases and support release candidates (#424)
+- **monitoring**: add ServiceMonitor and PodMonitor support (#422)
+- **thresholds**: add pass/fail thresholds and test results (#430)
+- **status**: say why a test ended, and count ready workers (#426)
+- **olm**: add OLM bundle for OperatorHub.io and OpenShift (#378)
+
+### Fix
+
+- **otel**: report each test under its own name and namespace (#472)
+- make helper files importable, correct status texts and refuse unknown chart values (#470)
+- say that the master was disrupted when its pod is evicted (#459)
+- make workers that connect two minutes late much rarer (#458)
+- install the conversion webhook completely or not at all (#456)
+- keep only the pods of tests in memory (#446)
+- **chart**: leave the collector out of the disruption budget (#448)
+- **controller**: ignore pods that don't belong to the Jobs of a test (#444)
+- **chart**: make the operator work with a namespaced role (#435)
+- let tests with autostart: false start (#434)
+- **controller**: don't run a load test again when its Jobs are gone (#425)
+- support all Secret names, quoted arguments and v1 Helm values (#423)
+- **security**: build on Go 1.27.5 and update dependencies to clear all CVEs (#421)
+
+### Refactor
+
+- move the names of generated objects out of the API package (#449)
+- move validation out of the API package (#445)
+- let the builders return finished objects (#443)
+- simplify config, resource builders and validation (#439)
+
 ## 2.3.1 (2026-08-30)
 
 ## 2.3.0 (2026-08-08)
