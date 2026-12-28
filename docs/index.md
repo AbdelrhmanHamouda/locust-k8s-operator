@@ -47,12 +47,14 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator --namespace
 
 [Install with Helm](helm_deploy.md) also covers upgrades and webhooks, and [Helm values](reference/helm-values.md) lists all settings. For clusters that manage operators with OLM, see [Install with OLM](olm.md).
 
-An AI agent can do the installation, the test and the report. Give it this prompt:
+An AI agent can do the installation, the test and the report. Give it this prompt, which sends it to [the page for agents](agents.md):
 
 ```text title="Prompt"
-Read https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md
-and follow it to load test a service on Kubernetes. Ask me for the target,
-the load and the limits first.
+Load test a service with the Locust Kubernetes Operator. Read this guide first,
+and stop if you can't open it:
+https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md
+Ask me for the target, the load and the pass/fail limits, and again before you
+install anything. At the end, report the result and delete the test.
 ```
 
 ## Describe a test

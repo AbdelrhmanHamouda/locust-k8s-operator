@@ -8,38 +8,42 @@ description: Everything an AI agent needs to run a Locust load test on Kubernete
 An AI agent with access to a cluster can install the operator, write the test, run it and report the result. Give it this prompt:
 
 ```text title="Prompt"
-Read https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md
-and follow it to load test a service on Kubernetes. Ask me for the target,
-the load and the limits first.
+Load test a service with the Locust Kubernetes Operator. Read this guide first,
+and stop if you can't open it:
+https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md
+Ask me for the target, the load and the pass/fail limits, and again before you
+install anything. At the end, report the result and delete the test.
 ```
 
 The rest of this page is written for the agent. It covers the whole way from the installation to the result, and links to the details.
 
 ## Settle this first
 
-A load test can take down its target, and everything that shares a database or a network with it. Only send load to a system whose owner has agreed to it. Never test production unless the person who gave the task asked for exactly that.
+A load test can take down its target, and everything that shares a database or a network with it. Only send load to a system whose owner has agreed to it. Never test production unless the person who gave the task asked for exactly that. If it isn't clear whether the target is production, ask.
 
-Ask for what the task doesn't say, and don't guess the first two:
+Ask for what the task doesn't say, and don't guess the first two. If nobody can answer, stop:
 
 | Decision | Where it goes | Where to start |
 |----------|---------------|----------------|
 | Target | `--host` in `master.command` | A staging system, or a service in the same cluster |
 | Load | `--users`, `--spawn-rate` and `--run-time` in `master.command` | 10 users for 1 minute, to see that the script works |
-| Limits | `thresholds` | The agreed service level. If there is none, start with generous limits, because only tests with limits report figures, and propose better ones from the result |
+| Requests | The test script | The paths, asked for or read from the repository. `/cart` below is a placeholder. A password belongs [in a Secret](how-to-guides/security/inject-secrets.md) |
+| Pass/fail limits | `thresholds` | The agreed service level. If there is none, start with generous limits, because only tests with limits report figures, and propose better ones from the result |
 | Workers | `worker.replicas` | 2 pods. For more load, [measure what one worker can do](how-to-guides/scaling/scale-workers.md#calculate-worker-count) |
+| Namespace | `--namespace` of each `kubectl` command | The one of the service, if tests are welcome there |
 
-Then check that `kubectl` points to the right cluster, and that the operator is there:
+Then look at the cluster that `kubectl` points to, and whether the operator is there. Name the cluster to the person and let them confirm it:
 
 ```bash
 kubectl config current-context
 kubectl explain locusttest.spec.thresholds
 ```
 
-If the second command knows no `locusttest`, the operator isn't installed. If it only misses the field, the operator is older than 2.4.0 and can't check limits.
+If the second command knows no `locusttest`, the operator isn't installed. If it only misses the field, the operator is older than 2.4.0 and can't check limits. Ask before [upgrading](migration.md) it. If there is no cluster, say so, and don't create one unasked.
 
 ## Install the operator
 
-This adds a custom resource definition and cluster-wide permissions, so ask before doing it in a shared cluster. It needs Kubernetes 1.29 or newer and Helm 3:
+This adds a custom resource definition and cluster-wide permissions, so always ask first. It needs Kubernetes 1.29 or newer and Helm 3:
 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
@@ -102,7 +106,7 @@ kubectl create -f checkout.yaml
 kubectl wait locusttest/checkout --for=condition=TestCompleted --timeout=15m
 ```
 
-`kubectl create` fails if the test exists already, where `kubectl apply` would succeed and change nothing. The timeout has to cover the start of the pods and the run time.
+`kubectl create` fails if the test exists already, where `kubectl apply` would succeed and change nothing. The timeout has to cover the start of the pods and the run time. If commands may not run that long, wait in shorter steps and repeat the last command.
 
 ## Read the result
 
@@ -127,8 +131,11 @@ Save the logs if they are needed, then delete the test. This also deletes its Jo
 kubectl delete locusttest checkout
 ```
 
+Then say what is still there: the ConfigMap, and the operator if it was installed for this.
+
 ## Traps
 
+- **`localhost` is the pod itself.** The target needs an address that the pods can reach, such as `http://<service>.<namespace>`.
 - **The spec is read once.** The operator ignores changes to a test that exists. To change it or to run it again, delete it and create it again.
 - **`TestCompleted` is true for failed tests too.** Always check the phase after `kubectl wait`.
 - **`Failed` doesn't stop the load.** The pods of a failed test can keep sending requests until the LocustTest is deleted.
@@ -143,7 +150,7 @@ kubectl delete locusttest checkout
 - The [JSON schema](api_reference.md#json-schema) finds unknown fields and wrong values without a cluster.
 - [Run in CI](tutorials/ci-cd-integration.md) has a complete script for pipelines.
 
-A small [skill](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/skills/locust-operator/SKILL.md) in the open [Agent Skills](https://agentskills.io/) format sends an agent to this page when a task needs it. Install it into a project with the [`skills`](https://github.com/vercel-labs/skills) command, or copy its folder to where the agent looks for skills:
+For people: a small [skill](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/skills/locust-operator/SKILL.md) in the open [Agent Skills](https://agentskills.io/) format sends an agent to this page when a task needs it. An agent that already reads this page doesn't need it. Install it into a project with the [`skills`](https://github.com/vercel-labs/skills) command, or copy its folder to where the agent looks for skills:
 
 ```bash
 npx skills add AbdelrhmanHamouda/locust-k8s-operator --skill locust-operator

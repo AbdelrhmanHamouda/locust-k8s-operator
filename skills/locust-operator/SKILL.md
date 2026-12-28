@@ -11,6 +11,6 @@ The instructions are in the docs, so that they fit the latest release. Read this
 
 https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md
 
-Only send load to a system whose owner has agreed to it, and never to production unless the user asked for exactly that. If the target or the size of the load isn't clear, ask.
+Only send load to a system whose owner has agreed to it, and never to production unless the user asked for exactly that. If the target or the size of the load isn't clear, ask. Also ask before installing or upgrading the operator.
 
 For anything else, find the page in https://abdelrhmanhamouda.github.io/locust-k8s-operator/llms.txt. If the docs can't be reached, use `kubectl explain locusttest.spec --recursive` for the fields that the installed version has, and say that the docs were not available.
