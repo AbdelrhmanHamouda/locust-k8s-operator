@@ -27,7 +27,7 @@ Jobs that already exist stay, so that you can read the logs of their pods. The p
 
 Grace period
 
-The operator waits 2 minutes after pod creation before reporting pod health failures. This prevents false alarms during image pulls and startup.
+The operator waits up to 2 minutes after pod creation before it reports pod failures, so that image pulls and startup cause no false alarms. It reports them earlier if the test ends or a worker fails.
 
 ## Check status conditions
 
