@@ -68,6 +68,8 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
 ```
 
+The role can't create Secrets. If a test needs one, an admin or [an external store](#external-secrets-integration) has to create it.
+
 This one is enough to watch tests:
 
 ```yaml

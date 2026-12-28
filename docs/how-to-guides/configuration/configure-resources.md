@@ -139,9 +139,15 @@ metadata:
 spec:
   limits:
     - type: Container
-      max:  # Also the limit of a container that has none
+      max:
         cpu: "1"
         memory: 1Gi
+      default:  # The limit of a container that has none
+        cpu: "1"
+        memory: 1Gi
+      defaultRequest:  # The request of a container that has none. Without it, Kubernetes takes the limit
+        cpu: 250m
+        memory: 128Mi
 ---
 apiVersion: v1
 kind: ResourceQuota
@@ -155,3 +161,5 @@ spec:
 ```
 
 Kubernetes refuses pods that exceed one of the two. The test then stays `Running` without them, see [My test is Running, but there are no pods](../../troubleshooting.md#my-test-is-running-but-there-are-no-pods).
+
+Nothing limits how long a test runs. Without `--run-time` in the command of the master, the load only ends when somebody stops it or deletes the test.

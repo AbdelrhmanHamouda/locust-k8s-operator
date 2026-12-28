@@ -176,6 +176,8 @@ String. Required.
 
 The options of Locust, for example `--locustfile /lotest/src/test.py --host https://example.com`. The operator appends what a distributed test needs: `--master`, `--master-port=5557`, `--expect-workers` with the number of workers, `--enable-rebalancing` and `--only-summary`, and by default `--autostart` and `--autoquit 60`.
 
+The length of the test is set with `--run-time`, for example `--run-time 10m`. Without it, the load doesn't end on its own, and neither does the test.
+
 #### Quoting in `command`
 
 The command of the master and that of the workers are split into arguments at whitespace. Put an argument that contains spaces in single or double quotes, for example `--tags "smoke test"` or `--tags="smoke test"`. The quotes are removed.
