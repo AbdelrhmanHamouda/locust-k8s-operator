@@ -329,6 +329,13 @@ func TestReconcile_FailedPodEndsTest(t *testing.T) {
 			wantHealth:    "Container my-test-master exited with code 137 (OOMKilled, out of memory)",
 		},
 		{
+			name:          "child process of the master out of memory",
+			master:        exited(1, "OOMKilled", ""),
+			worker:        stillRunning,
+			wantCompleted: "Locust exited with code 1 (OOMKilled, out of memory)",
+			wantHealth:    "Container my-test-master exited with code 1 (OOMKilled, out of memory)",
+		},
+		{
 			name:          "master and worker",
 			master:        exited(1, "Error", testReason),
 			worker:        exited(3, "Error", ""),

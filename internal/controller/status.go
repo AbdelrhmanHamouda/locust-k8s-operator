@@ -375,7 +375,7 @@ func podsHealthy(obs observation) (status metav1.ConditionStatus, reason, messag
 		return metav1.ConditionFalse, locustv2.ReasonMasterDisrupted, obs.stopped
 	case obs.pods == nil:
 		return "", "", ""
-	case obs.pods.Reason != locustv2.ReasonPodsStarting && obs.masterExit.ownError():
+	case obs.masterExit.ownError():
 		// That is the result of the test, not a failure of the master pod
 		others := slices.DeleteFunc(slices.Clone(obs.pods.FailedPods), func(f PodFailureInfo) bool { return f.Job == obs.master.name })
 		if len(others) == 0 {

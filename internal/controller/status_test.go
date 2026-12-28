@@ -607,6 +607,18 @@ func TestPodsHealthy_LocustFailed(t *testing.T) {
 	assert.Equal(t, "w-1", obs.pods.FailedPods[1].Name)
 }
 
+func TestPodsHealthy_MasterEvicted(t *testing.T) {
+	obs := observation{master: present("m", jobWith(0, batchv1.JobFailed)), worker: present("w", jobWith(1)),
+		masterExit: &containerExit{code: 1, reason: "Error", podFailure: "Evicted"},
+		pods:       &PodHealthStatus{Reason: locustv2.ReasonPodCrashLoop, Message: "code 1", FailedPods: []PodFailureInfo{{Name: "m-1", Job: "m"}}}}
+
+	status, reason, message := podsHealthy(obs)
+
+	assert.Equal(t, metav1.ConditionFalse, status)
+	assert.Equal(t, locustv2.ReasonPodCrashLoop, reason)
+	assert.Equal(t, "code 1", message)
+}
+
 func TestNextStatus_SpecDrifted(t *testing.T) {
 	tests := []struct {
 		name       string
