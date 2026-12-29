@@ -3,7 +3,7 @@ kind: ClusterServiceVersion
 metadata:
   annotations:
     alm-examples: '[]'
-    capabilities: Basic Install
+    capabilities: Seamless Upgrades
     categories: Developer Tools
     description: Run distributed Locust load tests on Kubernetes, declared as a LocustTest
       custom resource.
