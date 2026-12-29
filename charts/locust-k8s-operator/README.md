@@ -2,8 +2,9 @@
 
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/locust-k8s-operator)](https://artifacthub.io/packages/helm/locust-k8s-operator/locust-k8s-operator)
 
-Kubernetes operator for distributed Locust load tests. A test is a `LocustTest` custom resource.
+Runs distributed Locust load tests on Kubernetes. A test is a `LocustTest` custom resource, and the operator creates the master, the workers and the Service for it.
 
+- Pass/fail thresholds for response times and failed requests, so a load test can serve as a quality gate in a pipeline
 - Metrics of the tests for Prometheus, or traces and metrics with OpenTelemetry and an optional collector deployment
 - Two operator replicas with leader election by default
 - An optional conversion webhook that accepts `locust.io/v1` manifests
@@ -46,7 +47,7 @@ cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" 
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The image and the chart package also have build provenance attestations. See [how to verify them](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#verify-the-operator-image-and-chart).
+The image, the chart package and the OLM bundle also have build provenance attestations. See [how to verify them](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#verify-the-operator-image-and-chart).
 
 ## Configuration
 

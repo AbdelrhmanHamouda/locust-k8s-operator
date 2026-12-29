@@ -1,6 +1,6 @@
 apiVersion: v2
 name: locust-k8s-operator
-description: Production-ready Kubernetes operator for distributed Locust load testing with native OpenTelemetry, high availability and v1 manifest support
+description: Run distributed Locust load tests on Kubernetes from a custom resource, with pass/fail thresholds, Prometheus metrics and OpenTelemetry
 icon: https://raw.githubusercontent.com/AbdelrhmanHamouda/locust-k8s-operator/master/docs/assets/images/favicon.png
 
 keywords:
@@ -66,6 +66,9 @@ annotations:
             limits:
               cpu: "1"
               memory: 512Mi
+        thresholds:
+          p95: 500ms
+          failureRatio: "1%"
   artifacthub.io/prerelease: "false"
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/links: |
@@ -85,7 +88,7 @@ annotations:
       url: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues
   artifacthub.io/changes: |
     - kind: added
-      description: Thresholds that let a test pass or fail on its error ratio and response times, with the figures in its status
+      description: Thresholds that let a test pass or fail on its failure ratio and response times, with the figures in its status
     - kind: added
       description: Workers can wait until the master accepts connections
     - kind: added
@@ -93,13 +96,15 @@ annotations:
     - kind: added
       description: Kafka credentials can come from a Secret in the namespace of the test instead of being written into the pod spec
     - kind: added
-      description: The chart as a signed OCI artifact on ghcr.io, and provenance attestations for the operator image
+      description: The chart as a signed OCI artifact on ghcr.io, and provenance attestations for the image, the chart and the OLM bundle
     - kind: changed
       description: A test whose Job is deleted becomes Failed. The operator no longer runs the load a second time
     - kind: changed
       description: The status says why a test failed, and connectedWorkers counts workers that are ready
     - kind: changed
       description: Tests with OpenTelemetry report their own name and namespace instead of the service name locust
+    - kind: changed
+      description: New documentation, ordered by task, with a page for AI agents and a JSON schema for editors
     - kind: changed
       description: Built with Go 1.27.5, the Kubernetes 1.37 client libraries and controller-runtime 0.25.3
     - kind: changed
@@ -110,6 +115,14 @@ annotations:
       description: k8s.clusterRole.enabled=false works. The operator then handles only the tests in its own namespace
     - kind: fixed
       description: Tests with autostart set to false start
+    - kind: fixed
+      description: A test whose master pod is evicted fails instead of being reported as successful
+    - kind: fixed
+      description: Workers of a test that is created again no longer connect to its old master, which delayed the load
+    - kind: fixed
+      description: The OpenTelemetry collector has up to 2 minutes to start, so a slow node no longer restarts it
+    - kind: fixed
+      description: Scraping the operator with metrics.secure=true no longer ends in HTTP 500
     - kind: fixed
       description: A test script can import the files of testFiles.libConfigMapRef
     - kind: fixed
