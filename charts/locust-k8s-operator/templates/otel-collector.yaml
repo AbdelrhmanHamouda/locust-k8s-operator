@@ -58,17 +58,22 @@ spec:
               protocol: TCP
           securityContext:
             {{- toYaml .Values.otelCollector.containerSecurityContext | nindent 12 }}
+          # A busy node can take half a minute to start the collector
+          startupProbe:
+            httpGet:
+              path: /
+              port: 13133
+            periodSeconds: 2
+            failureThreshold: 60
           livenessProbe:
             httpGet:
               path: /
               port: 13133
-            initialDelaySeconds: 5
             periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /
               port: 13133
-            initialDelaySeconds: 5
             periodSeconds: 10
           resources:
             {{- toYaml .Values.otelCollector.resources | nindent 12 }}
