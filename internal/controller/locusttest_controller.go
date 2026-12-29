@@ -117,8 +117,9 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return ctrl.Result{}, nil
 	}
 
-	// Add finalizer on first reconcile if not present
-	if !controllerutil.ContainsFinalizer(locustTest, finalizerName) {
+	// Add finalizer on first reconcile if not present. A test that cannot be decoded
+	// gets no resources, and the webhook would refuse the change.
+	if locustTest.DecodeError == "" && !controllerutil.ContainsFinalizer(locustTest, finalizerName) {
 		if err := r.patchFinalizers(ctx, locustTest, controllerutil.AddFinalizer); err != nil {
 			log.Error(err, "Failed to add finalizer")
 			return ctrl.Result{}, fmt.Errorf("failed to add finalizer: %w", err)

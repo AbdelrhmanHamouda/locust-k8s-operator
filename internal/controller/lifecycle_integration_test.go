@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,6 +46,7 @@ import (
 
 	locustv1 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v1"
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
+	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/resources"
 )
 
 // createJobs matches the requests that create a Job.
@@ -1044,6 +1046,213 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		Expect(jobExists("edited-master")).To(BeFalse())
 		Eventually(eventCount("edited", locustv2.ReasonSpecChanged), timeout, interval).Should(BeEquivalentTo(1))
 		Consistently(func() bool { return jobExists("edited-master") || jobExists("edited-worker") }, settle, interval).Should(BeFalse())
+	})
+
+	Describe("with tests that cannot be decoded", func() {
+		const (
+			notAQuantity = "1e1.5"         // the schema accepts it, but nothing can read it
+			tooSmall     = "1e-2000000000" // it can be read, but that does not end
+		)
+		tooLong := strings.Repeat("1", 200_000) + "k" // it can be read, but that takes long each time
+		// setCPU returns a merge patch for the CPU limit of the workers.
+		setCPU := func(cpu string) client.Patch {
+			return client.RawPatch(types.MergePatchType,
+				fmt.Appendf(nil, `{"spec":{"worker":{"resources":{"limits":{"cpu":%q}}}}}`, cpu))
+		}
+		// stored returns a test as it is stored, without decoding it.
+		stored := func(name string) *unstructured.Unstructured {
+			GinkgoHelper()
+			lt := &unstructured.Unstructured{}
+			lt.SetGroupVersionKind(locustv2.GroupVersion.WithKind(kindLocustTest))
+			Expect(k8sClient.Get(ctx, key(name), lt)).To(Succeed())
+			return lt
+		}
+		// createUnreadable creates a test with this CPU limit and returns its spec.
+		createUnreadable := func(name, cpu string) any {
+			GinkgoHelper()
+			content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(newTest(name))
+			Expect(err).NotTo(HaveOccurred())
+			lt := &unstructured.Unstructured{Object: content}
+			lt.SetGroupVersionKind(locustv2.GroupVersion.WithKind(kindLocustTest))
+			Expect(unstructured.SetNestedField(content, cpu, "spec", "worker", "resources", "limits", "cpu")).To(Succeed())
+			Expect(k8sClient.Create(ctx, lt)).To(Succeed())
+			return stored(name).Object["spec"]
+		}
+		expectRefused := func(name string, spec any) {
+			GinkgoHelper()
+			lt := expectPhase(name, locustv2.PhaseFailed)
+			expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourceInvalid,
+				"The test was not started: spec.worker.resources.limits.cpu: ", msgRunAgain)
+			Eventually(eventCount(name, locustv2.ReasonResourceInvalid), timeout, interval).Should(BeEquivalentTo(1))
+			Expect(jobExists(name + "-master")).To(BeFalse())
+			Expect(jobExists(name + "-worker")).To(BeFalse())
+			// The operator writes nothing but the status
+			Expect(stored(name).Object["spec"]).To(Equal(spec))
+			Expect(lt.Generation).To(BeEquivalentTo(1))
+			Expect(lt.Finalizers).To(BeEmpty())
+		}
+		deleteTest := func(name string) {
+			GinkgoHelper()
+			Expect(k8sClient.Delete(ctx, stored(name))).To(Succeed())
+			Eventually(func() bool {
+				return apierrors.IsNotFound(k8sClient.Get(ctx, key(name), &locustv2.LocustTest{}))
+			}, timeout, interval).Should(BeTrue())
+		}
+
+		It("fails them, and carries on with the others", func() {
+			Expect(k8sClient.Create(ctx, newTest("before"))).To(Succeed())
+			expectPhase("before", locustv2.PhaseRunning)
+
+			notAQuantitySpec := createUnreadable("not-a-quantity", notAQuantity)
+			tooSmallSpec := createUnreadable("too-small", tooSmall)
+			tooLongSpec := createUnreadable("too-long", tooLong)
+			Expect(k8sClient.Create(ctx, newTest("after"))).To(Succeed())
+			expectPhase("after", locustv2.PhaseRunning)
+			expectRefused("not-a-quantity", notAQuantitySpec)
+			expectRefused("too-small", tooSmallSpec)
+			expectRefused("too-long", tooLongSpec)
+			Expect(k8sClient.Get(ctx, key("not-a-quantity"), &locustv1.LocustTest{})).
+				To(MatchError(ContainSubstring("is not a quantity")))
+
+			stopOperator()
+			var whileStoppedSpec any
+			func() {
+				defer startOperator()
+				whileStoppedSpec = createUnreadable("while-stopped", notAQuantity)
+			}()
+			expectRefused("while-stopped", whileStoppedSpec)
+			expectRefused("not-a-quantity", notAQuantitySpec)
+			Expect(k8sClient.Create(ctx, newTest("after-restart"))).To(Succeed())
+			expectPhase("after-restart", locustv2.PhaseRunning)
+			complete("before-master")
+			expectPhase("before", locustv2.PhaseSucceeded)
+
+			for _, name := range []string{"not-a-quantity", "too-small", "too-long", "while-stopped", "after"} {
+				deleteTest(name)
+			}
+		})
+
+		// The API server needs many seconds to refuse the Job of such a test
+		It("does not let huge tests hold up the others", func() {
+			lt := newTest("")
+			lt.Spec.Scheduling = &locustv2.SchedulingConfig{Tolerations: make([]corev1.Toleration, 25_000)}
+			for _, name := range []string{"huge-1", "huge-2", "huge-3"} {
+				huge := lt.DeepCopy()
+				huge.Name = name
+				Expect(k8sClient.Create(ctx, huge)).To(Succeed())
+			}
+			Expect(k8sClient.Create(ctx, newTest("normal"))).To(Succeed())
+			expectPhase("normal", locustv2.PhaseRunning)
+			for _, name := range []string{"huge-1", "huge-2", "huge-3"} {
+				lt := expectPhase(name, locustv2.PhaseFailed)
+				expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourceInvalid, "the spec is too large", msgRunAgain)
+				deleteTest(name)
+			}
+		})
+
+		Describe("because of their status", func() {
+			// damageStatus writes a time that the schema accepts, but Go does not.
+			damageStatus := func(name string) {
+				GinkgoHelper()
+				lt := stored(name)
+				Expect(unstructured.SetNestedField(lt.Object, "2026-01-01t00:00:00z", "status", "startTime")).To(Succeed())
+				Expect(k8sClient.Status().Update(ctx, lt)).To(Succeed())
+				Expect(getTest(Default, name).DecodeError).To(ContainSubstring("parsing time"))
+			}
+
+			It("does not run a finished test again", func() {
+				Expect(k8sClient.Create(ctx, newTest("ended"))).To(Succeed())
+				complete("ended-master")
+				expectPhase("ended", locustv2.PhaseSucceeded)
+				stopOperator()
+				func() {
+					defer startOperator()
+					deleteNow(&batchv1.Job{}, "ended-master")
+					deleteNow(&batchv1.Job{}, "ended-worker")
+					damageStatus("ended")
+				}()
+
+				Expect(k8sClient.Create(ctx, newTest("next"))).To(Succeed())
+				expectPhase("next", locustv2.PhaseRunning)
+				Consistently(func() bool { return jobExists("ended-master") || jobExists("ended-worker") }, settle, interval).Should(BeFalse())
+			})
+
+			It("keeps a running test running", func() {
+				Expect(k8sClient.Create(ctx, newTest("running"))).To(Succeed())
+				expectPhase("running", locustv2.PhaseRunning)
+				master, worker := getJob(Default, "running-master"), getJob(Default, "running-worker")
+				stopOperator()
+				func() {
+					defer startOperator()
+					damageStatus("running")
+				}()
+
+				Eventually(func(g Gomega) {
+					lt := getTest(g, "running")
+					g.Expect(lt.DecodeError).To(BeEmpty()) // the operator wrote a new status
+					g.Expect(lt.Status.Phase).To(Equal(locustv2.PhaseRunning))
+				}, timeout, interval).Should(Succeed())
+				Expect(getJob(Default, "running-master").UID).To(Equal(master.UID))
+				Expect(getJob(Default, "running-worker").UID).To(Equal(worker.UID))
+				complete("running-master")
+				expectPhase("running", locustv2.PhaseSucceeded)
+			})
+		})
+
+		It("keeps a running test running", func() {
+			Expect(k8sClient.Create(ctx, newTest("edited"))).To(Succeed())
+			lt := expectPhase("edited", locustv2.PhaseRunning)
+			master, worker := getJob(Default, "edited-master"), getJob(Default, "edited-worker")
+
+			Expect(k8sClient.Patch(ctx, lt, setCPU(notAQuantity))).To(Succeed())
+			spec := stored("edited").Object["spec"]
+			expectUntouched := func() {
+				GinkgoHelper()
+				Eventually(func(g Gomega) {
+					lt = getTest(g, "edited")
+					g.Expect(lt.Status.ObservedGeneration).To(BeEquivalentTo(2))
+					g.Expect(findCondition(lt.Status.Conditions, locustv2.ConditionTypeSpecDrifted)).NotTo(BeNil())
+				}, timeout, interval).Should(Succeed())
+				Consistently(func(g Gomega) {
+					lt = getTest(g, "edited")
+					g.Expect(lt.Status.Phase).To(Equal(locustv2.PhaseRunning))
+					g.Expect(getJob(g, "edited-master").UID).To(Equal(master.UID))
+					g.Expect(getJob(g, "edited-worker").UID).To(Equal(worker.UID))
+				}, settle, interval).Should(Succeed())
+				expectReady(lt, metav1.ConditionTrue, locustv2.ReasonResourcesCreated)
+				Expect(lt.Status.ExpectedWorkers).To(BeEquivalentTo(2))
+			}
+			expectUntouched()
+			stopOperator()
+			startOperator()
+			expectUntouched()
+
+			complete("edited-master")
+			expectPhase("edited", locustv2.PhaseSucceeded)
+			Expect(stored("edited").Object["spec"]).To(Equal(spec))
+			deleteTest("edited")
+		})
+
+		It("does not create a worker Job without a spec", func() {
+			setQuota("1", "0")
+			Expect(k8sClient.Create(ctx, newTest("half"))).To(Succeed())
+			lt := waitForReason("half", locustv2.ReasonResourceForbidden, `Job "half-worker"`)
+			stopOperator()
+			func() {
+				defer startOperator()
+				// Operators before 2.4 did not record the generation
+				job := getJob(Default, "half-master")
+				delete(job.Annotations, resources.AnnotationGeneration)
+				Expect(k8sClient.Update(ctx, job)).To(Succeed())
+				Expect(k8sClient.Patch(ctx, lt, setCPU(notAQuantity))).To(Succeed())
+				setQuota("2", "1")
+			}()
+
+			lt = expectPhase("half", locustv2.PhaseFailed)
+			expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourceInvalid, "is not a quantity")
+			Expect(jobExists("half-master")).To(BeFalse())
+			Expect(jobExists("half-worker")).To(BeFalse())
+		})
 	})
 
 	It("keeps a test running while its Service cannot be created again", func() {

@@ -297,3 +297,9 @@ func TestConvertFrom_DropsThresholdsAndWorkerStartup(t *testing.T) {
 	assert.Nil(t, again.Spec.Thresholds)
 	assert.Nil(t, again.Spec.Worker.Startup)
 }
+
+// A test whose spec cannot be decoded must not become a v1 test with an empty one.
+func TestConvertFrom_CannotBeDecoded(t *testing.T) {
+	src := &v2.LocustTest{DecodeError: "no spec"}
+	assert.EqualError(t, (&LocustTest{}).ConvertFrom(src), "no spec")
+}

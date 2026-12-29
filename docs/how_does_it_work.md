@@ -130,6 +130,8 @@ kubectl describe job --show-events <test-name>-master <test-name>-worker
 | What happened | What the operator does |
 |---------------|------------------------|
 | The API server rejects a field of a resource as invalid | The test fails with the reason `ResourceInvalid` and the message of the API server. |
+| The operator can't read a value in the LocustTest, for example the CPU limit `1e1.5` | The test fails with the reason `ResourceInvalid` and a message that names the value. |
+| The spec is too large, for example because of more than about 400 environment variables | The test fails with the reason `ResourceInvalid`. Put many variables into a ConfigMap and use [`configMapRefs`](api_reference.md#spec.env.configMapRefs). |
 | A quota on Jobs or Services, an admission policy or missing permissions forbid a resource | The test stays `Pending` with the reason `ResourceForbidden`. The operator tries again at growing intervals, at most about 17 minutes apart. |
 | The request fails for any other reason, for example because an admission webhook is unreachable or refuses without an error code | The test stays `Pending` with the reason `ResourceCreateFailed`. The operator tries again in the same way. |
 | The name of a resource is taken by an earlier `LocustTest` with the same name, or by an object that is being deleted | The test stays `Pending` with the reason `WaitingForDeletion` and starts when the name is free. |

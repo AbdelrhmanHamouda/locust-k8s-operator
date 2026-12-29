@@ -642,6 +642,10 @@ type LocustTest struct {
 
 	Spec   LocustTestSpec   `json:"spec,omitempty"`
 	Status LocustTestStatus `json:"status,omitempty"`
+
+	// DecodeError says why the stored test could not be decoded. The spec is then
+	// empty and must not be used. It is not part of the API, see UnmarshalJSON.
+	DecodeError string `json:"-"`
 }
 
 // +kubebuilder:object:root=true
