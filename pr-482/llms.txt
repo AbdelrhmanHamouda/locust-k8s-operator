@@ -1,0 +1,67 @@
+# Locust Kubernetes Operator
+
+> Kubernetes operator for Locust. Run distributed Locust load tests on Kubernetes as a LocustTest custom resource, installed with Helm and built for CI pipelines.
+
+The Locust Kubernetes Operator runs distributed Locust load tests on Kubernetes. A test is a LocustTest custom resource (locust.io/v2). The operator creates the master and worker Jobs and the master Service, reports the phase (Pending, Running, Succeeded, Failed) and conditions, and keeps the Jobs and pods until the LocustTest is deleted or its TTL expires. A test with thresholds fails if a limit was exceeded. Installed with Helm or OLM. The JSON schema of a LocustTest is at https://abdelrhmanhamouda.github.io/locust-k8s-operator/schemas/locusttest-v2.json
+
+## For AI agents
+
+- [For AI agents](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md>): Everything to install the operator, write a test, run it and read the result, with the known traps
+
+## Get started
+
+- [Home](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/index.md>): What the operator does, how to install it, a test with limits and how to read its result
+- [Quick start](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/index.md>): Five-minute quick start
+- [Install with Helm](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/index.md>): Install, configure, upgrade and uninstall with the Helm chart
+- [Install with OLM](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/olm/index.md>): Installation with the Operator Lifecycle Manager
+- [How it works](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/index.md>): What the operator creates and how it runs a test
+- [Locust on Kubernetes](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/index.md>): How distributed Locust works on Kubernetes, three ways to run it compared, and how many workers a test needs
+
+## Guides
+
+- [Test Kafka](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-kafka/index.md>)
+- [Set CPU and memory](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-resources/index.md>)
+- [Clean up finished tests](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-ttl/index.md>)
+- [Mount volumes](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/mount-volumes/index.md>)
+- [Set pass/fail thresholds](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/set-thresholds/index.md>)
+- [Use a private registry](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/use-private-registry/index.md>)
+- [Overview](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/index.md>)
+- [Send metrics with OpenTelemetry](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/index.md>)
+- [Follow a running test](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/monitor-test-status/index.md>)
+- [Choose the nodes](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/choose-nodes/index.md>)
+- [Scale workers](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/index.md>)
+- [Use a runtime class](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-runtime-class/index.md>)
+- [Harden the pods](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/configure-pod-security/index.md>)
+- [Inject secrets](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/inject-secrets/index.md>)
+- [Try it on a laptop with Kind](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/validate-with-kind/index.md>)
+- [Write a realistic test](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/first-load-test/index.md>): A realistic test with several kinds of requests, and how to keep its results
+- [Run large tests](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/production-deployment/index.md>): Resources, scheduling and observability for larger runs
+
+## Run in CI
+
+- [Run in CI](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/tutorials/ci-cd-integration/index.md>): A shell script for any pipeline, a GitHub Actions workflow, and limits for single endpoints
+
+## Reference
+
+- [LocustTest](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md>): Every field of the LocustTest spec by its path in the YAML, with type, default and limits
+- [Status and conditions](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md>): Phases, conditions and every reason, what each means and what to do about it
+- [LocustTest v1](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/v1/index.md>): Fields of the deprecated version locust.io/v1
+- [Helm values](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/helm-values/index.md>): Every Helm value with its default, and the flags and environment variables of the operator
+- [Metrics](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/metrics_and_dashboards/index.md>): Operator metrics, OpenTelemetry and Locust metrics
+- [Security](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/index.md>): RBAC, pod security, secrets, and how to verify the image and the chart
+- [Upgrade notes](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/migration/index.md>): Upgrade notes for each version, including v1 to v2
+- [Comparison](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/index.md>): Comparison with the k6 operator and plain manifests
+
+## Troubleshooting
+
+- [Troubleshooting](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/troubleshooting/index.md>): What to do when a test stays Pending, has no pods, fails or never ends
+
+## Project
+
+- [Roadmap](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/roadmap/index.md>): What may come next
+- [Contributing](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/contribute/index.md>): How to contribute
+- [Local development](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/local-development/index.md>): Development setup, building and testing the operator
+- [Testing](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/integration-testing/index.md>): Unit, integration and end-to-end tests
+- [Pull requests](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/pull-request-process/index.md>): What to check before opening a pull request
+- [Releasing](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/releasing/index.md>): How maintainers publish a release
+- [Licence](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/license/index.md>): The licence
