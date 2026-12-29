@@ -166,9 +166,10 @@ jobs:
           fi
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
-  # Generated here but uploaded to the chart release in the attach-sboms job
-  # (avoids creating a separate bare-semver release). A separate job from the
-  # one above, so that a Trivy problem doesn't mean building the image again.
+  # Generated here, but uploaded in attach-sboms, after chart-releaser has made
+  # the release. If the release exists before that, chart-releaser skips it, and
+  # the chart is missing. A separate job from the one above, so that a Trivy
+  # problem doesn't mean building the image again.
   #
   # Trivy reads one platform of a multi-arch image, the runner's by default, so
   # the SBOMs describe the linux/amd64 image.
@@ -298,6 +299,9 @@ jobs:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           CR_PRE_RELEASE: ${{ needs.prepare.outputs.prerelease }}
           CR_SKIP_EXISTING: "true"
+          # The release uses the tag that started this run. Without this,
+          # chart-releaser makes a second one, locust-k8s-operator-<version>.
+          CR_RELEASE_NAME_TEMPLATE: "{{ .Version }}"
 
       # chart-releaser can succeed without a usable result: with
       # CR_SKIP_EXISTING it accepts a published release that has no chart
@@ -308,24 +312,24 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
-          release="locust-k8s-operator-${VERSION}"
+          package="locust-k8s-operator-${VERSION}.tgz"
           for attempt in 1 2 3; do
-            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${release}" > "$RUNNER_TEMP/release.json"; then
+            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${VERSION}" > "$RUNNER_TEMP/release.json"; then
               break
             fi
             if [ "$attempt" = 3 ]; then
-              echo "::error::Couldn't read the published release ${release}."
+              echo "::error::Couldn't read the published release ${VERSION}."
               exit 1
             fi
             sleep 5
           done
           jq '{draft, prerelease, assets: [.assets[] | {name, state}]}' "$RUNNER_TEMP/release.json"
-          if ! jq -e --arg prerelease "$PRERELEASE" --arg package "${release}.tgz" '
+          if ! jq -e --arg prerelease "$PRERELEASE" --arg package "$package" '
             (.draft | not)
             and (.prerelease | tostring) == $prerelease
             and any(.assets[]; .name == $package and .state == "uploaded")
           ' "$RUNNER_TEMP/release.json" > /dev/null; then
-            echo "::error::Release ${release} should be published, have prerelease '${PRERELEASE}' and contain ${release}.tgz."
+            echo "::error::Release ${VERSION} should be published, have prerelease '${PRERELEASE}' and contain ${package}."
             exit 1
           fi
 
@@ -333,7 +337,7 @@ jobs:
           git fetch --quiet origin gh-pages
           git show FETCH_HEAD:index.yaml > "$RUNNER_TEMP/index.yaml"
           indexed="$(yq '.entries."locust-k8s-operator"[] | select(.version == strenv(VERSION)) | .digest' "$RUNNER_TEMP/index.yaml")"
-          packaged="$(sha256sum ".cr-release-packages/${release}.tgz" | cut -d ' ' -f 1)"
+          packaged="$(sha256sum ".cr-release-packages/${package}" | cut -d ' ' -f 1)"
           if [ "$indexed" != "$packaged" ]; then
             echo "::error::The chart index on gh-pages has digest '${indexed}' for ${VERSION}, expected '${packaged}'."
             exit 1
@@ -357,7 +361,7 @@ jobs:
       - name: 📦 Attach SBOMs to chart release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: locust-k8s-operator-${{ needs.prepare.outputs.version }}
+          tag_name: ${{ needs.prepare.outputs.version }}
           files: |
             sbom-spdx.json
             sbom-cyclonedx.json
@@ -521,7 +525,7 @@ jobs:
       - name: 📤 Attach bundle to chart release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: locust-k8s-operator-${{ needs.prepare.outputs.version }}
+          tag_name: ${{ needs.prepare.outputs.version }}
           files: locust-k8s-operator-olm-bundle-${{ needs.prepare.outputs.version }}.tar.gz
           fail_on_unmatched_files: true
         env:

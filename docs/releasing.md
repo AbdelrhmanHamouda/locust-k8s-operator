@@ -9,7 +9,7 @@ This page is for maintainers. Pushing a tag runs `.github/workflows/release.yaml
 
 ## Tags
 
-Tags have no leading `v`:
+Tags have no leading `v`. The GitHub release uses the same tag. Up to 2.4.0-rc.1, it had one of its own, such as `locust-k8s-operator-2.3.1`.
 
 | Tag | Meaning |
 |-----|---------|
@@ -125,7 +125,7 @@ Wait until CI on `master` is green for that commit, then push the tag `cz bump` 
 git push origin 2.4.0
 ```
 
-The text of the GitHub release starts as the chart's one-line description. When the run is green, replace it by hand with the release notes. Don't do it earlier, because the later jobs still add files to the release.
+The text of the GitHub release starts as the chart's one-line description. When the run is green, replace it by hand with the release notes, and the title with `v2.4.0`. Don't do it earlier, because the later jobs still add files to the release.
 
 !!! warning "Patching an older line"
     Every stable tag moves the image's `latest` tag, GitHub's "Latest" release and the docs site, even when a newer stable version exists. If you tag `2.4.2` after `2.5.0`, all three go back to 2.4.2 until the next release.
