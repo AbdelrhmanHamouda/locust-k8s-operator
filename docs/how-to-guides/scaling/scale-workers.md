@@ -42,6 +42,29 @@ spec:
 
 With requests of 500m CPU and 512Mi memory per worker, 20 workers need 10 cores and 10Gi of free memory in the cluster. [Set CPU and memory](../configuration/configure-resources.md#resource-sizing-guidelines) has values to start with.
 
+## Get more requests out of each worker { #fasthttpuser }
+
+If the CPU is the limit, change the class of the users before adding workers. Locust's `FastHttpUser` has a faster HTTP client than `HttpUser`. With a test that only sends small requests, one core made about three times as many requests per second. The more the test script does itself, the smaller the difference. Measure one worker again after the change.
+
+```python
+from locust import FastHttpUser, task
+
+class Customer(FastHttpUser):
+    network_timeout = 10  # Seconds. Replaces timeout=10 in each request
+    connection_timeout = 10
+
+    @task
+    def list_products(self):
+        self.client.get("/products")
+```
+
+Most scripts need no other change, but check these points:
+
+- **`timeout` has no effect.** `FastHttpUser` ignores the argument in `self.client.get(..., timeout=10)` without an error, so a server that hangs could pass the test. Set `network_timeout` and `connection_timeout` in the class. The default of both is 60 seconds.
+- **There are no traces.** With [OpenTelemetry](../observability/configure-opentelemetry.md), Locust only creates traces for the requests of `HttpUser`.
+- **Certificates are not checked** unless the class sets `insecure = False`.
+- **It is another client**, not the `requests` library. Scripts that use features of `requests`, such as adapters, have to stay with `HttpUser`.
+
 ## Check that all workers run { #monitor-workers }
 
 ```bash

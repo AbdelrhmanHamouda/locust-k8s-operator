@@ -34,6 +34,8 @@ import (
 
 // Every variable that LoadConfig reads, with a value that no other one has.
 var allVariables = map[string]string{
+	"MAX_CONCURRENT_RECONCILES": "7",
+
 	"JOB_TTL_SECONDS_AFTER_FINISHED": "600",
 
 	"POD_CPU_REQUEST":       "101m",
@@ -96,6 +98,7 @@ func TestLoadConfig_Defaults(t *testing.T) {
 		Limits:   resourceList("1000m", "1024Mi", "50M"),
 	}
 	assert.Equal(t, &OperatorConfig{
+		MaxConcurrentReconciles: 10,
 		TTLSecondsAfterFinished: nil,
 
 		MasterResources: podDefaults,
@@ -130,6 +133,7 @@ func TestLoadConfig_AllVariables(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, &OperatorConfig{
+		MaxConcurrentReconciles: 7,
 		TTLSecondsAfterFinished: ptr.To[int32](600),
 
 		MasterResources: corev1.ResourceRequirements{
@@ -214,6 +218,17 @@ func TestLoadConfig_InvalidQuantities(t *testing.T) {
 
 	assert.Nil(t, cfg)
 	assert.EqualError(t, err, want)
+}
+
+// controller-runtime would silently take 0 or less as 1.
+func TestLoadConfig_MaxConcurrentReconciles(t *testing.T) {
+	for _, value := range []string{"0", "-1"} {
+		t.Setenv("MAX_CONCURRENT_RECONCILES", value)
+		cfg, err := LoadConfig()
+		assert.Nil(t, cfg)
+		assert.EqualError(t, err,
+			"invalid operator configuration: invalid value for MAX_CONCURRENT_RECONCILES: "+value+" is less than 1")
+	}
 }
 
 // The API server would refuse every Job with an invalid name, so the operator does not

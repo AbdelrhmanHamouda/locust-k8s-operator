@@ -31,6 +31,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -191,7 +192,10 @@ func (r *LocustTestReconciler) reconcileTest(ctx context.Context, lt *locustv2.L
 	var pods testPods
 	var podsRequeue time.Duration
 	if obs.master.created {
-		pods = obs.listPods(ctx, r.Client, client.InNamespace(lt.Namespace), client.MatchingLabels{resources.LabelTestName: lt.Name})
+		// Each change of a pod comes here, and a namespace can have thousands of them. So
+		// neither look at those of other tests nor copy any: they are only read.
+		pods = obs.listPods(ctx, r.Client, client.InNamespace(lt.Namespace),
+			client.MatchingFields{podsByTest: lt.Name}, client.UnsafeDisableDeepCopy)
 		r.deletedJobs.addMasterPod(client.ObjectKeyFromObject(lt), obs.master, &pods)
 		if obs.masterStop = pods.masterStop(obs.now); obs.masterStop != nil {
 			obs.stopped = obs.masterStop.why
@@ -297,8 +301,22 @@ var replacedPredicate = predicate.Funcs{
 	},
 }
 
+// podsByTest is the index of the cached pods by the label LabelTestName.
+const podsByTest = "test"
+
+func indexPodByTest(pod client.Object) []string {
+	if test := pod.GetLabels()[resources.LabelTestName]; test != "" {
+		return []string{test}
+	}
+	return nil
+}
+
 // SetupWithManager sets up the controller with the Manager.
 func (r *LocustTestReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	// The manager only starts later, so there is nothing to cancel
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &corev1.Pod{}, podsByTest, indexPodByTest); err != nil {
+		return fmt.Errorf("failed to index the pods by test: %w", err)
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		// Ignore the operator's own status writes. Without this, a server message
 		// that differs on every attempt would bypass the retry backoff.
@@ -332,6 +350,8 @@ func (r *LocustTestReconciler) SetupWithManager(mgr ctrl.Manager) error {
 				},
 			}),
 		).
+		// Two reconciles of the same test never run at the same time
+		WithOptions(controller.Options{MaxConcurrentReconciles: int(r.Config.MaxConcurrentReconciles)}).
 		Named("locusttest").
 		Complete(r)
 }

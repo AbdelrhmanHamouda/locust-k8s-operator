@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	ctrlconfig "sigs.k8s.io/controller-runtime/pkg/config"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
@@ -58,6 +60,9 @@ var (
 
 	// stopOperator stops the operator that startOperator started, and waits for it.
 	stopOperator func()
+
+	// meeting is part of the client of the running operator.
+	meeting *meetingReads
 )
 
 const (
@@ -90,6 +95,52 @@ func (c *laggingPods) List(ctx context.Context, list client.ObjectList, opts ...
 		}
 	}
 	return nil
+}
+
+// meetingNamespace is the namespace of the tests that have to meet.
+const meetingNamespace = "meeting"
+
+// meetingReads is a client whose reads of a Service in meetingNamespace wait until the
+// operator reads another one there at the same time, or give up.
+type meetingReads struct {
+	client.Client
+	mu      sync.Mutex
+	present map[string]bool
+	met     chan struct{} // closed when two have met
+}
+
+func (c *meetingReads) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if _, ok := obj.(*corev1.Service); ok && key.Namespace == meetingNamespace {
+		c.meet(ctx, key.Name)
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
+}
+
+func (c *meetingReads) meet(ctx context.Context, name string) {
+	c.mu.Lock()
+	c.present[name] = true
+	if len(c.present) == 2 && !c.hasMet() {
+		close(c.met)
+	}
+	c.mu.Unlock()
+
+	select {
+	case <-c.met:
+	case <-ctx.Done():
+	case <-time.After(timeout / 4):
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.present, name)
+}
+
+func (c *meetingReads) hasMet() bool {
+	select {
+	case <-c.met:
+		return true
+	default:
+		return false
+	}
 }
 
 func TestControllers(t *testing.T) {
@@ -150,6 +201,11 @@ func startOperator() {
 	webhookOptions := testEnv.WebhookInstallOptions
 	k8sManager, err := ctrl.NewManager(cfg, ctrl.Options{
 		Scheme: scheme.Scheme,
+		// As in cmd/main.go
+		Cache: cache.Options{ByObject: map[client.Object]cache.ByObject{
+			&batchv1.Job{}:    {Transform: TrimForeign},
+			&corev1.Service{}: {Transform: TrimForeign},
+		}},
 		Metrics: metricsserver.Options{
 			BindAddress: "0", // Disable metrics for tests
 		},
@@ -166,8 +222,9 @@ func startOperator() {
 	// Setup reconciler with manager
 	operatorConfig, err := config.LoadConfig()
 	Expect(err).NotTo(HaveOccurred())
+	meeting = &meetingReads{Client: k8sManager.GetClient(), present: map[string]bool{}, met: make(chan struct{})}
 	err = (&LocustTestReconciler{
-		Client:    &laggingPods{Client: k8sManager.GetClient()},
+		Client:    &laggingPods{Client: meeting},
 		APIReader: k8sManager.GetAPIReader(),
 		Scheme:    k8sManager.GetScheme(),
 		Config:    operatorConfig,

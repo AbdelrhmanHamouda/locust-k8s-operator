@@ -58,6 +58,7 @@ func newTestReconciler(objs ...client.Object) (*LocustTestReconciler, *record.Fa
 		WithScheme(scheme).
 		WithObjects(objs...).
 		WithStatusSubresource(&locustv2.LocustTest{}).
+		WithIndex(&corev1.Pod{}, podsByTest, indexPodByTest).
 		Build()
 	recorder := record.NewFakeRecorder(20)
 

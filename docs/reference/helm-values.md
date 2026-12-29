@@ -63,6 +63,12 @@ Integer. Default `2`. At least 1.
 
 The number of operator pods. One of them works, and another one takes over if it fails.
 
+### `maxConcurrentReconciles` { #maxConcurrentReconciles }
+
+Integer. Default `10`. At least 1.
+
+How many LocustTests the operator works on at the same time. To start a test, it sends about ten requests to the API server, one after the other. With `1`, each new test waits for those before it. A higher value starts many tests sooner if they are created together, and sends more requests to the API server at the same time. It makes no difference to a single test or to the load.
+
 ### `nameOverride` { #nameOverride }
 
 String. Default `""`.
@@ -504,6 +510,7 @@ The chart passes most values to the operator as environment variables. Installat
 | `POD_CPU_REQUEST`, `POD_MEM_REQUEST`, `POD_EPHEMERAL_REQUEST`, `POD_CPU_LIMIT`, `POD_MEM_LIMIT`, `POD_EPHEMERAL_LIMIT` | [`locustPods.resources`](#locustPods.resources) |
 | The same names with `MASTER_` in front | [`locustPods.masterResources`](#locustPods.masterResources) |
 | The same names with `WORKER_` in front | [`locustPods.workerResources`](#locustPods.workerResources) |
+| `MAX_CONCURRENT_RECONCILES` | [`maxConcurrentReconciles`](#maxConcurrentReconciles) |
 | `ENABLE_AFFINITY_CR_INJECTION` | [`locustPods.affinityInjection`](#locustPods.affinityInjection) |
 | `ENABLE_TAINT_TOLERATIONS_CR_INJECTION` | [`locustPods.tolerationsInjection`](#locustPods.tolerationsInjection) |
 | `DEFAULT_RUNTIME_CLASS_NAME` | [`locustPods.runtimeClassName`](#locustPods.runtimeClassName) |

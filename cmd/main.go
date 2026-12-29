@@ -30,6 +30,7 @@ import (
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -270,13 +271,18 @@ func applyEnableWebhooksEnv(
 
 // cacheOptions makes the manager watch one namespace, or all of them if watchNamespace
 // is empty. Without the limit it lists every namespace, which a Role can't allow.
-// Of the pods it keeps only those of tests in memory, not all pods of the cluster.
+// Of the pods it keeps only those of tests in memory, not all pods of the cluster. Of
+// Jobs and Services that belong to no test it keeps little more than the name.
 func cacheOptions(watchNamespace string) (cache.Options, error) {
 	testPods, err := labels.Parse(resources.LabelTestName) // the label exists
 	if err != nil {
 		return cache.Options{}, err
 	}
-	opts := cache.Options{ByObject: map[client.Object]cache.ByObject{&corev1.Pod{}: {Label: testPods}}}
+	opts := cache.Options{ByObject: map[client.Object]cache.ByObject{
+		&corev1.Pod{}:     {Label: testPods},
+		&batchv1.Job{}:    {Transform: controller.TrimForeign},
+		&corev1.Service{}: {Transform: controller.TrimForeign},
+	}}
 	if watchNamespace == "" {
 		return opts, nil
 	}
@@ -430,6 +436,7 @@ func registerControllersAndWebhooks(mgr ctrl.Manager, enableWebhooks bool) error
 		return fmt.Errorf("failed to load operator configuration: %w", err)
 	}
 	setupLog.Info("Operator configuration loaded",
+		"maxConcurrentReconciles", cfg.MaxConcurrentReconciles,
 		"ttlSecondsAfterFinished", cfg.TTLSecondsAfterFinished,
 		"metricsExporterImage", cfg.MetricsExporterImage,
 		"affinityInjection", cfg.EnableAffinityCRInjection,

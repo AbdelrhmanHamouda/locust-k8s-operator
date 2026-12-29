@@ -152,6 +152,8 @@ for them, so legacy bootstrap servers or ACL settings turn them on.
 Env vars of the operator: the defaults for the Jobs it creates for a LocustTest.
 */}}
 {{- define "locust-k8s-operator.envVars" -}}
+- name: MAX_CONCURRENT_RECONCILES
+  value: {{ .Values.maxConcurrentReconciles | quote }}
 - name: POD_CPU_REQUEST
   value: {{ include "locust.value" (list . "config.loadGenerationPods.resource.cpuRequest") | quote }}
 - name: POD_MEM_REQUEST

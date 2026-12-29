@@ -194,6 +194,7 @@ expect_exactly < "$tmp/olm-env"
 
 test_case "complete v1 values file" -f "$v1_values"
 expect_exactly <<'EOF'
+MAX_CONCURRENT_RECONCILES=10
 POD_CPU_REQUEST=250m
 POD_MEM_REQUEST=128Mi
 POD_EPHEMERAL_REQUEST=30M
@@ -217,6 +218,7 @@ EOF
 
 test_case "only v1 keys, all changed" -f "$tmp/legacy.yaml"
 expect_exactly <<'EOF'
+MAX_CONCURRENT_RECONCILES=10
 POD_CPU_REQUEST=1
 POD_MEM_REQUEST=1Gi
 POD_EPHEMERAL_REQUEST=1G
@@ -249,6 +251,7 @@ test_case "every new key wins over its v1 key" -f "$tmp/legacy.yaml" -f "$tmp/ne
   --set config.loadGenerationPods.taintTolerations.enableCrInjection=true \
   --set config.loadGenerationPods.kafka.acl.enabled=false
 expect_exactly <<'EOF'
+MAX_CONCURRENT_RECONCILES=10
 POD_CPU_REQUEST=3
 POD_MEM_REQUEST=3Gi
 POD_EPHEMERAL_REQUEST=3G
@@ -308,6 +311,10 @@ test_case "Kafka Secret in the namespace of the test, new keys" -f "$tmp/new.yam
 expect KAFKA_CREDENTIALS_SECRET=new-secret KAFKA_USERNAME_KEY=new-user KAFKA_PASSWORD_KEY=new-pass \
   KAFKA_SASL_JAAS_CONFIG=new-jaas
 expect_unset KAFKA_USERNAME KAFKA_PASSWORD
+
+test_case "number of tests at the same time" --set maxConcurrentReconciles=20
+expect MAX_CONCURRENT_RECONCILES=20
+expect_refused "no test at a time" "maxConcurrentReconciles" --set maxConcurrentReconciles=0
 
 expect_refused "TTL that is not a number" "ttlSecondsAfterFinished" \
   --set locustPods.ttlSecondsAfterFinished=soon

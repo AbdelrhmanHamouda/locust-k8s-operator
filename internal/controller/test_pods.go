@@ -27,7 +27,8 @@ import (
 )
 
 // testPods are the pods of a test at one moment, by the Job that controls them.
-// They include pods that are being deleted.
+// They include pods that are being deleted. They can share memory with the cache, so
+// they must not be changed.
 type testPods struct {
 	master, worker []corev1.Pod
 	masterGone     bool  // master is the last state of a pod that no longer exists

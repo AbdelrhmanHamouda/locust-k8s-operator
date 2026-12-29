@@ -23,6 +23,8 @@ spec:
         # hack/manifests_test.sh checks the two stay the same. Users can override any of these
         # through the Subscription's spec.config.env.
         env:
+        - name: MAX_CONCURRENT_RECONCILES
+          value: "10"
         - name: POD_CPU_REQUEST
           value: 250m
         - name: POD_MEM_REQUEST

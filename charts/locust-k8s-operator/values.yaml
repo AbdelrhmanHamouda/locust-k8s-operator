@@ -17,6 +17,9 @@ resources:
 # -- Replica count (HA default (leader election enabled); set to 1 for single-replica)
 replicaCount: 2
 
+# -- How many LocustTests the operator works on at the same time
+maxConcurrentReconciles: 10
+
 # -- Override the name of the chart
 nameOverride: ""
 

@@ -139,6 +139,11 @@
       "minimum": 1,
       "description": "Number of operator replicas"
     },
+    "maxConcurrentReconciles": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many LocustTests the operator works on at the same time"
+    },
     "nameOverride": {
       "type": "string",
       "description": "Override the chart name"

@@ -1255,6 +1255,37 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		})
 	})
 
+	It("starts a test while another one waits for the API server", func() {
+		namespace = meetingNamespace
+		Expect(k8sClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: namespace}})).To(Succeed())
+		for _, name := range []string{"one", "two"} {
+			Expect(k8sClient.Create(ctx, newTest(name))).To(Succeed())
+		}
+		expectPhase("one", locustv2.PhaseRunning)
+		expectPhase("two", locustv2.PhaseRunning)
+		Expect(meeting.hasMet()).To(BeTrue(), "the operator handled the two tests one after the other")
+	})
+
+	It("leaves alone a Job that has the name of its own", func() {
+		// The cache has little more of it than the name
+		foreign := &batchv1.Job{
+			ObjectMeta: metav1.ObjectMeta{Name: "blocked-master", Namespace: namespace, Labels: map[string]string{"app": "shop"}},
+			Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+				RestartPolicy: corev1.RestartPolicyNever,
+				Containers:    []corev1.Container{{Name: "main", Image: "busybox"}},
+			}}},
+		}
+		Expect(k8sClient.Create(ctx, foreign)).To(Succeed())
+		Expect(k8sClient.Create(ctx, newTest("blocked"))).To(Succeed())
+		lt := waitForReason("blocked", locustv2.ReasonNameConflict, `Job "blocked-master" already exists and has no owner`)
+		Expect(lt.Status.Phase).To(Equal(locustv2.PhaseFailed))
+
+		job := &batchv1.Job{}
+		Expect(k8sClient.Get(ctx, key("blocked-master"), job)).To(Succeed())
+		Expect(job.UID).To(Equal(foreign.UID))
+		Expect(job.Labels).To(HaveKeyWithValue("app", "shop"))
+	})
+
 	It("keeps a test running while its Service cannot be created again", func() {
 		Expect(k8sClient.Create(ctx, newTest("taken"))).To(Succeed())
 		expectPhase("taken", locustv2.PhaseRunning)

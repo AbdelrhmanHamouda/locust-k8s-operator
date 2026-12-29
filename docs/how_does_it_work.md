@@ -169,4 +169,6 @@ The chart, the OLM bundle and the manifests in `config/` set the flag `--leader-
 
 The operator is written in Go with [controller-runtime](https://github.com/kubernetes-sigs/controller-runtime). It looks at a test again when the `LocustTest` is created, changed or deleted, when one of its Jobs completes or fails, and when a container exits or a pod can't be scheduled or started. The pods belong to the Jobs and not to the `LocustTest`, so the operator finds the test of a pod by the label `performance-test-name`.
 
-Two such events can arrive at the same time. If both try to update the status, the operator reads the stored test again and derives the status from it, so a finished test stays finished.
+The operator works on up to 10 tests at the same time, and never twice on the same one. [`maxConcurrentReconciles`](reference/helm-values.md#maxConcurrentReconciles) sets the number. In memory it keeps the tests with their Jobs, Services and pods. Of the other Jobs and Services in the cluster it only keeps the names and owners, and of the other pods nothing.
+
+Two events for a test can arrive at the same time. If both try to update the status, the operator reads the stored test again and derives the status from it, so a finished test stays finished.

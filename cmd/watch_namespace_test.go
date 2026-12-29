@@ -64,10 +64,15 @@ func TestCacheOptions(t *testing.T) {
 func assertOnlyPodsAreFiltered(t *testing.T, opts cache.Options) {
 	t.Helper()
 	assert.Nil(t, opts.DefaultLabelSelector)
-	require.Len(t, opts.ByObject, 1)
+	require.Len(t, opts.ByObject, 3)
 	for obj, byObject := range opts.ByObject {
-		assert.IsType(t, &corev1.Pod{}, obj)
-		assert.Equal(t, "performance-test-name", byObject.Label.String())
+		assert.Nil(t, byObject.Field, "%T", obj)
+		if _, isPod := obj.(*corev1.Pod); isPod {
+			assert.Equal(t, "performance-test-name", byObject.Label.String())
+			continue
+		}
+		assert.Nil(t, byObject.Label, "%T", obj)
+		assert.NotNil(t, byObject.Transform, "%T", obj)
 	}
 }
 

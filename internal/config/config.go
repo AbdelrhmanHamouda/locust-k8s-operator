@@ -31,6 +31,10 @@ import (
 
 // OperatorConfig holds all operator configuration loaded from environment variables.
 type OperatorConfig struct {
+	// MaxConcurrentReconciles is how many tests the operator works on at the same time.
+	// Each step of a test waits for the API server, and so do the tests behind it.
+	MaxConcurrentReconciles int32
+
 	// Job configuration
 	// TTLSecondsAfterFinished specifies how long a Job should exist after completion.
 	// nil means use Kubernetes default (don't set the field).
@@ -90,6 +94,8 @@ func LoadConfig() (*OperatorConfig, error) {
 	})
 
 	cfg := &OperatorConfig{
+		MaxConcurrentReconciles: getEnvInt32("MAX_CONCURRENT_RECONCILES", 10),
+
 		// Job configuration
 		TTLSecondsAfterFinished: getEnvInt32Ptr("JOB_TTL_SECONDS_AFTER_FINISHED"),
 
@@ -124,6 +130,11 @@ func LoadConfig() (*OperatorConfig, error) {
 
 	if err := errors.Join(podErr, masterErr, workerErr, exporterErr); err != nil {
 		return nil, fmt.Errorf("invalid operator configuration: resource validation failed:\n%w", err)
+	}
+
+	if cfg.MaxConcurrentReconciles < 1 {
+		return nil, fmt.Errorf("invalid operator configuration: invalid value for MAX_CONCURRENT_RECONCILES: %d is less than 1",
+			cfg.MaxConcurrentReconciles)
 	}
 
 	// Validate scheduling defaults at startup
