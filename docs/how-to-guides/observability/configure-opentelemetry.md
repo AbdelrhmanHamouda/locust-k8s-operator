@@ -30,6 +30,10 @@ Skip this if the cluster has one. This configuration receives the data over OTLP
 
 ```yaml
 # otel-collector-config.yaml
+extensions:
+  health_check:  # The probes of the chart's collector need it
+    endpoint: 0.0.0.0:13133
+
 receivers:
   otlp:
     protocols:
@@ -41,12 +45,14 @@ receivers:
 exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
+    metric_expiration: 2m  # Or a deleted test seems to run for 5 more minutes
   otlp_http:  # Before version 0.144 of the collector: otlphttp
     endpoint: http://jaeger-collector:4318
     tls:
       insecure: true
 
 service:
+  extensions: [health_check]
   pipelines:
     metrics:
       receivers: [otlp]
@@ -56,7 +62,7 @@ service:
       exporters: [otlp_http]
 ```
 
-The Helm chart can [deploy a collector](../../reference/helm-values.md#opentelemetry-collector-optional), but where it sends the data has to be configured in `otelCollector.config`. Keep the `health_check` extension of the default there, because the probes of the pod need it. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:
+The Helm chart can [deploy a collector](../../reference/helm-values.md#opentelemetry-collector-optional), but where it sends the data has to be configured in `otelCollector.config`. The configuration above fits there as well. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:
 
 ```yaml
 apiVersion: v1
