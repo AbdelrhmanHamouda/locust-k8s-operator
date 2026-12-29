@@ -375,7 +375,7 @@
               "type": "boolean"
             },
             "command": {
-              "description": "Command has the options of Locust for the master, without the word locust, for example \"-f /lotest/src/test.py --host https://example.com --run-time 10m\". Without --run-time or a load shape, the test never ends. The operator appends: --master --master-port=5557 --expect-workers=N\n--enable-rebalancing --only-summary, and unless you turn them off\n--autostart --autoquit 60.",
+              "description": "Command has the options of Locust for the master, without the word locust, for example \"-f /lotest/src/test.py --host https://example.com --run-time 10m\". Without --run-time or a load shape, the test never ends. The operator appends: --master --master-port=5557 --expect-workers=N --enable-rebalancing --only-summary, and unless you turn them off --autostart --autoquit 60.",
               "type": "string"
             },
             "extraArgs": {
