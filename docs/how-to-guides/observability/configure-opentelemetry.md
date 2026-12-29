@@ -62,7 +62,7 @@ service:
       exporters: [otlp_http]
 ```
 
-The Helm chart can [deploy a collector](../../reference/helm-values.md#opentelemetry-collector-optional), but where it sends the data has to be configured in `otelCollector.config`. The configuration above fits there as well. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:
+The Helm chart can [deploy a collector](../../reference/helm-values.md#opentelemetry-collector-optional), but where it sends the data has to be configured in `otelCollector.config`. The configuration above fits there as well. The address of this collector is `http://locust-operator-otel-collector.locust-system:4317`. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:
 
 ```yaml
 apiVersion: v1

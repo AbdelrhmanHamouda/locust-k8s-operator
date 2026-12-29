@@ -34,11 +34,11 @@ failed:
 
 # Locust Kubernetes Operator
 
-Runs distributed Locust load tests on Kubernetes. A test and its limits are described in a `LocustTest` custom resource. The operator creates the Jobs for the master and the workers and the Service between them, follows the test until it's done, and fails it if a limit was missed. That way a load test can serve as a quality gate in a pipeline.
+Runs distributed Locust load tests on Kubernetes. A test and its limits are described in a `LocustTest` custom resource. The operator creates the Jobs for the master and the workers and the Service between them, follows the test until it's done, and fails it if a limit was exceeded. That way a load test can serve as a quality gate in a pipeline.
 
 ## Install
 
-Needs Kubernetes 1.29 or newer and Helm 3. Limits need version 2.4.0 of the operator and Locust 2.11.0.
+Needs Kubernetes 1.29 or newer and Helm 3. Limits need version 2.4.0 or later of the operator and Locust 2.11.0 or later.
 
 ```bash title="Install"
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
@@ -100,7 +100,7 @@ test "$(kubectl get locusttest checkout -o jsonpath='{.status.phase}')" = Succee
 
 `TestCompleted` becomes true for passed and for failed tests, so the last command checks the phase. It exits with 0 if the test passed and with 1 if it failed.
 
-The numbers and the reason are in the status of the `LocustTest`, and stay there after the pods are gone. This is the status of a test that missed a limit:
+The numbers and the reason are in the status of the `LocustTest`, and stay there after the pods are gone. This is the status of a test that exceeded a limit:
 
 ```yaml title="Status of the failed test"
 status:

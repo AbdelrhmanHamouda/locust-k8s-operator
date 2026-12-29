@@ -55,13 +55,15 @@ Kubernetes **1.29 or newer**, and Helm 3.x to install the chart.
 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator
-helm install locust-operator locust-k8s-operator/locust-k8s-operator
+helm install locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system --create-namespace
 ```
 
 Or from the repository:
 
 ```bash
-helm install locust-operator charts/locust-k8s-operator/
+helm install locust-operator charts/locust-k8s-operator/ \
+  --namespace locust-system --create-namespace
 ```
 
 If your cluster manages its operators with OLM, see [Install with OLM](https://abdelrhmanhamouda.github.io/locust-k8s-operator/olm/).

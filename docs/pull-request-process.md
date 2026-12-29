@@ -45,7 +45,7 @@ test: add integration tests for env injection
 
 ### Documentation
 
-- API changes are in `docs/api_reference.md`
+- API changes are in `docs/api_reference.md`, and new reasons in `docs/reference/status.md`
 - New features are in the relevant section of `docs/how-to-guides/`
 - Changes to the Helm chart are in `docs/reference/helm-values.md`
 - Breaking changes are noted in the description of the pull request

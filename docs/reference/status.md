@@ -124,7 +124,7 @@ If the master Service is deleted while the test is running, the operator creates
 
 `PodsHealthy` is `True`. All pods are ready, or none has failed after the 2 minutes. A pod that was never created doesn't count, so see [The test is Running, but there are no pods](../troubleshooting.md#my-test-is-running-but-there-are-no-pods).
 
-In a failed test, the message `Locust ended with an error, see TestCompleted` means that the test failed on the master, for example because of a missed threshold.
+In a failed test, the message `Locust ended with an error, see TestCompleted` means that the test failed on the master, for example because of an exceeded threshold.
 
 ### `SpecChangeIgnored` { #SpecChangeIgnored }
 

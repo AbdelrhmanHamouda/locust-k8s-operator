@@ -21,7 +21,8 @@ Kubernetes operator for distributed Locust load tests. A test is a `LocustTest` 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator
 helm repo update
-helm install my-locust-operator locust-k8s-operator/locust-k8s-operator
+helm install my-locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system --create-namespace
 ```
 
 ### Install from the OCI registry
@@ -30,7 +31,8 @@ From version 2.4.0 on, the same chart package is also on `ghcr.io`:
 
 ```bash
 helm install my-locust-operator \
-  oci://ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator --version 2.4.0
+  oci://ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator --version 2.4.0 \
+  --namespace locust-system --create-namespace
 ```
 
 ### Verify the chart

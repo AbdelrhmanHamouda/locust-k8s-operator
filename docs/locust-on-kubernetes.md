@@ -60,7 +60,7 @@ It suits a Locust installation that stays and that people use through the web UI
 
 ### An operator
 
-An operator is a program in the cluster that manages one kind of object. With the Locust Kubernetes Operator, that object is a `LocustTest`. Apply one, and the operator creates the master, the workers and the Service, reports the progress in the status of the object, and fails the test if a limit was missed. Deleting the `LocustTest` removes what it created.
+An operator is a program in the cluster that manages one kind of object. With the Locust Kubernetes Operator, that object is a `LocustTest`. Apply one, and the operator creates the master, the workers and the Service, reports the progress in the status of the object, and fails the test if a limit was exceeded. Deleting the `LocustTest` removes what it created.
 
 ### At a glance
 

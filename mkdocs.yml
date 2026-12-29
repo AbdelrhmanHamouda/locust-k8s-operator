@@ -70,7 +70,7 @@ plugins:
         operator creates the master and worker Jobs and the master Service,
         reports the phase (Pending, Running, Succeeded, Failed) and conditions,
         and keeps the Jobs and pods until the LocustTest is deleted or its TTL
-        expires. A test with thresholds fails if a limit was missed. Installed
+        expires. A test with thresholds fails if a limit was exceeded. Installed
         with Helm or OLM. The JSON schema of a LocustTest is at
         https://abdelrhmanhamouda.github.io/locust-k8s-operator/schemas/locusttest-v2.json
       sections:

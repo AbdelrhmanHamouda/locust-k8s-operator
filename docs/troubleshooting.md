@@ -97,7 +97,7 @@ kubectl describe pods -l performance-test-name=<test-name>
 - **`FailedMount`**: a ConfigMap or Secret that is mounted as files (`testFiles`, `env.secretMounts`, `volumes`) is missing.
 - **`FailedCreatePodSandBox`**: no runtime for the [RuntimeClass](how-to-guides/scaling/use-runtime-class.md) is installed on the node.
 
-The operator waits 2 minutes after the creation of the pods, then the test fails and `PodsHealthy` names the cause. With `FailedMount` it doesn't. The pods stay in `ContainerCreating` and the test stays `Running`.
+The operator waits 2 minutes after the creation of the pods, then the test fails and `PodsHealthy` names the cause. With `FailedMount`, `FailedCreatePodSandBox` and `InvalidImageName`, a typing error in the name of the image, it doesn't, and the test stays `Running`.
 
 A missing object therefore needs a different fix in each case:
 

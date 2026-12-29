@@ -30,7 +30,9 @@ For **Grafana**, build a dashboard with the [queries below](#locust-metrics-quer
 
 <div id="metrics-exporter-sidecar-non-otel-mode"></div>
 
-The operator adds the exporter `containersol/locust_exporter:v0.5.2` to the master pod. It reads the statistics from Locust's web UI and serves them on port 9646 at `/metrics`. Prometheus can find it in two ways:
+The operator adds the exporter `containersol/locust_exporter:v0.5.2` to the master pod. It reads the statistics from Locust's web UI and serves them on port 9646 at `/metrics`. This image only exists for amd64. On arm64 nodes, [use OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md) or set [another image](reference/helm-values.md#locustPods.metricsExporter.image).
+
+Prometheus can find it in two ways:
 
 - The Service `<test-name>-master` has the port 9646 with the name `prometheus-metrics`, and the labels `app.kubernetes.io/managed-by: locust-k8s-operator`, `locust.io/role: master` and `performance-test-name: <test-name>`.
 - The master pod has the annotations for discovery:

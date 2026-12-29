@@ -151,8 +151,8 @@ If the Service of the master is deleted while the test is running, the operator 
 The operator has a webhook that refuses a `LocustTest` with a mistake before it is stored. It is [off by default](helm_deploy.md#webhook-configuration-optional) in the Helm chart. It checks:
 
 - **The name of the test.** The names of its resources, such as `<name>-worker`, must not be longer than 63 characters, the limit of Kubernetes.
-- **Paths of mounted Secrets.** They must not collide with reserved paths such as `/lotest/src`, where the test files are.
-- **Names of volumes.** Names such as `secret-*` and `locust-lib` are reserved.
+- **Mount paths of Secrets and volumes.** They must not collide with reserved paths such as `/lotest/src`, where the test files are.
+- **Names of volumes.** Names such as `secret-*` and `locust-lib` are reserved, and each entry in `volumeMounts` has to name a volume of the test.
 - **OpenTelemetry.** If it is on, `endpoint` has to be set.
 - **The start of the workers.** The policy has to be known. A timeout has to be above 0 and needs the policy `MasterReady`, which also needs the default port of the master.
 - **Thresholds.** The master needs a `-f` argument that the operator can extend, and the test must not use the [names that thresholds need](how-to-guides/configuration/set-thresholds.md#good-to-know).
