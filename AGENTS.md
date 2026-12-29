@@ -35,7 +35,7 @@ make lint         # golangci-lint
 make ci           # lint and test. Run it before a push
 make manifests    # CRD, RBAC, webhook and docs/schemas, after a change of the API types or markers
 make generate     # DeepCopy code, after a change of the API types
-make test-e2e     # Slow, needs Docker and Kind. It deletes its cluster afterwards
+make test-e2e     # Slow, needs Docker and Kind. It deletes its cluster if the tests pass, otherwise run `make cleanup-test-e2e`
 ```
 
 One package or test, after `make test` or `make setup-envtest` has downloaded the API server:

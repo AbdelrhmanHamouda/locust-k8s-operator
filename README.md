@@ -82,7 +82,6 @@ The project is actively maintained. If you have a request or want to chat, come 
 
 Open source licensed under Apache-2.0 license (see LICENSE file for details).
 
-[//]: # (Pipeline status badge)
 [//]: # (Release badge)
 [release]: https://img.shields.io/github/v/tag/AbdelrhmanHamouda/locust-k8s-operator?sort=semver&filter=!*-*&label=release&color=62666d
 [release-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases/latest
@@ -91,6 +90,7 @@ Open source licensed under Apache-2.0 license (see LICENSE file for details).
 [artifact-hub]: https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Flocust-k8s-operator
 [artifact-hub-url]: https://artifacthub.io/packages/helm/locust-k8s-operator/locust-k8s-operator
 
+[//]: # (Pipeline status badge)
 [pipeline-status]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/ci.yaml/badge.svg?branch=master
 [pipeline-status-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/ci.yaml
 

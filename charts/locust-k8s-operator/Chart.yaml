@@ -120,7 +120,7 @@ annotations:
     - kind: fixed
       description: Workers of a test that is created again no longer connect to its old master, which delayed the load
     - kind: fixed
-      description: The OpenTelemetry collector has up to 2 minutes to start, so a slow node no longer restarts it
+      description: The OpenTelemetry collector has up to 2 minutes to start instead of about 25 seconds
     - kind: fixed
       description: Scraping the operator with metrics.secure=true no longer ends in HTTP 500
     - kind: fixed
