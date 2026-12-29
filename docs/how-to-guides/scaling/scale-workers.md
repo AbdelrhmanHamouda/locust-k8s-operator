@@ -87,7 +87,7 @@ To make the test fail in these cases too, or sooner, set a limit in seconds with
 ```yaml
 spec:
   master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
+    command: "--locustfile /lotest/src/test.py --host https://api.example.com --users 10 --spawn-rate 2 --run-time 5m"
     extraArgs:
       - "--expect-workers-max-wait=300"  # 5 minutes
 ```

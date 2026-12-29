@@ -144,6 +144,8 @@ String. Required. At most 56 characters.
 
 The Jobs, the pods and the Service of the test start with this name. The limit leaves room for `-worker`, because Kubernetes allows 63 characters.
 
+Start the name with a letter. Older versions of Kubernetes refuse a Service whose name starts with a digit, and the test then fails with [`ResourceInvalid`](reference/status.md#ResourceInvalid).
+
 With `kubectl create`, `metadata.generateName` works instead. Kubernetes adds five characters to it, so at most 51 are allowed.
 
 Dots become dashes in these names, so `team.api` and `team-api` can't exist in the same namespace at the same time. The second one fails with [`NameConflict`](reference/status.md#NameConflict).
@@ -229,7 +231,7 @@ Such a test doesn't end by itself. See [The load has stopped, but the test stays
 
 Object. Optional, default `{enabled: true, timeout: 60}`.
 
-Ends Locust some time after the load has stopped, which ends the test. It is ignored if `autostart` is `false`, because Locust only accepts it together with `--autostart`. It still applies if `--autostart` is in `command` or `extraArgs`.
+Ends Locust some time after `--run-time` or the load shape is over, which ends the test. **Stop** in the web UI doesn't trigger it. It is ignored if `autostart` is `false`, because Locust only accepts it together with `--autostart`. It still applies if `--autostart` is in `command` or `extraArgs`.
 
 ### `spec.master.autoquit.enabled` { #spec.master.autoquit.enabled data-toc-label="autoquit.enabled" }
 
@@ -241,7 +243,7 @@ With `false`, Locust keeps running after the load has stopped, and the test stay
 
 Integer. Optional, default `60`. At least 0.
 
-The number of seconds between the end of the load and the end of Locust. The web UI and the metrics stay available for that time, so keep it longer than the [scrape interval of Prometheus](metrics_and_dashboards.md#known-limitations-of-the-exporter). A pipeline that needs neither of them can use a small value.
+The number of seconds between the end of `--run-time` or of the load shape and the end of Locust. The web UI and the metrics stay available for that time, so keep it longer than the [scrape interval of Prometheus](metrics_and_dashboards.md#known-limitations-of-the-exporter). A pipeline that needs neither of them can use a small value.
 
 ### `spec.master.extraArgs` { #spec.master.extraArgs data-toc-label="extraArgs" }
 
