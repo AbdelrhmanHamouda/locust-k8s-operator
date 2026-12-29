@@ -590,7 +590,7 @@
 </ul>
 <p>By default, <code>service.name</code> is the name of the LocustTest and <code>service.namespace</code> its namespace. To change the second one, set it in the attributes, for example <code>OTEL_RESOURCE_ATTRIBUTES: "service.namespace=shop"</code>.</p>
 <h3 id="step-3-deploy-and-verify">Check the variables<a class="headerlink" href="#step-3-deploy-and-verify" title="Link to this section">#</a></h3>
-<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>get<span class="w"> </span>pod<span class="w"> </span>-l<span class="w"> </span>performance-test-name<span class="o">=</span>checkout<span class="w"> </span>-o<span class="w"> </span>yaml<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>OTEL_
+<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>get<span class="w"> </span>pod<span class="w"> </span>-l<span class="w"> </span>performance-test-name<span class="o">=</span>checkout<span class="w"> </span>-o<span class="w"> </span>yaml<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-A1<span class="w"> </span>OTEL_
 </code></pre></div>
 <table>
 <thead>
@@ -659,7 +659,7 @@
 </thead>
 <tbody>
 <tr>
-<td><code>locust.client.duration</code>, from Locust 2.45.0 on</td>
+<td><code>locust.client.duration</code>, from Locust 2.44.2 on</td>
 <td><code>locust_client_duration_seconds</code></td>
 <td><code>name</code> is the endpoint. Each pod reports at most 20 of them, the others together. <code>error_type</code> is only set for failed requests</td>
 </tr>
@@ -763,7 +763,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:07:03 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:18:21 UTC">29 December 2026</span></p>
   
   
   

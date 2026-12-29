@@ -14,7 +14,7 @@ checkout   Pending    5                     2s
 checkout   Running    5                     5s
 checkout   Running    5         3           12s
 checkout   Running    5         5           18s
-checkout   Succeeded  5         5           5m32s
+checkout   Succeeded  5         5           6m25s
 ```
 
 A test goes from `Pending` to `Running`, and ends as `Succeeded` or `Failed`. [Status and conditions](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md>) says what each phase means.

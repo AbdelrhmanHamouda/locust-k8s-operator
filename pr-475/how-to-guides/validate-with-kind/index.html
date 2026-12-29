@@ -364,7 +364,8 @@
   
 
 <p><a href="https://kind.sigs.k8s.io/">Kind</a> runs a Kubernetes cluster in Docker, which is enough for a first test or for checking a change to the operator. This needs Docker, kubectl, Helm 3 and Kind. On macOS, this installs all of them but Docker:</p>
-<div class="language-bash highlight"><pre><span></span><code>brew<span class="w"> </span>install<span class="w"> </span>kubectl<span class="w"> </span>helm<span class="w"> </span>kind
+<div class="language-bash highlight"><pre><span></span><code>brew<span class="w"> </span>install<span class="w"> </span>kubectl<span class="w"> </span>helm@3<span class="w"> </span>kind
+<span class="nb">export</span><span class="w"> </span><span class="nv">PATH</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>brew<span class="w"> </span>--prefix<span class="w"> </span>helm@3<span class="k">)</span><span class="s2">/bin:</span><span class="nv">$PATH</span><span class="s2">"</span>
 </code></pre></div>
 <h2 id="create-the-cluster">Create the cluster<a class="headerlink" href="#create-the-cluster" title="Link to this section">#</a></h2>
 <div class="language-bash highlight"><pre><span></span><code>kind<span class="w"> </span>create<span class="w"> </span>cluster<span class="w"> </span>--name<span class="w"> </span>locust-test
@@ -455,7 +456,7 @@ helm<span class="w"> </span>install<span class="w"> </span>locust-operator<span 
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 20:32:22 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:18:21 UTC">29 December 2026</span></p>
   
   
   

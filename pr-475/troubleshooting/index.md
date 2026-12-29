@@ -151,7 +151,7 @@ The exception is a test whose worker Job can never be created (`NameConflict`, `
 
 ## The load has stopped, but the test stays Running
 
-This is how a test with [`master.autostart: false`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.master.autostart>) or [`master.autoquit.enabled: false`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.master.autoquit.enabled>) behaves. A test without `--run-time` that somebody stops in the web UI does the same. In these cases, **Stop** or a run time that is over only stops the load. The web UI can't quit Locust, so the pods keep their resources.
+This is how a test with [`master.autostart: false`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.master.autostart>) or [`master.autoquit.enabled: false`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.master.autoquit.enabled>) behaves. A test without `--run-time` or a load shape that somebody stops in the web UI does the same. In these cases, **Stop** or a run time that is over only stops the load. The web UI can't quit Locust, so the pods keep their resources.
 
 There are two ways to end the test:
 

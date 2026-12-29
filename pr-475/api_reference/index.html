@@ -1320,7 +1320,7 @@
 <h3 id="spec.master.command"><code>spec.master.command</code><a class="headerlink" href="#spec.master.command" title="Link to this section">#</a></h3>
 <p>String. Required.</p>
 <p>The options of Locust, for example <code>--locustfile /lotest/src/test.py --host https://example.com</code>. The operator appends what a distributed test needs: <code>--master</code>, <code>--master-port=5557</code>, <code>--expect-workers</code> with the number of workers, <code>--enable-rebalancing</code> and <code>--only-summary</code>, and by default <code>--autostart</code> and <code>--autoquit 60</code>.</p>
-<p>The length of the test is set with <code>--run-time</code>, for example <code>--run-time 10m</code>. Without it, the load doesn't end on its own, and neither does the test.</p>
+<p>The length of the test is set with <code>--run-time</code>, for example <code>--run-time 10m</code>. Without it or a load shape, the load doesn't end on its own, and neither does the test.</p>
 <h4 id="quoting-in-command">Quoting in <code>command</code><a class="headerlink" href="#quoting-in-command" title="Link to this section">#</a></h4>
 <p>The command of the master and that of the workers are split into arguments at whitespace. Put an argument that contains spaces in single or double quotes, for example <code>--tags "smoke test"</code> or <code>--tags="smoke test"</code>. The quotes are removed.</p>
 <p>A quote only has this effect at the start of an argument or directly after a <code>=</code>. Anywhere else it is an ordinary character, so <code>don't</code> and <code>{"user":"a"}</code> are passed on unchanged. JSON that contains spaces needs quotes around it: <code>--payload '{"user": "a"}'</code>.</p>
@@ -1349,7 +1349,7 @@
 
 <h3 id="spec.master.autoquit"><code>spec.master.autoquit</code><a class="headerlink" href="#spec.master.autoquit" title="Link to this section">#</a></h3>
 <p>Object. Optional, default <code>{enabled: true, timeout: 60}</code>.</p>
-<p>Ends Locust some time after <code>--run-time</code> or the load shape is over, which ends the test. <strong>Stop</strong> in the web UI doesn't trigger it. It is ignored if <code>autostart</code> is <code>false</code>, because Locust only accepts it together with <code>--autostart</code>. It still applies if <code>--autostart</code> is in <code>command</code> or <code>extraArgs</code>.</p>
+<p>Ends Locust some time after <code>--run-time</code> or the load shape is over, which ends the test. <strong>Stop</strong> in the web UI doesn't trigger it, except in a test with a load shape. It is ignored if <code>autostart</code> is <code>false</code>, because Locust only accepts it together with <code>--autostart</code>. It still applies if <code>--autostart</code> is in <code>command</code> or <code>extraArgs</code>.</p>
 <h3 id="spec.master.autoquit.enabled"><code>spec.master.autoquit.enabled</code><a class="headerlink" href="#spec.master.autoquit.enabled" title="Link to this section">#</a></h3>
 <p>Boolean. Optional, default <code>true</code>.</p>
 <p>With <code>false</code>, Locust keeps running after the load has stopped, and the test stays <code>Running</code>.</p>
@@ -1572,7 +1572,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:07:03 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:18:21 UTC">29 December 2026</span></p>
   
   
   
