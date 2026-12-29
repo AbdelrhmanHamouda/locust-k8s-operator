@@ -409,6 +409,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-olm-bundle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The OLM bundle
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-chart-on-ghcrio" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -705,7 +716,8 @@ kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> <
 <div id="image-security"></div>
 
 <h2 id="verify-the-operator-image-and-chart">Verify the operator image and chart<a class="headerlink" href="#verify-the-operator-image-and-chart" title="Link to this section">#</a></h2>
-<p>From version 2.4.0 on, it is possible to check that the release workflow of this repository built the operator image and the Helm chart for the tag of that version. Older versions have no attestations or signatures. Each GitHub release also has SBOMs of the linux/amd64 image, in the SPDX and CycloneDX formats.</p>
+<p>From version 2.4.0 on, it is possible to check that the release workflow of this repository built the operator image, the Helm chart and the OLM bundle for the tag of that version. Older versions have no attestations or signatures. Each GitHub release also has SBOMs of the linux/amd64 image, in the SPDX and CycloneDX formats.</p>
+<p>The image, the chart package and the bundle have signed <a href="https://slsa.dev/">SLSA</a> provenance and meet SLSA Build Level 2, by our own assessment.</p>
 <table>
 <thead>
 <tr>
@@ -722,6 +734,11 @@ kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> <
 </tr>
 <tr>
 <td>Chart package (<code>.tgz</code>)</td>
+<td>Build provenance attestation</td>
+<td>GitHub CLI</td>
+</tr>
+<tr>
+<td>OLM bundle (<code>.tar.gz</code>)</td>
 <td>Build provenance attestation</td>
 <td>GitHub CLI</td>
 </tr>
@@ -759,6 +776,15 @@ gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="
 <span class="w">  </span>--cert-identity<span class="w"> </span><span class="s2">"</span><span class="nv">$IDENTITY</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--cert-oidc-issuer<span class="w"> </span><span class="s2">"</span><span class="nv">$ISSUER</span><span class="s2">"</span>
 </code></pre></div>
+<h3 id="the-olm-bundle">The OLM bundle<a class="headerlink" href="#the-olm-bundle" title="Link to this section">#</a></h3>
+<p>The bundle is a file of the GitHub release:</p>
+<div class="language-bash highlight"><pre><span></span><code>gh<span class="w"> </span>release<span class="w"> </span>download<span class="w"> </span><span class="s2">"locust-k8s-operator-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span>--pattern<span class="w"> </span><span class="s1">'*olm-bundle*'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--repo<span class="w"> </span>AbdelrhmanHamouda/locust-k8s-operator
+gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span><span class="s2">"locust-k8s-operator-olm-bundle-</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">.tar.gz"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--repo<span class="w"> </span>AbdelrhmanHamouda/locust-k8s-operator<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cert-identity<span class="w"> </span><span class="s2">"</span><span class="nv">$IDENTITY</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cert-oidc-issuer<span class="w"> </span><span class="s2">"</span><span class="nv">$ISSUER</span><span class="s2">"</span>
+</code></pre></div>
 <h3 id="the-chart-on-ghcrio">The chart on <code>ghcr.io</code><a class="headerlink" href="#the-chart-on-ghcrio" title="Link to this section">#</a></h3>
 <div class="language-bash highlight"><pre><span></span><code>cosign<span class="w"> </span>verify<span class="w"> </span><span class="s2">"ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--certificate-identity<span class="w"> </span><span class="s2">"</span><span class="nv">$IDENTITY</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
@@ -768,7 +794,7 @@ gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 21:50:26 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 00:17:45 UTC">29 December 2026</span></p>
   
   
   

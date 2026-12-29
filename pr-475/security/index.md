@@ -238,12 +238,15 @@ The workers connect to the master on port 5557. The web UI of the master is on p
 
 ## Verify the operator image and chart
 
-From version 2.4.0 on, it is possible to check that the release workflow of this repository built the operator image and the Helm chart for the tag of that version. Older versions have no attestations or signatures. Each GitHub release also has SBOMs of the linux/amd64 image, in the SPDX and CycloneDX formats.
+From version 2.4.0 on, it is possible to check that the release workflow of this repository built the operator image, the Helm chart and the OLM bundle for the tag of that version. Older versions have no attestations or signatures. Each GitHub release also has SBOMs of the linux/amd64 image, in the SPDX and CycloneDX formats.
+
+The image, the chart package and the bundle have signed [SLSA](<https://slsa.dev/>) provenance and meet SLSA Build Level 2, by our own assessment.
 
 | Artifact | What to check | Tool |
 | --- | --- | --- |
 | Image on Docker Hub | Build provenance attestation | [GitHub CLI](<https://cli.github.com/>) |
 | Chart package (`.tgz`) | Build provenance attestation | GitHub CLI |
+| OLM bundle (`.tar.gz`) | Build provenance attestation | GitHub CLI |
 | Chart on `ghcr.io` | Signature | [cosign](<https://docs.sigstore.dev/cosign/system_config/installation/>) 3.x |
 
 There is no public key to download. The certificate behind each signature names the workflow file and the tag it ran for, and the commands below check both. Each command exits with an error if the check fails.
@@ -284,6 +287,19 @@ This works for a package from the Helm repository or from `ghcr.io`, because it 
 ```bash
 helm pull locust-k8s-operator/locust-k8s-operator --version "$VERSION"
 gh attestation verify "locust-k8s-operator-${VERSION}.tgz" \
+  --repo AbdelrhmanHamouda/locust-k8s-operator \
+  --cert-identity "$IDENTITY" \
+  --cert-oidc-issuer "$ISSUER"
+```
+
+### The OLM bundle
+
+The bundle is a file of the GitHub release:
+
+```bash
+gh release download "locust-k8s-operator-${VERSION}" --pattern '*olm-bundle*' \
+  --repo AbdelrhmanHamouda/locust-k8s-operator
+gh attestation verify "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz" \
   --repo AbdelrhmanHamouda/locust-k8s-operator \
   --cert-identity "$IDENTITY" \
   --cert-oidc-issuer "$ISSUER"
