@@ -131,6 +131,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # A release is built from its own downloads only
 
       - name: 🔧 Setup ko
         uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
@@ -187,6 +188,7 @@ jobs:
           image-ref: ${{ env.IMAGE }}
           format: spdx-json
           output: sbom-spdx.json
+          cache: 'false'
 
       - name: 📋 Generate SBOM (CycloneDX format)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -194,6 +196,7 @@ jobs:
           image-ref: ${{ env.IMAGE }}
           format: cyclonedx
           output: sbom-cyclonedx.json
+          cache: 'false'
 
       - name: 📤 Stash SBOMs for chart release job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -489,6 +492,8 @@ jobs:
     needs: [prepare, publish-image, helm-chart-release, olm-e2e]
     permissions:
       contents: write
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       CHANNEL: ${{ needs.prepare.outputs.olm_channel }}
@@ -500,12 +505,18 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # A release is built from its own downloads only
 
       - name: 🛠️ Generate and validate bundle
         run: make bundle VERSION="$VERSION" CHANNELS="$CHANNEL"
 
       - name: 📦 Package bundle
-        run: tar -czf "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz" bundle bundle.Dockerfile
+        id: package
+        run: |
+          file="locust-k8s-operator-olm-bundle-${VERSION}.tar.gz"
+          tar -czf "$file" bundle bundle.Dockerfile
+          sum="$(sha256sum "$file")"
+          echo "digest=sha256:${sum%% *}" >> "$GITHUB_OUTPUT"
 
       - name: 📤 Attach bundle to chart release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
@@ -515,6 +526,21 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  attest-olm-bundle:
+    name: 🔏 Attest OLM bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [prepare, olm-bundle]
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: 🔏 Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: locust-k8s-operator-olm-bundle-${{ needs.prepare.outputs.version }}.tar.gz
+          subject-digest: ${{ needs.olm-bundle.outputs.digest }}
 
   # ============================================
   # "latest" image tag
