@@ -1,6 +1,6 @@
 # Releasing
 
-This page is for maintainers. Pushing a tag runs `.github/workflows/release.yaml`, which publishes everything. The only thing left to do by hand is the text of the GitHub release.
+This page is for maintainers. Pushing a tag runs `.github/workflows/release.yaml`, which publishes everything. Two things are left to do by hand: the text of the GitHub release, and [the submission to OperatorHub](<#submit-the-bundle-to-operatorhub>).
 
 ## Tags
 
@@ -127,6 +127,17 @@ The text of the GitHub release starts as the chart's one-line description. When 
 > **Patching an older line**
 >
 > Every stable tag moves the image's `latest` tag, GitHub's "Latest" release and the docs site, even when a newer stable version exists. If you tag `2.4.2` after `2.5.0`, all three go back to 2.4.2 until the next release.
+
+## Submit the bundle to OperatorHub
+
+When the run is green, `hack/operatorhub.sh` opens a pull request with the OLM bundle in the catalogue of [OperatorHub.io](<https://github.com/k8s-operatorhub/community-operators>) and in [the one of OpenShift](<https://github.com/redhat-openshift-ecosystem/community-operators-prod>). Without `--submit` it only shows what it would send, which works for a candidate too:
+
+```bash
+hack/operatorhub.sh 2.4.0
+hack/operatorhub.sh 2.4.0 --submit
+```
+
+Not every version has to be submitted, because the catalogues allow gaps between versions. Always submit a version with a security fix. If the script stops halfway, run it again.
 
 ## When a job fails
 

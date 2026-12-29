@@ -328,6 +328,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#submit-the-bundle-to-operatorhub" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Submit the bundle to OperatorHub
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-a-job-fails" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -416,11 +427,11 @@
   
     <details class="contents">
       <summary>On this page</summary>
-      <ul><li><a href="#tags">Tags</a></li><li><a href="#what-gets-published">What gets published</a></li><li><a href="#before-the-first-candidate">Before the first candidate</a></li><li><a href="#cut-a-release-candidate">Cut a release candidate</a></li><li><a href="#merge-pull-requests-with-the-release-in-mind">Merge pull requests with the release in mind</a></li><li><a href="#cut-a-stable-release">Cut a stable release</a></li><li><a href="#when-a-job-fails">When a job fails</a></li><li><a href="#one-time-set-up-for-the-oci-chart">One-time set-up for the OCI chart</a></li></ul>
+      <ul><li><a href="#tags">Tags</a></li><li><a href="#what-gets-published">What gets published</a></li><li><a href="#before-the-first-candidate">Before the first candidate</a></li><li><a href="#cut-a-release-candidate">Cut a release candidate</a></li><li><a href="#merge-pull-requests-with-the-release-in-mind">Merge pull requests with the release in mind</a></li><li><a href="#cut-a-stable-release">Cut a stable release</a></li><li><a href="#submit-the-bundle-to-operatorhub">Submit the bundle to OperatorHub</a></li><li><a href="#when-a-job-fails">When a job fails</a></li><li><a href="#one-time-set-up-for-the-oci-chart">One-time set-up for the OCI chart</a></li></ul>
     </details>
   
 
-<p>This page is for maintainers. Pushing a tag runs <code>.github/workflows/release.yaml</code>, which publishes everything. The only thing left to do by hand is the text of the GitHub release.</p>
+<p>This page is for maintainers. Pushing a tag runs <code>.github/workflows/release.yaml</code>, which publishes everything. Two things are left to do by hand: the text of the GitHub release, and <a href="#submit-the-bundle-to-operatorhub">the submission to OperatorHub</a>.</p>
 <h2 id="tags">Tags<a class="headerlink" href="#tags" title="Link to this section">#</a></h2>
 <p>Tags have no leading <code>v</code>:</p>
 <table>
@@ -574,6 +585,12 @@ git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </
 <p class="admonition-title">Patching an older line</p>
 <p>Every stable tag moves the image's <code>latest</code> tag, GitHub's "Latest" release and the docs site, even when a newer stable version exists. If you tag <code>2.4.2</code> after <code>2.5.0</code>, all three go back to 2.4.2 until the next release.</p>
 </div>
+<h2 id="submit-the-bundle-to-operatorhub">Submit the bundle to OperatorHub<a class="headerlink" href="#submit-the-bundle-to-operatorhub" title="Link to this section">#</a></h2>
+<p>When the run is green, <code>hack/operatorhub.sh</code> opens a pull request with the OLM bundle in the catalogue of <a href="https://github.com/k8s-operatorhub/community-operators">OperatorHub.io</a> and in <a href="https://github.com/redhat-openshift-ecosystem/community-operators-prod">the one of OpenShift</a>. Without <code>--submit</code> it only shows what it would send, which works for a candidate too:</p>
+<div class="language-bash highlight"><pre><span></span><code>hack/operatorhub.sh<span class="w"> </span><span class="m">2</span>.4.0
+hack/operatorhub.sh<span class="w"> </span><span class="m">2</span>.4.0<span class="w"> </span>--submit
+</code></pre></div>
+<p>Not every version has to be submitted, because the catalogues allow gaps between versions. Always submit a version with a security fix. If the script stops halfway, run it again.</p>
 <h2 id="when-a-job-fails">When a job fails<a class="headerlink" href="#when-a-job-fails" title="Link to this section">#</a></h2>
 <p>Use <strong>Re-run failed jobs</strong>. It works for every job, and the jobs that were waiting for the failed one run too. The chart is packaged once, in <code>prepare</code>, and the later jobs publish and sign that same file, so do it within 30 days, before the file expires.</p>
 <p><strong>Re-run all jobs</strong> is refused by <code>prepare</code> once the image or the GitHub release exists. It would build a new image under a version that people may already use. Moving the tag to another commit is refused for the same reason.</p>
@@ -630,7 +647,7 @@ oras<span class="w"> </span>push<span class="w"> </span><span class="se">\</span
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:25:47 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 12:12:02 UTC">29 December 2026</span></p>
   
   
   
