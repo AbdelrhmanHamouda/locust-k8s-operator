@@ -1,0 +1,1676 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Every field of the LocustTest resource (locust.io&#x2f;v2) by its path in the YAML, with type, default, limits and a complete example.">
+      
+      
+        <meta name="author" content="Abdelrhman Hamouda">
+      
+      
+        <link rel="canonical" href="https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/">
+      
+      
+      
+        <link rel="describedby" href="../llms.txt">
+        
+          <link rel="alternate" type="text/markdown" href="./index.md">
+        
+      
+      
+        <link rel="prev" href="../tutorials/ci-cd-integration/">
+      
+      
+        <link rel="next" href="../reference/status/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.svg">
+      <meta name="generator" content="zensical-0.1.8">
+    
+    
+      
+        <title>LocustTest - Locust Kubernetes Operator</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.537d608f.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+  
+      
+    
+  <script>try{localStorage.length;sessionStorage.length}catch(e){(function(){
+    var kept={getItem:function(k){return /__consent$/.test(k)?"{}":k in this?this[k]:null},setItem:function(k,v){this[k]=v}};
+    ["localStorage","sessionStorage"].forEach(function(n){Object.defineProperty(window,n,{value:kept})});
+  })()}</script>
+
+    
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/site.css">
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+    
+    
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Locust Kubernetes Operator">
+  <meta property="og:title" content="LocustTest - Locust Kubernetes Operator">
+  <meta property="og:description" content="Every field of the LocustTest resource (locust.io&#x2f;v2) by its path in the YAML, with type, default, limits and a complete example.">
+  <meta property="og:url" content="https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/">
+  <meta property="og:image" content="https://abdelrhmanhamouda.github.io/locust-k8s-operator/assets/images/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Locust Operator: run Locust load tests on Kubernetes">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="LocustTest - Locust Kubernetes Operator">
+  <meta name="twitter:description" content="Every field of the LocustTest resource (locust.io&#x2f;v2) by its path in the YAML, with type, default, limits and a complete example.">
+  <meta name="twitter:image" content="https://abdelrhmanhamouda.github.io/locust-k8s-operator/assets/images/og.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/images/favicon-32.png">
+  <link rel="preload" href="../assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <script>(function(d){d.classList.replace("no-js","js");try{var p=__md_get("__palette");if(p&&p.color)d.dataset.scheme=p.color.scheme}catch(e){}})(document.documentElement)</script>
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+<header class="md-header" data-md-component="header">
+  <form data-md-component="palette" hidden>
+    
+      <input type="radio" name="__palette" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom">
+    
+      <input type="radio" name="__palette" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+    
+  </form>
+  <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+  <div class="top wrap">
+    <a class="word" href="./.." data-md-component="logo"><svg class="logo" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><path fill-rule="evenodd" d="M4 18a14 14 0 1 1 28 0a14 14 0 1 1 -28 0ZM12 18a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z"/><path fill-rule="evenodd" d="M33.5 6A27 27 0 0 1 60 33L60 39.02L36.2 25.27A19.6 19.6 0 0 0 33.5 6Z"/><path fill-rule="evenodd" d="M33.4 30.12L60 45.48V60H45.48L30.12 33.4A19.6 19.6 0 0 0 33.4 30.12Z"/><path fill-rule="evenodd" d="M6 33.5A27 27 0 0 0 33 60L39.02 60L25.27 36.2A19.6 19.6 0 0 1 6 33.5Z"/></svg>Locust Operator</a>
+    <nav class="nav" aria-label="Main">
+      
+        
+        <a href="../getting_started/" >Get started</a>
+      
+        
+        <a href="../how-to-guides/" >Guides</a>
+      
+        
+        <a href="../tutorials/ci-cd-integration/" >Run in CI</a>
+      
+        
+        <a href="././" aria-current="true">Reference</a>
+      
+        
+        <a href="../troubleshooting/" >Troubleshooting</a>
+      
+    </nav>
+    <div class="md-search" data-md-component="search">
+      <button class="find" type="button" aria-haspopup="dialog" aria-keyshortcuts="/"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/></svg>Search<kbd aria-hidden="true">/</kbd></button>
+    </div>
+    <div class="tools">
+      <button class="tool" id="scheme" type="button" aria-label="Switch between light and dark"><svg class="i moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.25A5.75 5.75 0 0 1 6.75 2.5a5.75 5.75 0 1 0 6.75 6.75z"/></svg><svg class="i sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1M8 13.5v1M1.5 8h1M13.5 8h1M3.4 3.4l.7.7M11.9 11.9l.7.7M3.4 12.6l.7-.7M11.9 4.1l.7-.7"/></svg></button>
+      <a class="tool" href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator" aria-label="GitHub">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.64 7.64 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <label class="tool menu" for="__drawer" aria-label="Menu"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h11M2.5 10.5h11"/></svg></label>
+    </div>
+  </div>
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+<nav class="tree" aria-label="Pages">
+  <button class="find" type="button" data-search><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/></svg>Search</button>
+  <ul>
+    
+      
+        <li><details >
+          <summary>Get started<svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.75 4.25 4.25L6 12.25"/></svg></summary>
+          <ul><li><a href="../getting_started/" >Quick start</a></li><li><a href="../helm_deploy/" >Install with Helm</a></li><li><a href="../olm/" >Install with OLM</a></li><li><a href="../how_does_it_work/" >How it works</a></li><li><a href="../locust-on-kubernetes/" >Locust on Kubernetes</a></li></ul>
+        </details></li>
+      
+    
+      
+        <li><details >
+          <summary>Guides<svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.75 4.25 4.25L6 12.25"/></svg></summary>
+          <ul><li><a href="../how-to-guides/" >Overview</a></li><li><a href="../tutorials/first-load-test/" >Write a realistic test</a></li><li><a href="../how-to-guides/configuration/set-thresholds/" >Set pass/fail thresholds</a></li><li><a href="../how-to-guides/observability/monitor-test-status/" >Follow a running test</a></li><li><a href="../how-to-guides/configuration/configure-resources/" >Set CPU and memory</a></li><li><a href="../how-to-guides/scaling/scale-workers/" >Scale workers</a></li><li><a href="../how-to-guides/scaling/choose-nodes/" >Choose the nodes</a></li><li><a href="../how-to-guides/scaling/use-runtime-class/" >Use a runtime class</a></li><li><a href="../how-to-guides/configuration/configure-ttl/" >Clean up finished tests</a></li><li><a href="../how-to-guides/configuration/mount-volumes/" >Mount volumes</a></li><li><a href="../how-to-guides/configuration/use-private-registry/" >Use a private registry</a></li><li><a href="../how-to-guides/security/inject-secrets/" >Inject secrets</a></li><li><a href="../how-to-guides/security/configure-pod-security/" >Harden the pods</a></li><li><a href="../how-to-guides/configuration/configure-kafka/" >Test Kafka</a></li><li><a href="../how-to-guides/observability/configure-opentelemetry/" >Send metrics with OpenTelemetry</a></li><li><a href="../tutorials/production-deployment/" >Run large tests</a></li><li><a href="../how-to-guides/validate-with-kind/" >Try it on a laptop with Kind</a></li></ul>
+        </details></li>
+      
+    
+      
+        <li><a href="../tutorials/ci-cd-integration/" >Run in CI</a></li>
+      
+    
+      
+        <li><details open>
+          <summary>Reference<svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.75 4.25 4.25L6 12.25"/></svg></summary>
+          <ul><li><a href="././" class="md-nav__link--active" aria-current="page">LocustTest</a></li><li><a href="../reference/status/" >Status and conditions</a></li><li><a href="../reference/v1/" >LocustTest v1</a></li><li><a href="../reference/helm-values/" >Helm values</a></li><li><a href="../metrics_and_dashboards/" >Metrics</a></li><li><a href="../security/" >Security</a></li><li><a href="../migration/" >Upgrade notes</a></li><li><a href="../comparison/" >Comparison</a></li><li><a href="../agents/" >For AI agents</a></li></ul>
+        </details></li>
+      
+    
+      
+        <li><a href="../troubleshooting/" >Troubleshooting</a></li>
+      
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Example
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#json-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check a manifest without a cluster
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#name-and-image" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Name and image
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Name and image">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#metadata.name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>metadata.name</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.image" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        image
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.imagePullPolicy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        imagePullPolicy
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.imagePullSecrets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        imagePullSecrets
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.master" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.master</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.master">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.command" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        command
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="command">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#quoting-in-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Quoting in <code>command</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        resources
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.labels" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        labels
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="labels">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reserved-labels" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reserved labels
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        annotations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.autostart" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        autostart
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.autoquit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        autoquit
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.autoquit.enabled" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        autoquit.enabled
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.autoquit.timeout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        autoquit.timeout
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.master.extraArgs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        extraArgs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.worker" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.worker</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.worker">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.command" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        command
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.replicas" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        replicas
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        resources
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.labels" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        labels
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        annotations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.extraArgs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        extraArgs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.startup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        startup
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.startup.policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        startup.policy
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.worker.startup.timeout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        startup.timeout
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.testFiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.testFiles</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.testFiles">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.testFiles.configMapRef" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        configMapRef
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.testFiles.libConfigMapRef" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        libConfigMapRef
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.testFiles.srcMountPath" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        srcMountPath
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.testFiles.libMountPath" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        libMountPath
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.scheduling" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.scheduling</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.scheduling">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.scheduling.affinity" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        affinity
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.scheduling.tolerations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        tolerations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.scheduling.nodeSelector" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        nodeSelector
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.scheduling.runtimeClassName" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        runtimeClassName
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.env" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.env</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.env">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.configMapRefs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        configMapRefs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.configMapRefs.name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        configMapRefs.name
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.configMapRefs.prefix" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        configMapRefs.prefix
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.secretRefs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secretRefs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.secretRefs.name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secretRefs.name
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.secretRefs.prefix" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secretRefs.prefix
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        variables
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.secretMounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secretMounts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.secretMounts.name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secretMounts.name
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.secretMounts.mountPath" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secretMounts.mountPath
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.env.secretMounts.readOnly" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secretMounts.readOnly
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.volumes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.volumes</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.volumeMounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.volumeMounts</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.volumeMounts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.volumeMounts.name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        name
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.volumeMounts.mountPath" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        mountPath
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.volumeMounts.subPath" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        subPath
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.volumeMounts.readOnly" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        readOnly
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.volumeMounts.target" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        target
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.security" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.security</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.security">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.security.podSecurityContext" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        podSecurityContext
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.security.containerSecurityContext" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        containerSecurityContext
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.observability</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.observability">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.observability.openTelemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        openTelemetry
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.observability.openTelemetry.enabled" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        openTelemetry.enabled
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.observability.openTelemetry.endpoint" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        openTelemetry.endpoint
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.observability.openTelemetry.protocol" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        openTelemetry.protocol
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.observability.openTelemetry.insecure" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        openTelemetry.insecure
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.observability.openTelemetry.extraEnvVars" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        openTelemetry.extraEnvVars
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec.thresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>spec.thresholds</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="spec.thresholds">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#spec.thresholds.p50" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        p50
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.thresholds.p95" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        p95
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.thresholds.p99" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        p99
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spec.thresholds.failureRatio" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        failureRatio
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#moved-to-other-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Moved to other pages
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="md-content" data-md-component="content">
+    <div class="page-top">
+      <nav class="path" aria-label="Section">
+  <span>Reference</span>
+</nav>
+      
+
+  <div class="actions">
+    <button type="button" data-md-copy-url="./index.md"><svg class="i copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.75" y="5.75" width="7.5" height="7.5" rx="1.5"/><path d="M10.25 5.75v-1.5a1.5 1.5 0 0 0-1.5-1.5h-4.5a1.5 1.5 0 0 0-1.5 1.5v4.5a1.5 1.5 0 0 0 1.5 1.5h1.5"/></svg><svg class="i done" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+  </div>
+
+    </div>
+    <article class="md-content__inner md-typeset">
+      <a id="__skip" tabindex="-1"></a>
+      
+        
+
+
+
+
+  
+
+
+
+
+  <h1 id="locusttest">LocustTest<a class="headerlink" href="#locusttest" title="Link to this section">#</a></h1>
+  
+    <details class="contents">
+      <summary>On this page</summary>
+      <ul><li><a href="#example">Example</a></li><li><a href="#json-schema">Check a manifest without a cluster</a></li><li><a href="#name-and-image">Name and image</a></li><li><a href="#spec.master"><code>spec.master</code></a></li><li><a href="#spec.worker"><code>spec.worker</code></a></li><li><a href="#spec.testFiles"><code>spec.testFiles</code></a></li><li><a href="#spec.scheduling"><code>spec.scheduling</code></a></li><li><a href="#spec.env"><code>spec.env</code></a></li><li><a href="#spec.volumes"><code>spec.volumes</code></a></li><li><a href="#spec.volumeMounts"><code>spec.volumeMounts</code></a></li><li><a href="#spec.security"><code>spec.security</code></a></li><li><a href="#spec.observability"><code>spec.observability</code></a></li><li><a href="#spec.thresholds"><code>spec.thresholds</code></a></li><li><a href="#moved-to-other-pages">Moved to other pages</a></li></ul>
+    </details>
+  
+
+<p>A <code>LocustTest</code> describes one load test. This page lists the fields of its <code>spec</code> in version <code>locust.io/v2</code>, in the order of the YAML. What the operator reports back is on <a href="../reference/status/">Status and conditions</a>.</p>
+<p>The resource belongs to a namespace, and its short name is <code>lotest</code>. The older version <code>locust.io/v1</code> is deprecated and has <a href="../reference/v1/">a page of its own</a>.</p>
+<p>The operator reads the <code>spec</code> once, when it creates the Jobs. <a href="../how_does_it_work/#immutable-tests">Later changes are ignored</a>, so delete the test and create it again to change it.</p>
+<div id="overview"></div>
+<div id="locusttest-v2-recommended"></div>
+<div id="complete-v2-example"></div>
+
+<h2 id="example">Example<a class="headerlink" href="#example" title="Link to this section">#</a></h2>
+<p>These are the fields that most tests need. Only <code>image</code>, <code>master.command</code>, <code>worker.command</code> and <code>worker.replicas</code> are required.</p>
+<div class="language-yaml highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">locust.io/v2</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">LocustTest</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="c1"># Every Job and pod starts with it</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">checkout</span>
+<span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="c1"># For the master and the workers</span>
+<span class="w">  </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">locustio/locust:2.48.0</span>
+
+<span class="w">  </span><span class="nt">master</span><span class="p">:</span>
+<span class="w">    </span><span class="c1"># The operator adds --master and more</span>
+<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<span class="w">      </span><span class="no">--locustfile /lotest/src/checkout_test.py</span>
+<span class="w">      </span><span class="no">--host https://staging.example.com</span>
+<span class="w">      </span><span class="no">--users 1000 --spawn-rate 50 --run-time 10m</span>
+<span class="w">    </span><span class="c1"># Replaces the defaults from the Helm values</span>
+<span class="w">    </span><span class="nt">resources</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">requests</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">cpu</span><span class="p">:</span><span class="w"> </span><span class="nv">100m</span><span class="p p-Indicator">,</span><span class="nt"> memory</span><span class="p">:</span><span class="w"> </span><span class="nv">256Mi</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">limits</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">cpu</span><span class="p">:</span><span class="w"> </span><span class="nv">500m</span><span class="p p-Indicator">,</span><span class="nt"> memory</span><span class="p">:</span><span class="w"> </span><span class="nv">512Mi</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="c1"># Seconds from the end of the load</span>
+<span class="w">    </span><span class="nt">autoquit</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">120</span>
+
+<span class="w">  </span><span class="nt">worker</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">--locustfile /lotest/src/checkout_test.py</span>
+<span class="w">    </span><span class="c1"># 1 to 500</span>
+<span class="w">    </span><span class="nt">replicas</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
+<span class="w">    </span><span class="nt">resources</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">requests</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">cpu</span><span class="p">:</span><span class="w"> </span><span class="nv">500m</span><span class="p p-Indicator">,</span><span class="nt"> memory</span><span class="p">:</span><span class="w"> </span><span class="nv">512Mi</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">limits</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">cpu</span><span class="p">:</span><span class="w"> </span><span class="s">"1"</span><span class="p p-Indicator">,</span><span class="nt"> memory</span><span class="p">:</span><span class="w"> </span><span class="nv">1Gi</span><span class="p p-Indicator">}</span>
+
+<span class="w">  </span><span class="nt">testFiles</span><span class="p">:</span>
+<span class="w">    </span><span class="c1"># Mounted at /lotest/src</span>
+<span class="w">    </span><span class="nt">configMapRef</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">checkout-test</span>
+<span class="w">    </span><span class="c1"># Python files that the test script imports</span>
+<span class="w">    </span><span class="nt">libConfigMapRef</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">checkout-lib</span>
+
+<span class="w">  </span><span class="nt">scheduling</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">nodeSelector</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">node-type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">performance</span>
+<span class="w">    </span><span class="nt">tolerations</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">key</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dedicated</span>
+<span class="w">        </span><span class="nt">operator</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Equal</span>
+<span class="w">        </span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">performance</span>
+<span class="w">        </span><span class="nt">effect</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">NoSchedule</span>
+
+<span class="w">  </span><span class="nt">env</span><span class="p">:</span>
+<span class="w">    </span><span class="c1"># Each key becomes a variable</span>
+<span class="w">    </span><span class="nt">configMapRefs</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">checkout-config</span>
+<span class="w">    </span><span class="c1"># The key TOKEN becomes API_TOKEN</span>
+<span class="w">    </span><span class="nt">secretRefs</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">api-credentials</span>
+<span class="w">        </span><span class="nt">prefix</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">API_</span>
+<span class="w">    </span><span class="nt">variables</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">LOG_LEVEL</span>
+<span class="w">        </span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">INFO</span>
+
+<span class="w">  </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">test-data</span>
+<span class="w">      </span><span class="nt">persistentVolumeClaim</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">claimName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">test-data</span>
+<span class="w">  </span><span class="nt">volumeMounts</span><span class="p">:</span>
+<span class="w">    </span><span class="c1"># master, worker or both</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">test-data</span>
+<span class="w">      </span><span class="nt">mountPath</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/data</span>
+<span class="w">      </span><span class="nt">target</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">worker</span>
+
+<span class="w">  </span><span class="c1"># The test fails if one of them is exceeded</span>
+<span class="w">  </span><span class="nt">thresholds</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">p95</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">500ms</span>
+<span class="w">    </span><span class="nt">p99</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.5s</span>
+<span class="w">    </span><span class="nt">failureRatio</span><span class="p">:</span><span class="w"> </span><span class="s">"1%"</span>
+</code></pre></div>
+<div id="spec-fields"></div>
+<div id="root-fields"></div>
+
+<p>All fields, each with a link to its entry:</p>
+<ul>
+<li><a href="#metadata.name"><code>metadata.name</code></a></li>
+<li><a href="#spec.image"><code>image</code></a>, <a href="#spec.imagePullPolicy"><code>imagePullPolicy</code></a>, <a href="#spec.imagePullSecrets"><code>imagePullSecrets</code></a></li>
+<li><a href="#spec.master"><code>master</code></a>: <a href="#spec.master.command"><code>command</code></a>, <a href="#spec.master.resources"><code>resources</code></a>, <a href="#spec.master.labels"><code>labels</code></a>, <a href="#spec.master.annotations"><code>annotations</code></a>, <a href="#spec.master.autostart"><code>autostart</code></a>, <a href="#spec.master.autoquit"><code>autoquit</code></a>, <a href="#spec.master.extraArgs"><code>extraArgs</code></a></li>
+<li><a href="#spec.worker"><code>worker</code></a>: <a href="#spec.worker.command"><code>command</code></a>, <a href="#spec.worker.replicas"><code>replicas</code></a>, <a href="#spec.worker.resources"><code>resources</code></a>, <a href="#spec.worker.labels"><code>labels</code></a>, <a href="#spec.worker.annotations"><code>annotations</code></a>, <a href="#spec.worker.extraArgs"><code>extraArgs</code></a>, <a href="#spec.worker.startup"><code>startup</code></a></li>
+<li><a href="#spec.testFiles"><code>testFiles</code></a>: <a href="#spec.testFiles.configMapRef"><code>configMapRef</code></a>, <a href="#spec.testFiles.libConfigMapRef"><code>libConfigMapRef</code></a>, <a href="#spec.testFiles.srcMountPath"><code>srcMountPath</code></a>, <a href="#spec.testFiles.libMountPath"><code>libMountPath</code></a></li>
+<li><a href="#spec.scheduling"><code>scheduling</code></a>: <a href="#spec.scheduling.affinity"><code>affinity</code></a>, <a href="#spec.scheduling.tolerations"><code>tolerations</code></a>, <a href="#spec.scheduling.nodeSelector"><code>nodeSelector</code></a>, <a href="#spec.scheduling.runtimeClassName"><code>runtimeClassName</code></a></li>
+<li><a href="#spec.env"><code>env</code></a>: <a href="#spec.env.configMapRefs"><code>configMapRefs</code></a>, <a href="#spec.env.secretRefs"><code>secretRefs</code></a>, <a href="#spec.env.variables"><code>variables</code></a>, <a href="#spec.env.secretMounts"><code>secretMounts</code></a></li>
+<li><a href="#spec.volumes"><code>volumes</code></a></li>
+<li><a href="#spec.volumeMounts"><code>volumeMounts</code></a>: <a href="#spec.volumeMounts.name"><code>name</code></a>, <a href="#spec.volumeMounts.mountPath"><code>mountPath</code></a>, <a href="#spec.volumeMounts.subPath"><code>subPath</code></a>, <a href="#spec.volumeMounts.readOnly"><code>readOnly</code></a>, <a href="#spec.volumeMounts.target"><code>target</code></a></li>
+<li><a href="#spec.security"><code>security</code></a>: <a href="#spec.security.podSecurityContext"><code>podSecurityContext</code></a>, <a href="#spec.security.containerSecurityContext"><code>containerSecurityContext</code></a></li>
+<li><a href="#spec.observability.openTelemetry"><code>observability.openTelemetry</code></a>: <a href="#spec.observability.openTelemetry.enabled"><code>enabled</code></a>, <a href="#spec.observability.openTelemetry.endpoint"><code>endpoint</code></a>, <a href="#spec.observability.openTelemetry.protocol"><code>protocol</code></a>, <a href="#spec.observability.openTelemetry.insecure"><code>insecure</code></a>, <a href="#spec.observability.openTelemetry.extraEnvVars"><code>extraEnvVars</code></a></li>
+<li><a href="#spec.thresholds"><code>thresholds</code></a>: <a href="#spec.thresholds.p50"><code>p50</code></a>, <a href="#spec.thresholds.p95"><code>p95</code></a>, <a href="#spec.thresholds.p99"><code>p99</code></a>, <a href="#spec.thresholds.failureRatio"><code>failureRatio</code></a></li>
+</ul>
+<p><code>kubectl</code> has a short version of the same for the installed version of the operator. The path is that of the heading, for example <code>kubectl explain locusttest.spec.master.autoquit</code>.</p>
+<h2 id="json-schema">Check a manifest without a cluster<a class="headerlink" href="#json-schema" title="Link to this section">#</a></h2>
+<p>The fields are also available as a <a href="../schemas/locusttest-v2.json">JSON schema</a> with a fixed address. It covers a whole manifest of version <code>locust.io/v2</code> and reports unknown fields.</p>
+<p>Editors that use the YAML language server, such as VS Code with the YAML extension from Red Hat, check the file and suggest fields if it starts with this line:</p>
+<div class="language-text highlight"><pre><span></span><code># yaml-language-server: $schema=https://abdelrhmanhamouda.github.io/locust-k8s-operator/schemas/locusttest-v2.json
+</code></pre></div>
+<p>In a pipeline, <a href="https://github.com/yannh/kubeconform">kubeconform</a> checks it along with other Kubernetes manifests:</p>
+<div class="language-bash highlight"><pre><span></span><code>kubeconform<span class="w"> </span>-strict<span class="w"> </span>-summary<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-schema-location<span class="w"> </span>default<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-schema-location<span class="w"> </span><span class="s1">'https://abdelrhmanhamouda.github.io/locust-k8s-operator/schemas/{{.ResourceKind}}-{{.ResourceAPIVersion}}.json'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>checkout.yaml
+</code></pre></div>
+<p>The schema belongs to the latest release and can't express every rule, for example that a response time limit is at least <code>1ms</code>. The API server of a cluster with the operator checks the rest with <code>kubectl create --dry-run=server -f checkout.yaml</code>.</p>
+<h2 id="name-and-image">Name and image<a class="headerlink" href="#name-and-image" title="Link to this section">#</a></h2>
+<h3 id="metadata.name"><code>metadata.name</code><a class="headerlink" href="#metadata.name" title="Link to this section">#</a></h3>
+<p>String. Required. At most 56 characters.</p>
+<p>The Jobs, the pods and the Service of the test start with this name. The limit leaves room for <code>-worker</code>, because Kubernetes allows 63 characters.</p>
+<p>Dots become dashes in these names, so <code>team.api</code> and <code>team-api</code> can't exist in the same namespace at the same time. The second one fails with <a href="../reference/status/#NameConflict"><code>NameConflict</code></a>.</p>
+<h3 id="spec.image"><code>spec.image</code><a class="headerlink" href="#spec.image" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The container image for the master and the workers, for example <code>locustio/locust:2.48.0</code>. Build one from it if the test needs more Python packages.</p>
+<h3 id="spec.imagePullPolicy"><code>spec.imagePullPolicy</code><a class="headerlink" href="#spec.imagePullPolicy" title="Link to this section">#</a></h3>
+<p>String. Optional, default <code>IfNotPresent</code>. One of <code>Always</code>, <code>IfNotPresent</code> and <code>Never</code>.</p>
+<h3 id="spec.imagePullSecrets"><code>spec.imagePullSecrets</code><a class="headerlink" href="#spec.imagePullSecrets" title="Link to this section">#</a></h3>
+<p>List of names. Optional.</p>
+<p>The Secrets with the login for a private registry, each as <code>- name: &lt;secret&gt;</code>. See <a href="../how-to-guides/configuration/use-private-registry/">Use a private registry</a>.</p>
+<div id="masterspec"></div>
+
+<h2 id="spec.master"><code>spec.master</code><a class="headerlink" href="#spec.master" title="Link to this section">#</a></h2>
+<p>Object. Required.</p>
+<p>The master hands out the work and collects the results. It is always a single pod.</p>
+<h3 id="spec.master.command"><code>spec.master.command</code><a class="headerlink" href="#spec.master.command" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The options of Locust, for example <code>--locustfile /lotest/src/test.py --host https://example.com</code>. The operator appends what a distributed test needs: <code>--master</code>, <code>--master-port=5557</code>, <code>--expect-workers</code> with the number of workers, <code>--enable-rebalancing</code> and <code>--only-summary</code>, and by default <code>--autostart</code> and <code>--autoquit 60</code>.</p>
+<p>The length of the test is set with <code>--run-time</code>, for example <code>--run-time 10m</code>. Without it, the load doesn't end on its own, and neither does the test.</p>
+<h4 id="quoting-in-command">Quoting in <code>command</code><a class="headerlink" href="#quoting-in-command" title="Link to this section">#</a></h4>
+<p>The command of the master and that of the workers are split into arguments at whitespace. Put an argument that contains spaces in single or double quotes, for example <code>--tags "smoke test"</code> or <code>--tags="smoke test"</code>. The quotes are removed.</p>
+<p>A quote only has this effect at the start of an argument or directly after a <code>=</code>. Anywhere else it is an ordinary character, so <code>don't</code> and <code>{"user":"a"}</code> are passed on unchanged. JSON that contains spaces needs quotes around it: <code>--payload '{"user": "a"}'</code>.</p>
+<p>There is no shell: backslashes and <code>#</code> are passed on as they are. If a quote is not closed, quotes are kept as ordinary characters and the command is split at whitespace only. To pass an argument with no splitting at all, use <a href="#spec.master.extraArgs"><code>extraArgs</code></a>.</p>
+<h3 id="spec.master.resources"><code>spec.master.resources</code><a class="headerlink" href="#spec.master.resources" title="Link to this section">#</a></h3>
+<p><a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#ResourceRequirements">ResourceRequirements</a> of Kubernetes. Optional, default from the Helm values.</p>
+<p>The CPU and memory of the Locust container. If set, it replaces the Helm values <a href="../reference/helm-values/#locustPods.masterResources"><code>locustPods.masterResources</code></a> and <a href="../reference/helm-values/#locustPods.resources"><code>locustPods.resources</code></a> completely, so a test with only <code>requests</code> has no limits. See <a href="../how-to-guides/configuration/configure-resources/#resource-precedence-chain">the order in which they apply</a>.</p>
+<h3 id="spec.master.labels"><code>spec.master.labels</code><a class="headerlink" href="#spec.master.labels" title="Link to this section">#</a></h3>
+<p>Map of strings. Optional.</p>
+<p>More labels for the master pod.</p>
+<h4 id="reserved-labels">Reserved labels<a class="headerlink" href="#reserved-labels" title="Link to this section">#</a></h4>
+<p>The operator sets <code>performance-test-name</code>, <code>performance-test-pod-name</code> and <code>managed-by</code> on every pod, and <code>locust.io/test-uid</code> on the master pod. It relies on them, so it ignores other values for these keys.</p>
+<div class="admonition warning">
+<p class="admonition-title">Known issue: the <code>app</code> label</p>
+<p>Every pod of a test also gets the label <code>app: &lt;test-name&gt;</code>, so a Service in the same namespace that selects on that value sends traffic to the Locust pods too.</p>
+</div>
+<p>Give the test another name than the application, or set another <code>app</code> value in the <code>labels</code> of the master and the worker. If this should change, please <a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues">open an issue</a>.</p>
+<h3 id="spec.master.annotations"><code>spec.master.annotations</code><a class="headerlink" href="#spec.master.annotations" title="Link to this section">#</a></h3>
+<p>Map of strings. Optional.</p>
+<p>More annotations for the master pod. A test with <a href="#spec.thresholds">thresholds</a> can't use <code>locust.io/thresholds</code> and <code>locust.io/thresholds-script</code>.</p>
+<h3 id="spec.master.autostart"><code>spec.master.autostart</code><a class="headerlink" href="#spec.master.autostart" title="Link to this section">#</a></h3>
+<p>Boolean. Optional, default <code>true</code>.</p>
+<p>Starts the load when all workers have connected. With <code>false</code>, Locust waits until somebody starts the load in the <a href="../how-to-guides/observability/monitor-test-status/#watch-the-progress">web UI</a>. It doesn't check that all workers have connected, so look at the number of workers in the web UI first.</p>
+<p>Such a test doesn't end by itself. See <a href="../troubleshooting/#how-do-i-control-a-test-from-the-web-ui">The load has stopped, but the test stays Running</a> for how to end it.</p>
+<div id="autoquitconfig"></div>
+
+<h3 id="spec.master.autoquit"><code>spec.master.autoquit</code><a class="headerlink" href="#spec.master.autoquit" title="Link to this section">#</a></h3>
+<p>Object. Optional, default <code>{enabled: true, timeout: 60}</code>.</p>
+<p>Ends Locust some time after the load has stopped, which ends the test. It is ignored if <code>autostart</code> is <code>false</code>, because Locust only accepts it together with <code>--autostart</code>. It still applies if <code>--autostart</code> is in <code>command</code> or <code>extraArgs</code>.</p>
+<h3 id="spec.master.autoquit.enabled"><code>spec.master.autoquit.enabled</code><a class="headerlink" href="#spec.master.autoquit.enabled" title="Link to this section">#</a></h3>
+<p>Boolean. Optional, default <code>true</code>.</p>
+<p>With <code>false</code>, Locust keeps running after the load has stopped, and the test stays <code>Running</code>.</p>
+<h3 id="spec.master.autoquit.timeout"><code>spec.master.autoquit.timeout</code><a class="headerlink" href="#spec.master.autoquit.timeout" title="Link to this section">#</a></h3>
+<p>Integer. Optional, default <code>60</code>. At least 0.</p>
+<p>The number of seconds between the end of the load and the end of Locust. The web UI and the metrics stay available for that time, so keep it longer than the <a href="../metrics_and_dashboards/#known-limitations-of-the-exporter">scrape interval of Prometheus</a>. A pipeline that needs neither of them can use a small value.</p>
+<h3 id="spec.master.extraArgs"><code>spec.master.extraArgs</code><a class="headerlink" href="#spec.master.extraArgs" title="Link to this section">#</a></h3>
+<p>List of strings. Optional.</p>
+<p>More arguments for Locust. They are appended after <code>command</code> and the options of the operator, and each item is passed on as it is:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">master</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">extraArgs</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"--loglevel"</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"DEBUG"</span>
+</code></pre></div>
+<p>A common one is <a href="../how-to-guides/scaling/scale-workers/#if-some-workers-never-join"><code>--expect-workers-max-wait</code></a>, which makes the master give up when workers are missing. The operator doesn't set it.</p>
+<div class="admonition warning">
+<p class="admonition-title">Options that belong to the operator</p>
+<p>Don't set <code>--master</code>, <code>--worker</code>, <code>--master-host</code>, <code>--master-port</code>, <code>--expect-workers</code>, <code>--autostart</code>, <code>--autoquit</code>, <code>--otel</code>, <code>--enable-rebalancing</code> or <code>--only-summary</code>, because a value given here overrides that of the operator.</p>
+</div>
+<div id="workerspec"></div>
+
+<h2 id="spec.worker"><code>spec.worker</code><a class="headerlink" href="#spec.worker" title="Link to this section">#</a></h2>
+<p>Object. Required.</p>
+<p>The workers send the requests.</p>
+<h3 id="spec.worker.command"><code>spec.worker.command</code><a class="headerlink" href="#spec.worker.command" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The options of Locust for each worker, usually only <code>--locustfile /lotest/src/test.py</code>. The operator appends <code>--worker</code>, <code>--master-port=5557</code> and <code>--master-host</code>. The same rules for <a href="#quoting-in-command">quotes</a> apply as for the master.</p>
+<h3 id="spec.worker.replicas"><code>spec.worker.replicas</code><a class="headerlink" href="#spec.worker.replicas" title="Link to this section">#</a></h3>
+<p>Integer. Required. 1 to 500.</p>
+<p>The number of worker pods. The master starts the load when all of them have connected. <a href="../how-to-guides/scaling/scale-workers/">Scale workers</a> shows how to find the right number.</p>
+<p>If 500 workers are not enough, run several LocustTests against the same target, each of which generates its own load. Or give each worker more users with <code>--users</code> and <code>--spawn-rate</code> in <code>master.command</code>.</p>
+<h3 id="spec.worker.resources"><code>spec.worker.resources</code><a class="headerlink" href="#spec.worker.resources" title="Link to this section">#</a></h3>
+<p><a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#ResourceRequirements">ResourceRequirements</a> of Kubernetes. Optional, default from the Helm values.</p>
+<p>The CPU and memory of each worker. It works like <a href="#spec.master.resources"><code>spec.master.resources</code></a>, with the Helm value <a href="../reference/helm-values/#locustPods.workerResources"><code>locustPods.workerResources</code></a>.</p>
+<h3 id="spec.worker.labels"><code>spec.worker.labels</code><a class="headerlink" href="#spec.worker.labels" title="Link to this section">#</a></h3>
+<p>Map of strings. Optional.</p>
+<p>More labels for the worker pods, except the <a href="#reserved-labels">reserved ones</a>.</p>
+<h3 id="spec.worker.annotations"><code>spec.worker.annotations</code><a class="headerlink" href="#spec.worker.annotations" title="Link to this section">#</a></h3>
+<p>Map of strings. Optional.</p>
+<p>More annotations for the worker pods.</p>
+<h3 id="spec.worker.extraArgs"><code>spec.worker.extraArgs</code><a class="headerlink" href="#spec.worker.extraArgs" title="Link to this section">#</a></h3>
+<p>List of strings. Optional.</p>
+<p>More arguments for Locust on the workers, with the same rules as <a href="#spec.master.extraArgs"><code>spec.master.extraArgs</code></a>.</p>
+<div id="workerstartupconfig"></div>
+
+<h3 id="spec.worker.startup"><code>spec.worker.startup</code><a class="headerlink" href="#spec.worker.startup" title="Link to this section">#</a></h3>
+<p>Object. Optional.</p>
+<p>When the workers start. See <a href="../how-to-guides/scaling/scale-workers/#start-workers-after-the-master">Start workers after the master</a>.</p>
+<h3 id="spec.worker.startup.policy"><code>spec.worker.startup.policy</code><a class="headerlink" href="#spec.worker.startup.policy" title="Link to this section">#</a></h3>
+<p>String. Optional, default <code>Parallel</code>. One of <code>Parallel</code> and <code>MasterReady</code>.</p>
+<p><code>Parallel</code> starts the workers together with the master. <code>MasterReady</code> starts them once the master accepts connections, and needs a master that listens on port 5557.</p>
+<h3 id="spec.worker.startup.timeout"><code>spec.worker.startup.timeout</code><a class="headerlink" href="#spec.worker.startup.timeout" title="Link to this section">#</a></h3>
+<p>Duration. Optional, default <code>5m</code>. Above 0, and only together with the policy <code>MasterReady</code>.</p>
+<p>How long the workers wait for the master, counted from the start of the master container. When it has passed, the workers start even if the master isn't ready.</p>
+<div id="testfilesconfig"></div>
+
+<h2 id="spec.testFiles"><code>spec.testFiles</code><a class="headerlink" href="#spec.testFiles" title="Link to this section">#</a></h2>
+<p>Object. Optional.</p>
+<p>The test script and its libraries. Leave it out if they are in the image.</p>
+<h3 id="spec.testFiles.configMapRef"><code>spec.testFiles.configMapRef</code><a class="headerlink" href="#spec.testFiles.configMapRef" title="Link to this section">#</a></h3>
+<p>String. Optional.</p>
+<p>The name of the ConfigMap with the test script. Each key becomes a file in <a href="#spec.testFiles.srcMountPath"><code>srcMountPath</code></a>.</p>
+<h3 id="spec.testFiles.libConfigMapRef"><code>spec.testFiles.libConfigMapRef</code><a class="headerlink" href="#spec.testFiles.libConfigMapRef" title="Link to this section">#</a></h3>
+<p>String. Optional.</p>
+<p>The name of a ConfigMap with Python files that the test script can <code>import</code>. The operator sets <code>PYTHONPATH</code> to <a href="#spec.testFiles.libMountPath"><code>libMountPath</code></a> for this, which replaces a <code>PYTHONPATH</code> from the image or from <code>env.configMapRefs</code>. To keep that one, set the whole path in <a href="#spec.env.variables"><code>env.variables</code></a>.</p>
+<h3 id="spec.testFiles.srcMountPath"><code>spec.testFiles.srcMountPath</code><a class="headerlink" href="#spec.testFiles.srcMountPath" title="Link to this section">#</a></h3>
+<p>String. Optional, default <code>/lotest/src</code>.</p>
+<p>The directory for the files of <code>configMapRef</code>.</p>
+<h3 id="spec.testFiles.libMountPath"><code>spec.testFiles.libMountPath</code><a class="headerlink" href="#spec.testFiles.libMountPath" title="Link to this section">#</a></h3>
+<p>String. Optional, default <code>/opt/locust/lib</code>.</p>
+<p>The directory for the files of <code>libConfigMapRef</code>. It is only on the <code>PYTHONPATH</code> if <code>libConfigMapRef</code> is set.</p>
+<div id="schedulingconfig"></div>
+
+<h2 id="spec.scheduling"><code>spec.scheduling</code><a class="headerlink" href="#spec.scheduling" title="Link to this section">#</a></h2>
+<p>Object. Optional.</p>
+<p>On which nodes the master and the workers run. <a href="../how-to-guides/scaling/choose-nodes/">Choose the nodes</a> has an example for each field.</p>
+<h3 id="spec.scheduling.affinity"><code>spec.scheduling.affinity</code><a class="headerlink" href="#spec.scheduling.affinity" title="Link to this section">#</a></h3>
+<p><a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#Affinity">Affinity</a> of Kubernetes. Optional.</p>
+<p>It has no effect if the Helm value <a href="../reference/helm-values/#locustPods.affinityInjection"><code>locustPods.affinityInjection</code></a> is <code>false</code>.</p>
+<h3 id="spec.scheduling.tolerations"><code>spec.scheduling.tolerations</code><a class="headerlink" href="#spec.scheduling.tolerations" title="Link to this section">#</a></h3>
+<p>List of <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">tolerations</a> of Kubernetes. Optional.</p>
+<p>They have no effect if the Helm value <a href="../reference/helm-values/#locustPods.tolerationsInjection"><code>locustPods.tolerationsInjection</code></a> is <code>false</code>.</p>
+<h3 id="spec.scheduling.nodeSelector"><code>spec.scheduling.nodeSelector</code><a class="headerlink" href="#spec.scheduling.nodeSelector" title="Link to this section">#</a></h3>
+<p>Map of strings. Optional.</p>
+<p>The labels that a node must have.</p>
+<h3 id="spec.scheduling.runtimeClassName"><code>spec.scheduling.runtimeClassName</code><a class="headerlink" href="#spec.scheduling.runtimeClassName" title="Link to this section">#</a></h3>
+<p>String. Optional, default from the Helm value <a href="../reference/helm-values/#locustPods.runtimeClassName"><code>locustPods.runtimeClassName</code></a>. A DNS subdomain of at most 253 characters, or <code>""</code>.</p>
+<p>Runs the pods in a sandbox such as gVisor or Kata. The <a href="https://kubernetes.io/docs/concepts/containers/runtime-class/">RuntimeClass</a> must already exist in the cluster:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">scheduling</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">runtimeClassName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gvisor</span>
+</code></pre></div>
+<p>Without the field, the pods get the default of the operator. <code>""</code> opts out of that default and uses the default runtime of the cluster. The default therefore doesn't enforce anything: whoever creates a test can override it. To make a sandbox mandatory, <a href="../how-to-guides/scaling/use-runtime-class/">use a policy engine</a>.</p>
+<div id="envconfig"></div>
+
+<h2 id="spec.env"><code>spec.env</code><a class="headerlink" href="#spec.env" title="Link to this section">#</a></h2>
+<p>Object. Optional.</p>
+<p>Environment variables for the master and the workers, and files from Secrets. <a href="../how-to-guides/security/inject-secrets/">Inject secrets</a> has an example for each field.</p>
+<div id="configmapenvsource"></div>
+
+<h3 id="spec.env.configMapRefs"><code>spec.env.configMapRefs</code><a class="headerlink" href="#spec.env.configMapRefs" title="Link to this section">#</a></h3>
+<p>List of objects. Optional.</p>
+<p>ConfigMaps of which each key becomes an environment variable.</p>
+<h3 id="spec.env.configMapRefs.name"><code>spec.env.configMapRefs.name</code><a class="headerlink" href="#spec.env.configMapRefs.name" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The name of the ConfigMap.</p>
+<h3 id="spec.env.configMapRefs.prefix"><code>spec.env.configMapRefs.prefix</code><a class="headerlink" href="#spec.env.configMapRefs.prefix" title="Link to this section">#</a></h3>
+<p>String. Optional.</p>
+<p>Text in front of the name of each variable, for example <code>APP_</code>.</p>
+<div id="secretenvsource"></div>
+
+<h3 id="spec.env.secretRefs"><code>spec.env.secretRefs</code><a class="headerlink" href="#spec.env.secretRefs" title="Link to this section">#</a></h3>
+<p>List of objects. Optional.</p>
+<p>Secrets of which each key becomes an environment variable.</p>
+<h3 id="spec.env.secretRefs.name"><code>spec.env.secretRefs.name</code><a class="headerlink" href="#spec.env.secretRefs.name" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The name of the Secret.</p>
+<h3 id="spec.env.secretRefs.prefix"><code>spec.env.secretRefs.prefix</code><a class="headerlink" href="#spec.env.secretRefs.prefix" title="Link to this section">#</a></h3>
+<p>String. Optional.</p>
+<p>Text in front of the name of each variable.</p>
+<h3 id="spec.env.variables"><code>spec.env.variables</code><a class="headerlink" href="#spec.env.variables" title="Link to this section">#</a></h3>
+<p>List of <a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#EnvVar">EnvVar</a> of Kubernetes. Optional.</p>
+<p>Single environment variables, with a value or a reference to a key of a ConfigMap or Secret. They win over variables with the same name from anywhere else.</p>
+<div id="secretmount"></div>
+
+<h3 id="spec.env.secretMounts"><code>spec.env.secretMounts</code><a class="headerlink" href="#spec.env.secretMounts" title="Link to this section">#</a></h3>
+<p>List of objects. Optional.</p>
+<p>Secrets that are mounted as files, for example certificates.</p>
+<h3 id="spec.env.secretMounts.name"><code>spec.env.secretMounts.name</code><a class="headerlink" href="#spec.env.secretMounts.name" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The name of the Secret.</p>
+<h3 id="spec.env.secretMounts.mountPath"><code>spec.env.secretMounts.mountPath</code><a class="headerlink" href="#spec.env.secretMounts.mountPath" title="Link to this section">#</a></h3>
+<p>String. Required. Not one of the <a href="../how-to-guides/configuration/mount-volumes/#reserved-mount-paths">reserved paths</a>.</p>
+<p>The directory for the files.</p>
+<h3 id="spec.env.secretMounts.readOnly"><code>spec.env.secretMounts.readOnly</code><a class="headerlink" href="#spec.env.secretMounts.readOnly" title="Link to this section">#</a></h3>
+<p>Boolean. Optional, default <code>true</code>.</p>
+<h2 id="spec.volumes"><code>spec.volumes</code><a class="headerlink" href="#spec.volumes" title="Link to this section">#</a></h2>
+<p>List of <a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#Volume">Volume</a> of Kubernetes. Optional.</p>
+<p>More volumes for the pods. <a href="../how-to-guides/configuration/mount-volumes/#reserved-volume-names">Some names are reserved</a>. A pod only gets the volumes that one of its <a href="#spec.volumeMounts"><code>volumeMounts</code></a> names.</p>
+<div id="targetedvolumemount"></div>
+
+<h2 id="spec.volumeMounts"><code>spec.volumeMounts</code><a class="headerlink" href="#spec.volumeMounts" title="Link to this section">#</a></h2>
+<p>List of objects. Optional.</p>
+<p>Where the volumes are mounted, and in which pods. Besides <code>target</code>, each entry takes the fields of a <a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#VolumeMount">VolumeMount</a> of Kubernetes, of which the usual ones follow. See <a href="../how-to-guides/configuration/mount-volumes/">Mount volumes</a>.</p>
+<h3 id="spec.volumeMounts.name"><code>spec.volumeMounts.name</code><a class="headerlink" href="#spec.volumeMounts.name" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The name of a volume in <a href="#spec.volumes"><code>spec.volumes</code></a>.</p>
+<h3 id="spec.volumeMounts.mountPath"><code>spec.volumeMounts.mountPath</code><a class="headerlink" href="#spec.volumeMounts.mountPath" title="Link to this section">#</a></h3>
+<p>String. Required. Not one of the <a href="../how-to-guides/configuration/mount-volumes/#reserved-mount-paths">reserved paths</a>.</p>
+<p>The path in the container.</p>
+<h3 id="spec.volumeMounts.subPath"><code>spec.volumeMounts.subPath</code><a class="headerlink" href="#spec.volumeMounts.subPath" title="Link to this section">#</a></h3>
+<p>String. Optional.</p>
+<p>A path within the volume, to mount only that part of it.</p>
+<h3 id="spec.volumeMounts.readOnly"><code>spec.volumeMounts.readOnly</code><a class="headerlink" href="#spec.volumeMounts.readOnly" title="Link to this section">#</a></h3>
+<p>Boolean. Optional, default <code>false</code>.</p>
+<h3 id="spec.volumeMounts.target"><code>spec.volumeMounts.target</code><a class="headerlink" href="#spec.volumeMounts.target" title="Link to this section">#</a></h3>
+<p>String. Optional, default <code>both</code>. One of <code>master</code>, <code>worker</code> and <code>both</code>.</p>
+<p>The pods that get the mount.</p>
+<div id="securityconfig"></div>
+
+<h2 id="spec.security"><code>spec.security</code><a class="headerlink" href="#spec.security" title="Link to this section">#</a></h2>
+<p>Object. Optional.</p>
+<p>The security contexts of the pods. <a href="../how-to-guides/security/configure-pod-security/">Harden the pods</a> explains the defaults and has examples.</p>
+<h3 id="spec.security.podSecurityContext"><code>spec.security.podSecurityContext</code><a class="headerlink" href="#spec.security.podSecurityContext" title="Link to this section">#</a></h3>
+<p><a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#PodSecurityContext">PodSecurityContext</a> of Kubernetes. Optional, default <code>seccompProfile: {type: RuntimeDefault}</code>.</p>
+<p>Applies to all containers of the pod. It replaces the default completely, so repeat <code>seccompProfile</code> if it is still needed. On OpenShift, leave it unset or make it comply with the SCC.</p>
+<h3 id="spec.security.containerSecurityContext"><code>spec.security.containerSecurityContext</code><a class="headerlink" href="#spec.security.containerSecurityContext" title="Link to this section">#</a></h3>
+<p><a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#SecurityContext">SecurityContext</a> of Kubernetes. Optional.</p>
+<p>Applies to the Locust container of each pod.</p>
+<div id="observabilityconfig"></div>
+
+<h2 id="spec.observability"><code>spec.observability</code><a class="headerlink" href="#spec.observability" title="Link to this section">#</a></h2>
+<p>Object. Optional. Its only field is <code>openTelemetry</code>.</p>
+<div id="opentelemetryconfig"></div>
+
+<h3 id="spec.observability.openTelemetry"><code>spec.observability.openTelemetry</code><a class="headerlink" href="#spec.observability.openTelemetry" title="Link to this section">#</a></h3>
+<p>Object. Optional.</p>
+<p>Lets Locust send metrics and traces to an OpenTelemetry Collector. The pod then has no metrics exporter. See <a href="../how-to-guides/observability/configure-opentelemetry/">Send metrics with OpenTelemetry</a>.</p>
+<h3 id="spec.observability.openTelemetry.enabled"><code>spec.observability.openTelemetry.enabled</code><a class="headerlink" href="#spec.observability.openTelemetry.enabled" title="Link to this section">#</a></h3>
+<p>Boolean. Optional, default <code>false</code>.</p>
+<p>Adds the option <code>--otel</code> to Locust, which needs an <a href="../how-to-guides/observability/configure-opentelemetry/#prerequisites">image with the OpenTelemetry packages</a>.</p>
+<h3 id="spec.observability.openTelemetry.endpoint"><code>spec.observability.openTelemetry.endpoint</code><a class="headerlink" href="#spec.observability.openTelemetry.endpoint" title="Link to this section">#</a></h3>
+<p>String. Required if <code>enabled</code> is <code>true</code>.</p>
+<p>The URL of the collector, for example <code>http://otel-collector:4317</code>.</p>
+<h3 id="spec.observability.openTelemetry.protocol"><code>spec.observability.openTelemetry.protocol</code><a class="headerlink" href="#spec.observability.openTelemetry.protocol" title="Link to this section">#</a></h3>
+<p>String. Optional, default <code>grpc</code>. One of <code>grpc</code> and <code>http/protobuf</code>.</p>
+<h3 id="spec.observability.openTelemetry.insecure"><code>spec.observability.openTelemetry.insecure</code><a class="headerlink" href="#spec.observability.openTelemetry.insecure" title="Link to this section">#</a></h3>
+<p>Boolean. Optional, default <code>false</code>.</p>
+<p>Connects without TLS. It only applies to <code>grpc</code> and an endpoint without a scheme, because <code>http://</code> and <code>https://</code> already decide it.</p>
+<h3 id="spec.observability.openTelemetry.extraEnvVars"><code>spec.observability.openTelemetry.extraEnvVars</code><a class="headerlink" href="#spec.observability.openTelemetry.extraEnvVars" title="Link to this section">#</a></h3>
+<p>Map of strings. Optional.</p>
+<p>More environment variables for OpenTelemetry. By default, <code>OTEL_SERVICE_NAME</code> is the name of the test, and <code>OTEL_RESOURCE_ATTRIBUTES</code> starts with <code>service.namespace=&lt;namespace&gt;</code>.</p>
+<div id="thresholdsconfig"></div>
+
+<h2 id="spec.thresholds"><code>spec.thresholds</code><a class="headerlink" href="#spec.thresholds" title="Link to this section">#</a></h2>
+<p>Object. Optional. At least one of its fields has to be set.</p>
+<p>Limits for the results of all requests together. The test fails if one is exceeded, and a value that is equal to its limit passes. <a href="../how-to-guides/configuration/set-thresholds/">Set pass/fail thresholds</a> explains what else makes such a test fail.</p>
+<p>It needs Locust 2.11.0 or later and a <code>-f</code> or <code>--locustfile</code> argument in <code>master.command</code> or <code>master.extraArgs</code>. The test only succeeds if the operator could read its results from the master pod.</p>
+<p>Some names are taken: the volume <code>locust-operator</code>, paths below <code>/locust-operator</code>, and the annotations <code>locust.io/thresholds</code> and <code>locust.io/thresholds-script</code> on the master.</p>
+<h3 id="spec.thresholds.p50"><code>spec.thresholds.p50</code><a class="headerlink" href="#spec.thresholds.p50" title="Link to this section">#</a></h3>
+<p>Duration in <code>h</code>, <code>m</code>, <code>s</code> or <code>ms</code>. Optional. At least <code>1ms</code>.</p>
+<p>The limit for the median response time, for example <code>200ms</code>.</p>
+<h3 id="spec.thresholds.p95"><code>spec.thresholds.p95</code><a class="headerlink" href="#spec.thresholds.p95" title="Link to this section">#</a></h3>
+<p>Duration in <code>h</code>, <code>m</code>, <code>s</code> or <code>ms</code>. Optional. At least <code>1ms</code>.</p>
+<p>The limit for the 95<sup>th</sup> percentile of the response time, for example <code>500ms</code>.</p>
+<h3 id="spec.thresholds.p99"><code>spec.thresholds.p99</code><a class="headerlink" href="#spec.thresholds.p99" title="Link to this section">#</a></h3>
+<p>Duration in <code>h</code>, <code>m</code>, <code>s</code> or <code>ms</code>. Optional. At least <code>1ms</code>.</p>
+<p>The limit for the 99<sup>th</sup> percentile of the response time, for example <code>1.5s</code>.</p>
+<h3 id="spec.thresholds.failureRatio"><code>spec.thresholds.failureRatio</code><a class="headerlink" href="#spec.thresholds.failureRatio" title="Link to this section">#</a></h3>
+<p>String. Optional. <code>0%</code> to <code>100%</code> with up to 4 decimals, and with the <code>%</code> sign.</p>
+<p>The limit for the share of requests that failed, for example <code>0.5%</code>. Without it, failed requests alone don't fail the test.</p>
+<h2 id="moved-to-other-pages">Moved to other pages<a class="headerlink" href="#moved-to-other-pages" title="Link to this section">#</a></h2>
+<p>Older links to this page lead here.</p>
+<ul>
+<li><span id="status-fields"></span><span id="testresults"></span><span id="phase-lifecycle"></span><span id="condition-types"></span><span id="events"></span><span id="checking-status"></span><span id="cicd-integration"></span><span id="printer-columns"></span><a href="../reference/status/">Status and conditions</a>: phases, conditions, results, events and the columns of <code>kubectl get</code></li>
+<li><span id="locusttest-v1-deprecated"></span><span id="spec-fields-v1"></span><span id="status-v1"></span><span id="v1-example"></span><a href="../reference/v1/">LocustTest v1</a>: the deprecated version <code>locust.io/v1</code></li>
+<li><span id="operator-binary-flags"></span><span id="deprecated-environment-variables"></span><a href="../reference/helm-values/#operator-binary-flags">Flags of the operator</a> and its environment variables</li>
+</ul>
+
+<div class="page-end">
+  
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 21:50:26 UTC">28 December 2026</span></p>
+  
+  
+  
+    <nav class="turn" aria-label="Previous and next page">
+      
+        <a href="../tutorials/ci-cd-integration/" rel="prev"><span>Previous</span>Run in CI</a>
+      
+      
+        <a class="next" href="../reference/status/" rel="next"><span>Next</span>Status and conditions</a>
+      
+    </nav>
+  
+</div>
+      
+    </article>
+  </div>
+
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <script src="../assets/javascripts/text.js"></script>
+<footer class="foot">
+  <div class="wrap">
+    <a class="word" href="./..">Locust Operator</a>
+    <nav aria-labelledby="foot-docs">
+      <h2 id="foot-docs">Docs</h2>
+      <ul>
+        
+          
+          <li><a href="../getting_started/">Get started</a></li>
+        
+          
+          <li><a href="../how-to-guides/">Guides</a></li>
+        
+          
+          <li><a href="../tutorials/ci-cd-integration/">Run in CI</a></li>
+        
+          
+          <li><a href="././">Reference</a></li>
+        
+          
+          <li><a href="../troubleshooting/">Troubleshooting</a></li>
+        
+      </ul>
+    </nav>
+    <nav aria-labelledby="foot-project">
+      <h2 id="foot-project">Project</h2>
+      <ul>
+        <li><a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator">GitHub</a></li>
+        <li><a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases">Releases</a></li>
+        <li><a href="../roadmap/">Roadmap</a></li>
+        <li><a href="../contribute/">Contributing</a></li>
+        <li><a href="../comparison/">Comparison</a></li>
+        <li><a href="../license/">Licence</a></li>
+        <li><a href="https://www.buymeacoffee.com/ahamouda">Buy me a coffee</a></li>
+        
+      </ul>
+    </nav>
+    <nav aria-labelledby="foot-agents">
+      <h2 id="foot-agents">For agents</h2>
+      <ul>
+        <li><a href="../agents/">Run a test</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+          
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.action.copy","content.code.copy","content.tabs.link","navigation.footer","navigation.indexes","navigation.path","navigation.tracking","search.highlight","toc.follow"],"redirect":"../redirect.json","search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../assets/javascripts/bundle.3509a7a6.min.js"></script>
+      
+      
+        <script src="../assets/javascripts/site.js"></script>
+      
+    
+  <script>window.alert$||document.documentElement.classList.add("no-js")</script>
+  
+
+  </body>
+</html>
