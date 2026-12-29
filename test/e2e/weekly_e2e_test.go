@@ -97,7 +97,8 @@ var _ = Describe("Upgrade from the last 1.x chart", Label(labelWeekly, "migratio
 			_, err := kubectl("create", "-f", filepath.Join(dir, "locusttests-backup.json"))
 			return err
 		}, time.Minute, time.Second).Should(Succeed())
-		Expect(runScript(dir, strings.ReplaceAll(docs("#### Verify Conversion"), "<name>", "e2e.v1"))).
+		Expect(runScript(dir, strings.NewReplacer("<name>", "e2e.v1", "<namespace>", testNamespace).
+			Replace(docCommands(migrationPage, "#### Verify Conversion")))).
 			To(Equal("-f /lotest/src/locustfile.py --users 1 --run-time 5s"))
 		expectEnd("e2e.v1", "Succeeded", "TestSucceeded")
 		Expect(jobFields("e2e-v1", "{.items[*].spec.template.spec.containers[0].resources.limits.memory}")).
