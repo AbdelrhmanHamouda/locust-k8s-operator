@@ -99,7 +99,7 @@ demo   Running     2         2           15s
 demo   Succeeded   2         2           2m20s
 ```
 
-The load stops after one minute. Locust then waits for another minute, so that there is time to look at its web UI, and the test ends. `Succeeded` means that both limits were met. If one was missed, the phase is `Failed`.
+The load stops after one minute. Locust then waits for another minute, so that there is time to look at its web UI, and the test ends. `Succeeded` means that both limits were met. If one was exceeded, the phase is `Failed`.
 
 While the test runs, the web UI of Locust shows live figures and charts. Run this in a second terminal, then open [http://localhost:8089](<http://localhost:8089>):
 

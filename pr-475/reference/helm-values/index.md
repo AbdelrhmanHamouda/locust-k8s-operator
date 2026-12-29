@@ -219,7 +219,7 @@ The number of seconds to keep finished Jobs and their pods. `0` deletes them at 
 
 String. Default `containersol/locust_exporter:v0.5.2`.
 
-The image of the metrics exporter, a second container in the master pod. Tests with [OpenTelemetry](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.observability.openTelemetry>) don't have it.
+The image of the metrics exporter, a second container in the master pod. Tests with [OpenTelemetry](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.observability.openTelemetry>) don't have it. The default image only exists for amd64.
 
 ### `locustPods.metricsExporter.port`
 
@@ -310,7 +310,7 @@ Creates a PodMonitor for the tests. It finds them through the exporter port of t
 
 ## Webhooks
 
-The webhooks [validate each LocustTest](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/index.md#validation-webhooks>) when it is created and convert between `locust.io/v1` and `locust.io/v2`. They need a TLS certificate, which is why they are off by default. [Install with Helm](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/index.md#webhook-configuration-optional>) shows the set-up with cert-manager and with a certificate from elsewhere.
+The webhooks [validate each LocustTest](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how_does_it_work/index.md#validation-webhooks>) when it is created or changed, and convert between `locust.io/v1` and `locust.io/v2`. They need a TLS certificate, which is why they are off by default. [Install with Helm](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/index.md#webhook-configuration-optional>) shows the set-up with cert-manager and with a certificate from elsewhere.
 
 ### `webhook.enabled`
 

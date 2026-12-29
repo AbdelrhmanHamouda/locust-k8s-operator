@@ -20,6 +20,18 @@
     },
     "metadata": {
       "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "generateName"
+          ]
+        }
+      ],
       "properties": {
         "annotations": {
           "additionalProperties": {
@@ -31,7 +43,13 @@
         "deletionGracePeriodSeconds": {},
         "deletionTimestamp": {},
         "finalizers": {},
-        "generateName": {},
+        "generateName": {
+          "description": "Start of the name, to which the API server adds five characters. Only for kubectl create.",
+          "maxLength": 51,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*-*$",
+          "type": "string"
+        },
         "generation": {},
         "labels": {
           "additionalProperties": {
@@ -55,9 +73,6 @@
         "selfLink": {},
         "uid": {}
       },
-      "required": [
-        "name"
-      ],
       "type": "object"
     },
     "spec": {

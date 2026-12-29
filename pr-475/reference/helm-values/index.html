@@ -77,6 +77,7 @@
       
     
     
+  <meta name="robots" content="noindex">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Locust Kubernetes Operator">
   <meta property="og:title" content="Helm values - Locust Kubernetes Operator">
@@ -121,6 +122,7 @@
     
     
       
+
 <header class="md-header" data-md-component="header">
   <form data-md-component="palette" hidden>
     
@@ -1263,7 +1265,7 @@
 
 <h3 id="locustPods.metricsExporter.image"><code>locustPods.metricsExporter.image</code><a class="headerlink" href="#locustPods.metricsExporter.image" title="Link to this section">#</a></h3>
 <p>String. Default <code>containersol/locust_exporter:v0.5.2</code>.</p>
-<p>The image of the metrics exporter, a second container in the master pod. Tests with <a href="../../api_reference/#spec.observability.openTelemetry">OpenTelemetry</a> don't have it.</p>
+<p>The image of the metrics exporter, a second container in the master pod. Tests with <a href="../../api_reference/#spec.observability.openTelemetry">OpenTelemetry</a> don't have it. The default image only exists for amd64.</p>
 <h3 id="locustPods.metricsExporter.port"><code>locustPods.metricsExporter.port</code><a class="headerlink" href="#locustPods.metricsExporter.port" title="Link to this section">#</a></h3>
 <p>Integer. Default <code>9646</code>.</p>
 <p>The port on which the exporter serves the metrics.</p>
@@ -1320,7 +1322,7 @@
 <li><code>metricRelabelings</code>: list, default <code>[]</code>. Applied to samples before they are stored.</li>
 </ul>
 <h2 id="webhook-configuration-optional">Webhooks<a class="headerlink" href="#webhook-configuration-optional" title="Link to this section">#</a></h2>
-<p>The webhooks <a href="../../how_does_it_work/#validation-webhooks">validate each LocustTest</a> when it is created and convert between <code>locust.io/v1</code> and <code>locust.io/v2</code>. They need a TLS certificate, which is why they are off by default. <a href="../../helm_deploy/#webhook-configuration-optional">Install with Helm</a> shows the set-up with cert-manager and with a certificate from elsewhere.</p>
+<p>The webhooks <a href="../../how_does_it_work/#validation-webhooks">validate each LocustTest</a> when it is created or changed, and convert between <code>locust.io/v1</code> and <code>locust.io/v2</code>. They need a TLS certificate, which is why they are off by default. <a href="../../helm_deploy/#webhook-configuration-optional">Install with Helm</a> shows the set-up with cert-manager and with a certificate from elsewhere.</p>
 <h3 id="webhook.enabled"><code>webhook.enabled</code><a class="headerlink" href="#webhook.enabled" title="Link to this section">#</a></h3>
 <p>Boolean. Default <code>false</code>.</p>
 <p>Turns on validation and conversion. Without them, the operator accepts LocustTests that the webhook would refuse.</p>
@@ -1692,7 +1694,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:03:42 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:24:27 UTC">29 December 2026</span></p>
   
   
   
@@ -1765,7 +1767,6 @@
     </nav>
   </div>
 </footer>
-
       
     </div>
     <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
@@ -1785,7 +1786,6 @@
       <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.copy","content.code.copy","content.tabs.link","navigation.footer","navigation.indexes","navigation.path","navigation.tracking","search.highlight","toc.follow"],"redirect":"../../redirect.json","search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-  
   
       <script src="../../assets/javascripts/bundle.3509a7a6.min.js"></script>
       

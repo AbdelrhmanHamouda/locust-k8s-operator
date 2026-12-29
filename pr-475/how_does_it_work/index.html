@@ -77,6 +77,7 @@
       
     
     
+  <meta name="robots" content="noindex">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Locust Kubernetes Operator">
   <meta property="og:title" content="How it works - Locust Kubernetes Operator">
@@ -121,6 +122,7 @@
     
     
       
+
 <header class="md-header" data-md-component="header">
   <form data-md-component="palette" hidden>
     
@@ -593,8 +595,8 @@
 <p>The operator has a webhook that refuses a <code>LocustTest</code> with a mistake before it is stored. It is <a href="../helm_deploy/#webhook-configuration-optional">off by default</a> in the Helm chart. It checks:</p>
 <ul>
 <li><strong>The name of the test.</strong> The names of its resources, such as <code>&lt;name&gt;-worker</code>, must not be longer than 63 characters, the limit of Kubernetes.</li>
-<li><strong>Paths of mounted Secrets.</strong> They must not collide with reserved paths such as <code>/lotest/src</code>, where the test files are.</li>
-<li><strong>Names of volumes.</strong> Names such as <code>secret-*</code> and <code>locust-lib</code> are reserved.</li>
+<li><strong>Mount paths of Secrets and volumes.</strong> They must not collide with reserved paths such as <code>/lotest/src</code>, where the test files are.</li>
+<li><strong>Names of volumes.</strong> Names such as <code>secret-*</code> and <code>locust-lib</code> are reserved, and each entry in <code>volumeMounts</code> has to name a volume of the test.</li>
 <li><strong>OpenTelemetry.</strong> If it is on, <code>endpoint</code> has to be set.</li>
 <li><strong>The start of the workers.</strong> The policy has to be known. A timeout has to be above 0 and needs the policy <code>MasterReady</code>, which also needs the default port of the master.</li>
 <li><strong>Thresholds.</strong> The master needs a <code>-f</code> argument that the operator can extend, and the test must not use the <a href="../how-to-guides/configuration/set-thresholds/#good-to-know">names that thresholds need</a>.</li>
@@ -608,7 +610,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 20:48:07 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:24:27 UTC">29 December 2026</span></p>
   
   
   
@@ -681,7 +683,6 @@
     </nav>
   </div>
 </footer>
-
       
     </div>
     <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
@@ -701,7 +702,6 @@
       <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.action.copy","content.code.copy","content.tabs.link","navigation.footer","navigation.indexes","navigation.path","navigation.tracking","search.highlight","toc.follow"],"redirect":"../redirect.json","search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-  
   
       <script src="../assets/javascripts/bundle.3509a7a6.min.js"></script>
       

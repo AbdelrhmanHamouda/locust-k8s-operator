@@ -77,6 +77,7 @@
       
     
     
+  <meta name="robots" content="noindex">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Locust Kubernetes Operator">
   <meta property="og:title" content="Locust on Kubernetes - Locust Kubernetes Operator">
@@ -121,6 +122,7 @@
     
     
       
+
 <header class="md-header" data-md-component="header">
   <form data-md-component="palette" hidden>
     
@@ -494,12 +496,12 @@
 <p>The community chart <a href="https://github.com/deliveryhero/helm-charts/tree/master/stable/locust"><code>deliveryhero/locust</code></a> creates the master, the workers and the ConfigMaps. The number of workers is a value.</p>
 <p>It suits a Locust installation that stays and that people use through the web UI. It suits automated runs less, because its Deployments keep running after a test. Nothing says that a test has finished, passed or failed, so a pipeline needs scripts of its own around <code>helm install</code> and <code>helm uninstall</code>.</p>
 <h3 id="an-operator">An operator<a class="headerlink" href="#an-operator" title="Link to this section">#</a></h3>
-<p>An operator is a program in the cluster that manages one kind of object. With the Locust Kubernetes Operator, that object is a <code>LocustTest</code>. Apply one, and the operator creates the master, the workers and the Service, reports the progress in the status of the object, and fails the test if a limit was missed. Deleting the <code>LocustTest</code> removes what it created.</p>
+<p>An operator is a program in the cluster that manages one kind of object. With the Locust Kubernetes Operator, that object is a <code>LocustTest</code>. Apply one, and the operator creates the master, the workers and the Service, reports the progress in the status of the object, and fails the test if a limit was exceeded. Deleting the <code>LocustTest</code> removes what it created.</p>
 <h3 id="at-a-glance">At a glance<a class="headerlink" href="#at-a-glance" title="Link to this section">#</a></h3>
 <table>
 <thead>
 <tr>
-<th></th>
+<th>Aspect</th>
 <th>Plain manifests</th>
 <th>Helm chart</th>
 <th>Operator</th>
@@ -585,7 +587,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 20:32:22 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:49:26 UTC">29 December 2026</span></p>
   
   
   
@@ -658,7 +660,6 @@
     </nav>
   </div>
 </footer>
-
       
     </div>
     <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
@@ -678,7 +679,6 @@
       <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.action.copy","content.code.copy","content.tabs.link","navigation.footer","navigation.indexes","navigation.path","navigation.tracking","search.highlight","toc.follow"],"redirect":"../redirect.json","search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-  
   
       <script src="../assets/javascripts/bundle.3509a7a6.min.js"></script>
       

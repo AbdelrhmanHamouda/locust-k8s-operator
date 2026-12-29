@@ -77,6 +77,7 @@
       
     
     
+  <meta name="robots" content="noindex">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Locust Kubernetes Operator">
   <meta property="og:title" content="Run in CI - Locust Kubernetes Operator">
@@ -121,6 +122,7 @@
     
     
       
+
 <header class="md-header" data-md-component="header">
   <form data-md-component="palette" hidden>
     
@@ -487,11 +489,13 @@ kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class=
 <span class="w">          </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">'v1.29.0'</span>
 
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Configure kubeconfig</span>
+<span class="w">        </span><span class="nt">env</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">KUBECONFIG_DATA</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ secrets.KUBECONFIG }}</span>
 <span class="w">        </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
 <span class="w">          </span><span class="no"># Create .kube directory</span>
 <span class="w">          </span><span class="no">mkdir -p $HOME/.kube</span>
 <span class="w">          </span><span class="no"># Write kubeconfig from GitHub secret</span>
-<span class="w">          </span><span class="no">echo "${{ secrets.KUBECONFIG }}" &gt; $HOME/.kube/config</span>
+<span class="w">          </span><span class="no">printf '%s\n' "$KUBECONFIG_DATA" &gt; $HOME/.kube/config</span>
 <span class="w">          </span><span class="no"># Verify connectivity and permissions</span>
 <span class="w">          </span><span class="no">kubectl get locusttests</span>
 
@@ -529,7 +533,7 @@ kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class=
 <span class="w">              </span><span class="no">command: "--locustfile /lotest/src/ecommerce_test.py"</span>
 <span class="w">              </span><span class="no">replicas: 5</span>
 <span class="w">              </span><span class="no">startup:</span>
-<span class="w">                </span><span class="no">policy: MasterReady  # Avoids that a worker connects late and delays the test</span>
+<span class="w">                </span><span class="no">policy: MasterReady  # Prevents a worker from connecting late and delaying the test</span>
 <span class="w">            </span><span class="no">thresholds:</span>
 <span class="w">              </span><span class="no">p95: 800ms</span>
 <span class="w">              </span><span class="no">failureRatio: "1%"</span>
@@ -640,7 +644,7 @@ kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class=
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 22:16:15 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:24:27 UTC">29 December 2026</span></p>
   
   
   
@@ -713,7 +717,6 @@ kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class=
     </nav>
   </div>
 </footer>
-
       
     </div>
     <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
@@ -733,7 +736,6 @@ kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class=
       <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.copy","content.code.copy","content.tabs.link","navigation.footer","navigation.indexes","navigation.path","navigation.tracking","search.highlight","toc.follow"],"redirect":"../../redirect.json","search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-  
   
       <script src="../../assets/javascripts/bundle.3509a7a6.min.js"></script>
       

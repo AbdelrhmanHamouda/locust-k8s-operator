@@ -28,8 +28,6 @@
   --md-typeset-ins-color:color-mix(in srgb,var(--green) 16%,transparent); --md-typeset-del-color:color-mix(in srgb,var(--red) 16%,transparent);
   --md-typeset-mark-color:var(--fill); --md-typeset-table-color:var(--line); --md-typeset-table-color--light:transparent;
   --md-typeset-kbd-color:var(--fill); --md-typeset-kbd-border-color:var(--line);
-  --md-mermaid-node-bg-color:var(--bar); --md-mermaid-node-fg-color:var(--bar-line); --md-mermaid-label-fg-color:var(--mid); --md-mermaid-edge-color:var(--sec);
-  --md-mermaid-sequence-label-fg-color:var(--mid); --md-mermaid-sequence-number-bg-color:var(--sec); --md-mermaid-sequence-message-fg-color:var(--mid);
   --md-code-copy-icon:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.75" y="5.75" width="7.5" height="7.5" rx="1.5"/><path d="M10.25 5.75v-1.5a1.5 1.5 0 0 0-1.5-1.5h-4.5a1.5 1.5 0 0 0-1.5 1.5v4.5a1.5 1.5 0 0 0 1.5 1.5h1.5"/></svg>');
   --done:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>');
   --chevron:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3.75 4.25 4.25L6 12.25"/></svg>');
@@ -227,7 +225,7 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
 .md-code__button.md-code__button.copied{color:var(--green)}
 .md-code__button.copied::after{-webkit-mask-image:var(--done);mask-image:var(--done)}
 
-/* Marked by site.js */
+/* Marked by text.js */
 .highlight .flag,.highlight .num{color:var(--code-num)}
 .highlight .cmd-name{color:var(--code-str)}
 /* Values of YAML without quotes and the text of a heredoc are plain. In a shell, only $NAME stands out. */
@@ -307,12 +305,11 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 .md-typeset .contents li{margin:0}
 .md-typeset .contents a{display:block;padding:6px 0;color:var(--sec);text-decoration:none}
 
-.md-typeset .mermaid{margin:0}
 .diagram{margin:20px 0 24px;overflow-x:auto;scrollbar-color:var(--wire) transparent}
 /* site.js marks what goes on to the right */
 .more-right{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
 :is(.diagram,.md-typeset__scrollwrap):focus-visible{outline-offset:-2px}
-@media (max-width:700px){.diagram>*{min-width:560px}}
+@media (max-width:700px){.diagram>*{min-width:560px}} /* a readable size on a phone */
 /* The finished drawings in overrides/partials/diagrams */
 .diagram>svg{display:block;fill:var(--sec);stroke-width:1}
 .diagram text{font:450 16px/24px var(--md-text-font-family);fill:var(--mid);text-anchor:middle}
@@ -369,7 +366,8 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 .md-dialog.spoken{clip-path:inset(50%)}
 
 /* consent */
-.consent{position:fixed;z-index:5;right:24px;bottom:24px;box-sizing:border-box;width:min(400px,100% - 48px);padding:18px 20px 20px;border:1px solid var(--line);border-radius:12px;background:var(--p2);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.md-consent{position:fixed;z-index:5} /* fixed as well, so that the link in the footer doesn't scroll to the top */
+.consent{position:fixed;right:24px;bottom:24px;box-sizing:border-box;width:min(400px,100% - 48px);max-height:calc(100% - 48px);overflow:auto;padding:18px 20px 20px;border:1px solid var(--line);border-radius:12px;background:var(--p2);box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .consent h2{margin:0;font-size:15px;line-height:24px;font-weight:510;color:var(--text)}
 .consent p{margin:4px 0 14px;color:var(--mid)}
 .consent button+button{margin-left:8px}
@@ -410,7 +408,7 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
   .rec-head{padding-left:13px}
   .recording .caret{margin-left:13px}
   .md-typeset :is(li,.admonition,details,.tabbed-set) .highlight{margin-left:0;margin-right:0}
-  .consent{right:12px;bottom:12px;width:min(400px,100% - 24px)}
+  .consent{right:12px;bottom:12px;width:min(400px,100% - 24px);max-height:calc(100% - 24px)}
   .foot{margin-top:64px}
   .foot .wrap{grid-template-columns:1fr 1fr;gap:24px;padding-top:32px;padding-bottom:40px}
   .foot nav:nth-of-type(2){grid-area:2/2/4}
@@ -422,7 +420,7 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media print{
   html{background:#fff!important}
-  :is(.page-top,.page-end,.foot,.md-typeset .contents,.md-code__nav,.rec-head,.recording .caret,.md-consent,.swarm,.acts,.cp){display:none!important}
+  :is(.page-top,.page-end,.foot,.md-typeset .contents,.md-code__nav,.md-typeset .room,.rec-head,.recording .caret,.md-consent,.swarm,.acts,.cp){display:none!important}
   /* the finished recording and the finished run, wherever they are */
   .recording .ln{width:auto;visibility:visible!important;clip-path:none!important}
   .run{-webkit-print-color-adjust:exact;print-color-adjust:exact}

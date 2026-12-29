@@ -110,11 +110,13 @@ jobs:
           version: 'v1.29.0'
 
       - name: Configure kubeconfig
+        env:
+          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
         run: |
           # Create .kube directory
           mkdir -p $HOME/.kube
           # Write kubeconfig from GitHub secret
-          echo "${{ secrets.KUBECONFIG }}" > $HOME/.kube/config
+          printf '%s\n' "$KUBECONFIG_DATA" > $HOME/.kube/config
           # Verify connectivity and permissions
           kubectl get locusttests
 
@@ -152,7 +154,7 @@ jobs:
               command: "--locustfile /lotest/src/ecommerce_test.py"
               replicas: 5
               startup:
-                policy: MasterReady  # Avoids that a worker connects late and delays the test
+                policy: MasterReady  # Prevents a worker from connecting late and delaying the test
             thresholds:
               p95: 800ms
               failureRatio: "1%"
