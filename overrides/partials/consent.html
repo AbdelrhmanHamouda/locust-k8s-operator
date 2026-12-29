@@ -14,4 +14,17 @@
     </aside>
   </div>
   {% include "partials/javascripts/consent.html" %}
+  {#- Without consent, no cookies of Google Analytics stay. The page loads again after
+      Reject, so nothing writes them any more at this point. #}
+  <script>
+    if (consent && !consent.analytics) document.cookie.split("; ").forEach(function (cookie) {
+      if (!/^_ga/.test(cookie)) return;
+      var expired = cookie.split("=")[0] + "=; path=/; max-age=0", domain = location.hostname;
+      document.cookie = expired;
+      while (domain) {
+        document.cookie = expired + "; domain=" + domain;
+        domain = domain.split(".").slice(1).join(".");
+      }
+    });
+  </script>
 {% endif %}

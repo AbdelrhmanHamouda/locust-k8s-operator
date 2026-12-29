@@ -43,7 +43,9 @@ const (
 // The CRD can't describe the metadata, and the API server doesn't need it to
 const metadataSchema = `
 type: object
-required: [name]
+anyOf:
+- required: [name]
+- required: [generateName]
 additionalProperties: false
 properties:
   name:
@@ -52,6 +54,12 @@ properties:
     minLength: 1
     maxLength: 56
     pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+  generateName:
+    type: string
+    description: Start of the name, to which the API server adds five characters. Only for kubectl create.
+    minLength: 1
+    maxLength: 51
+    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*-*$
   namespace: {type: string}
   labels: {type: object, additionalProperties: {type: string}}
   annotations: {type: object, additionalProperties: {type: string}}

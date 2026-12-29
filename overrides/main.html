@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "partials/diagrams.html" import draw %}
 
 {#- With storage blocked, the theme stops at its first look into it, and the page is left
     without copy buttons and without the switch for the colours. This keeps things until
@@ -31,6 +30,9 @@
   {%- if is_home %}
   {#- Proves to Google Search Console who owns the site. Has to stay. #}
   <meta name="google-site-verification" content="gqeJyJgjFE77rJyyMvi9ZNgF0_VRcblu8wzqeKXCIpM">
+  {%- endif %}
+  {%- if config.extra.preview %}
+  <meta name="robots" content="noindex">
   {%- endif %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{ config.site_name }}">
@@ -70,11 +72,6 @@
 {% endblock %}
 
 {% block scripts %}
-  {#- The theme loads Mermaid from an absolute path that the preview of a pull request
-      doesn't have. It uses this copy if it is there already. #}
-  {% if page and 'class="mermaid"' in draw(page.content) %}
-    <script src="{{ 'assets/external/unpkg.com/mermaid@12/dist/mermaid.min.js' | url }}"></script>
-  {% endif %}
   {{ super() }}
   {#- If the script of the theme didn't arrive or stopped, the page is one without JavaScript. #}
   <script>window.alert$||document.documentElement.classList.add("no-js")</script>

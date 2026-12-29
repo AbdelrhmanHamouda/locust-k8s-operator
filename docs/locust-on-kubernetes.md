@@ -64,7 +64,7 @@ An operator is a program in the cluster that manages one kind of object. With th
 
 ### At a glance
 
-| | Plain manifests | Helm chart | Operator |
+| Aspect | Plain manifests | Helm chart | Operator |
 |---|---|---|---|
 | Extra components in the cluster | None | None | Operator Deployment and a CRD |
 | Start a run | `kubectl apply` several objects | `helm install` | `kubectl apply` one `LocustTest` |

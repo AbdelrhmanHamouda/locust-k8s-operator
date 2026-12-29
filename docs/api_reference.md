@@ -144,6 +144,8 @@ String. Required. At most 56 characters.
 
 The Jobs, the pods and the Service of the test start with this name. The limit leaves room for `-worker`, because Kubernetes allows 63 characters.
 
+With `kubectl create`, `metadata.generateName` works instead. Kubernetes adds five characters to it, so at most 51 are allowed.
+
 Dots become dashes in these names, so `team.api` and `team-api` can't exist in the same namespace at the same time. The second one fails with [`NameConflict`](reference/status.md#NameConflict).
 
 ### `spec.image` { #spec.image data-toc-label="image" }

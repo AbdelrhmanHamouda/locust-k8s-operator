@@ -85,23 +85,18 @@ func TestReferenceHasEveryReason(t *testing.T) {
 	}
 }
 
-// Every Helm value is on its page, by its path or by that of an object it is in. The
-// monitors share one list, which has only the last part of the path.
+// Every Helm value is on its page, by its path or by that of an object it is in, and a
+// single value with its default. No entry is for a value that does not exist.
 func TestReferenceHasEveryHelmValue(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(repo, "charts/locust-k8s-operator/values.yaml"))
 	require.NoError(t, err)
 	values := map[string]any{}
 	require.NoError(t, yaml.Unmarshal(content, &values))
-	page, err := os.ReadFile(filepath.Join(repo, valuesPage))
-	require.NoError(t, err)
-	headings := strings.Join(regexp.MustCompile(`(?m)^### .*`).FindAllString(string(page), -1), "\n")
-	_, monitors, found := strings.Cut(string(page), "{ #monitor-settings }")
-	require.True(t, found)
-	monitors, _, _ = strings.Cut(monitors, "\n## ")
+	entries := helmEntries(t)
 
 	var check func(path string, value any)
 	check = func(path string, value any) {
-		if strings.Contains(headings, "`"+path+"`") {
+		if _, found := entries[path]; found {
 			return
 		}
 		if object, isObject := value.(map[string]any); isObject && len(object) > 0 {
@@ -110,13 +105,65 @@ func TestReferenceHasEveryHelmValue(t *testing.T) {
 			}
 			return
 		}
-		if _, setting, ofMonitor := strings.Cut(path, "Monitor."); ofMonitor {
-			assert.Contains(t, monitors, "\n- `"+setting+"`:", "%s: the settings of each monitor", valuesPage)
-			return
-		}
 		assert.Fail(t, valuesPage+" has no entry for "+path)
 	}
 	check("", values)
+
+	for path, entry := range entries {
+		value, found, _ := unstructured.NestedFieldNoCopy(values, strings.Split(path, ".")...)
+		if !assert.True(t, found, "%s has an entry for %s, which does not exist", valuesPage, path) {
+			continue
+		}
+		switch value := value.(type) {
+		case map[string]any, []any:
+			continue // The page describes most of them in words
+		case string:
+			if value == "" {
+				value = `""`
+			}
+			if !strings.Contains(value, "\n") {
+				assert.Contains(t, entry, "efault `"+value+"`", "%s: the entry for %s", valuesPage, path)
+			}
+		default:
+			assert.Contains(t, entry, fmt.Sprintf("efault `%v`", value), "%s: the entry for %s", valuesPage, path)
+		}
+	}
+}
+
+// helmEntries returns the text about each Helm value by its path. The monitors share one
+// list, which has only the last part of the path.
+func helmEntries(t *testing.T) map[string]string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(repo, valuesPage))
+	require.NoError(t, err)
+	page := string(content)
+	name := regexp.MustCompile("`([^`]+)`")
+	entries := map[string]string{}
+	for _, section := range regexp.MustCompile(`(?m)^#{2,3} `).Split(page, -1)[1:] {
+		heading, _, _ := strings.Cut(section, "\n")
+		for _, path := range name.FindAllStringSubmatch(heading, -1) {
+			entries[path[1]] = section
+		}
+	}
+
+	_, monitors, found := strings.Cut(page, "{ #monitor-settings }\n\n")
+	require.True(t, found)
+	names, _, _ := strings.Cut(monitors, "\n")
+	monitors, _, _ = strings.Cut(monitors, "\n## ")
+	settings := regexp.MustCompile("(?m)^- `([^`]+)`: (.*)").FindAllStringSubmatch(monitors, -1)
+	require.NotEmpty(t, settings)
+	for _, monitor := range name.FindAllStringSubmatch(names, -1) {
+		for _, setting := range settings {
+			text := setting[2]
+			// "default `30s` for the operator and `15s` for tests"
+			_, ofTests, differ := strings.Cut(text, " for the operator and ")
+			if differ && !strings.HasPrefix(monitor[1], "metrics.") {
+				text = "default " + ofTests
+			}
+			entries[monitor[1]+"."+setting[1]] = text
+		}
+	}
+	return entries
 }
 
 // referenceEntries returns the text below each heading that is a name in backticks.

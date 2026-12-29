@@ -26,7 +26,7 @@
           .replace(/(^|\s)(#.*)$/gm, '$1<span class="c1">$2</span>');
         return;
       }
-      if (yaml ? !/^(l |no$|s$|nv$)/.test(kind) : /^(c1|s|s1|go|said|filename)$/.test(kind)) {
+      if (yaml ? !/^(l |no$|s$|nv$)/.test(kind) : /^(c1|s|s1|go|filename)$/.test(kind)) {
         first = first || /\n$/.test(text);
         return;
       }
@@ -35,7 +35,7 @@
         if (text[0] === "$") in_.classList.add("var");
         if (!yaml) { first = false; return }
       }
-      if (kind === "prompt" || kind === "gp" || /^\s*(\||\|\||&&|;|\$?\()\s*$/.test(text)) { first = true; return }
+      if (kind === "gp" || /^\s*(\||\|\||&&|;|\$?\()\s*$/.test(text)) { first = true; return }
       var out = d.createDocumentFragment();
       text.split(/(\s+)/).forEach(function (word) {
         if (/^\s/.test(word)) {
@@ -82,14 +82,6 @@
         c.append(part.length < 35 && /\S/.test(part) ? mark(part, "whole") : part);
       });
     });
-  });
-
-  /* A diagram keeps a readable size on a phone, and scrolls. */
-  d.querySelectorAll(".mermaid").forEach(function (m) {
-    var box = d.createElement("div");
-    box.className = "diagram";
-    m.replaceWith(box);
-    box.append(m);
   });
 
   /* The names of the columns, for tables that become a list on a phone. The roles keep

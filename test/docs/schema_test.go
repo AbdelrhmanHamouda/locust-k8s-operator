@@ -83,12 +83,15 @@ spec:
 		return manifest
 	}
 	require.NoError(t, checkSchema(t, parse(valid)))
+	generated := strings.Replace(valid, "name: checkout", "generateName: checkout-", 1)
+	require.NoError(t, checkSchema(t, parse(generated)))
 
 	for name, change := range map[string]struct{ from, to, message string }{
 		"old version":           {"locust.io/v2", "locust.io/v1", "apiVersion"},
 		"other kind":            {"LocustTest", "LoadTest", "kind"},
 		"no name":               {"{name: checkout}", "{}", "metadata.name"},
 		"name too long":         {"checkout", strings.Repeat("a", 57), "metadata.name"},
+		"generateName too long": {"name: checkout", "generateName: " + strings.Repeat("a", 52), "metadata.generateName"},
 		"typo in metadata":      {"{name: checkout}", "{name: checkout, lables: {}}", "metadata.lables"},
 		"no image":              {"image: locustio/locust", "imagePullPolicy: Always", "spec.image"},
 		"unknown field":         {"thresholds:", "treshold:", "spec.treshold"},
@@ -114,4 +117,16 @@ func TestSchemaAcceptsStoredTest(t *testing.T) {
 	stored.SetName("stored")
 	require.NoError(t, admin.Create(t.Context(), stored))
 	assert.NoError(t, checkSchema(t, stored.Object))
+}
+
+// The API server and the webhook accept the longest generateName that the schema allows.
+func TestSchemaAllowsLongestGenerateName(t *testing.T) {
+	generated := &unstructured.Unstructured{Object: map[string]any{}}
+	require.NoError(t, yaml.Unmarshal([]byte(codeBlock(t, specPage, "kind: LocustTest")), &generated.Object))
+	generated.SetNamespace("default")
+	generated.SetName("")
+	generated.SetGenerateName(strings.Repeat("a", 50) + "-")
+	assert.NoError(t, checkSchema(t, generated.Object))
+	require.NoError(t, admin.Create(t.Context(), generated))
+	assert.Len(t, generated.GetName(), 56)
 }

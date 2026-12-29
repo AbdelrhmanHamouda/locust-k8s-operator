@@ -1,7 +1,6 @@
 {#- Puts finished drawings in place of the diagrams of a page, because Mermaid takes 1.6 MB
     to draw them in the browser. Each file in diagrams/ has the source as it is in the page,
-    then its drawing. A diagram that isn't here, or whose source has changed, is drawn by
-    Mermaid. -#}
+    then its drawing. TestDiagramsAreDrawn fails if one is missing or its source has changed. -#}
 {% macro draw(content) -%}
 {%- set page_ = namespace(content=content) -%}
 {%- if 'class="mermaid"' in content -%}

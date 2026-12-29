@@ -48,11 +48,6 @@ plugins:
   - git-revision-date-localized:
       type: custom
       custom_format: "%-d %B %Y"
-  # Copies Mermaid, which draws the diagrams, into the site. The theme would load
-  # it from unpkg.com.
-  - privacy:
-      assets_include:
-        - unpkg.com/mermaid@*
   - redirects:
       redirect_maps:
         features.md: index.md
@@ -111,9 +106,11 @@ plugins:
           - license.md: The licence
 
 extra:
+  # Set by docs-preview.yml. overrides/main.html then tells search engines not to list the pages.
+  preview: !ENV [DOCS_PREVIEW, ""]
   # Google Analytics 4. The release job sets GOOGLE_ANALYTICS_KEY to a measurement
-  # ID. Local, CI and preview builds don't, and then the templates leave out the
-  # script, the feedback form and the consent banner. With an ID, nothing from
+  # ID, and CI to a dummy. Local and preview builds don't, and then the templates
+  # leave out the script, the feedback form and the consent banner. With an ID, nothing from
   # Google loads until the visitor accepts.
   analytics:
     provider: google
