@@ -131,6 +131,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # A release is built from its own downloads only
 
       - name: 🔧 Setup ko
         uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
@@ -500,12 +501,21 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # A release is built from its own downloads only
 
       - name: 🛠️ Generate and validate bundle
         run: make bundle VERSION="$VERSION" CHANNELS="$CHANNEL"
 
       - name: 📦 Package bundle
         run: tar -czf "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz" bundle bundle.Dockerfile
+
+      - name: 📤 Stash bundle for its attestation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: olm-bundle
+          path: locust-k8s-operator-olm-bundle-*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
 
       - name: 📤 Attach bundle to chart release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
@@ -515,6 +525,26 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  attest-olm-bundle:
+    name: 🔏 Attest OLM bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [olm-bundle]
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: 📥 Fetch bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: olm-bundle
+          path: dist
+
+      - name: 🔏 Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
 
   # ============================================
   # "latest" image tag
