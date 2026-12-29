@@ -25,7 +25,7 @@ Download the bundle into an empty directory, then build and push its image:
 VERSION=2.4.0
 BUNDLE_IMG=registry.example.com/locust-k8s-operator-bundle:v${VERSION}
 
-curl -fLO "https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases/download/locust-k8s-operator-${VERSION}/locust-k8s-operator-olm-bundle-${VERSION}.tar.gz"
+curl -fLO "https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases/download/${VERSION}/locust-k8s-operator-olm-bundle-${VERSION}.tar.gz"
 tar -xzf "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz"
 
 # Add --platform if the nodes have another CPU architecture than this machine

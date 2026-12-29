@@ -304,7 +304,7 @@ gh attestation verify "locust-k8s-operator-${VERSION}.tgz" \
 The bundle is a file of the GitHub release:
 
 ```bash
-gh release download "locust-k8s-operator-${VERSION}" --pattern '*olm-bundle*' \
+gh release download "$VERSION" --pattern '*olm-bundle*' \
   --repo AbdelrhmanHamouda/locust-k8s-operator
 gh attestation verify "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz" \
   --repo AbdelrhmanHamouda/locust-k8s-operator \

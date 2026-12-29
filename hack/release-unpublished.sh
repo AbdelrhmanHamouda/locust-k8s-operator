@@ -21,7 +21,6 @@ if [[ $# -ne 1 || -z "$1" ]]; then
 fi
 
 version="$1"
-release="locust-k8s-operator-${version}"
 repository="${GITHUB_REPOSITORY:-AbdelrhmanHamouda/locust-k8s-operator}"
 image=lotest/locust-k8s-operator
 
@@ -29,7 +28,7 @@ image=lotest/locust-k8s-operator
 # answer. gh exits with an error for a 404 and for a lost connection alike, so
 # its exit status doesn't help here.
 github_status() {
-  { gh api --include "repos/${repository}/releases/tags/${release}" || true; } \
+  { gh api --include "repos/${repository}/releases/tags/${version}" || true; } \
     | awk 'NR == 1 { print $2 }'
 }
 
@@ -62,5 +61,5 @@ must_be_free() {
   exit 1
 }
 
-must_be_free "GitHub release ${release}" github_status
+must_be_free "GitHub release ${version}" github_status
 must_be_free "Image ${image}:${version}" dockerhub_status

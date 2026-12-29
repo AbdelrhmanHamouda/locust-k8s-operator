@@ -107,6 +107,8 @@ submitted() {
     grep -qF -- "gh pr create --repo $catalogue --base main --head me:locust-k8s-operator-$version --title operator locust-k8s-operator ($version)" "$tmp/calls" ||
       fail "${catalogue}: no pull request"
   done
+  grep -q "^gh release download $version " "$tmp/calls" || fail "downloaded from another release"
+  grep -qE "/releases/tag/$version\$" "$tmp/calls" || fail "wrong link to the release notes"
 }
 
 # merge VERSION: the catalogues merge the pull requests.

@@ -72,7 +72,7 @@ check() {
 check "new version" 404 404 free
 # The two places it has to look in.
 for call in \
-  "repos/owner/repo/releases/tags/locust-k8s-operator-2.4.0-rc.1" \
+  "repos/owner/repo/releases/tags/2.4.0-rc.1" \
   "https://hub.docker.com/v2/repositories/lotest/locust-k8s-operator/tags/2.4.0-rc.1"; do
   if ! grep -qE "(^| )${call}\$" "$stubs/calls"; then
     fail "didn't ask for ${call}"

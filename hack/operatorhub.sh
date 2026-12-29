@@ -31,9 +31,8 @@ fi
 
 hack="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source_repo=AbdelrhmanHamouda/locust-k8s-operator
-release="locust-k8s-operator-${version}"
 operator=operators/locust-k8s-operator
-branch="$release"
+branch="locust-k8s-operator-${version}"
 title="operator locust-k8s-operator (${version})"
 
 # They would win over the author that the commit gets below.
@@ -45,7 +44,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 package="locust-k8s-operator-olm-bundle-${version}.tar.gz"
-gh release download "$release" --repo "$source_repo" --pattern "$package" --dir "$tmp"
+gh release download "$version" --repo "$source_repo" --pattern "$package" --dir "$tmp"
 gh attestation verify "$tmp/$package" --repo "$source_repo" \
   --cert-identity "https://github.com/${source_repo}/.github/workflows/release.yaml@refs/tags/${version}" \
   --cert-oidc-issuer https://token.actions.githubusercontent.com
@@ -115,7 +114,7 @@ submit_to() {
   git -C "$clone" -c credential.helper= -c credential.helper='!gh auth git-credential' \
     push --quiet --force origin "$branch"
   gh pr create --repo "$catalogue" --base main --head "${login}:${branch}" --title "$title" \
-    --body "Adds version ${version} of the Locust Kubernetes Operator. Release notes: https://github.com/${source_repo}/releases/tag/${release}"
+    --body "Adds version ${version} of the Locust Kubernetes Operator. Release notes: https://github.com/${source_repo}/releases/tag/${version}"
 }
 
 submit_to k8s-operatorhub/community-operators
