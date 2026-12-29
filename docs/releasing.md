@@ -33,7 +33,7 @@ The tag sets the version of the image and the chart. The `version` and `appVersi
 | Image on Docker Hub | version tag, then `latest` as the last step | version tag only |
 | Chart in the Helm repository | yes | yes, but Helm hides it without `--devel` or an exact `--version` |
 | Chart on `ghcr.io`, signed | yes | yes, hidden in the same way |
-| Provenance attestations (image, chart) | yes | yes |
+| Provenance attestations (image, chart, OLM bundle) | yes | yes |
 | `artifacthub.io/prerelease` in the chart | `"false"` | `"true"` |
 | GitHub release | marked "Latest" | marked "Pre-release" |
 | Artifact Hub | new version of the package | ignored, see [Before the first candidate](#before-the-first-candidate) |
