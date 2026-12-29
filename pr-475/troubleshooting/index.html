@@ -648,6 +648,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>job/&lt;test-name&gt;
 <ul>
 <li><strong><code>Locust exited with code 1</code></strong> has several causes. By default, Locust ends like this if a single request failed, for example because the target couldn't be reached. <a href="../how-to-guides/configuration/set-thresholds/">Set thresholds</a> to allow some failures. A Python error in the test script or a missing file has the same code, and shows in the logs.</li>
 <li><strong><code>Locust exited with code 137 (OOMKilled, out of memory)</code></strong>: the master ran out of memory. Raise <a href="../how-to-guides/configuration/configure-resources/">its limit</a>. With <code>(SIGKILL)</code> instead, something else killed it.</li>
+<li><strong>Some requests fail with <code>Connection refused</code>, although the application works</strong>: the test probably has the same name as the application, so <a href="../api_reference/#reserved-labels">the Service sends requests to the Locust pods</a>.</li>
 <li><strong>The message names a threshold</strong>: a result was above its limit, and the reason is <a href="../reference/status/#ThresholdsFailed"><code>ThresholdsFailed</code></a>.</li>
 <li><strong>The message names pods</strong>: they couldn't start or crashed. See <a href="#configmap-not-found-error">The pods don't start</a>.</li>
 <li><strong>The message names a Job or Service</strong>: the Job was <a href="../reference/status/#JobDeleted">deleted</a>, or the name of the Job or Service <a href="../reference/status/#NameConflict">is taken</a>. Tests such as <code>a.b</code> and <code>a-b</code> use the same names.</li>
@@ -758,7 +759,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 20:43:52 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:13:23 UTC">29 December 2026</span></p>
   
   
   

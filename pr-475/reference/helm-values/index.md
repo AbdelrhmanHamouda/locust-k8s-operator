@@ -406,7 +406,7 @@ Boolean. Default `false`.
 
 String with the YAML configuration of the collector. The default only logs the metrics it receives.
 
-To get metrics and traces into a backend, set a configuration with a pipeline and an exporter for each. Keep the `health_check` extension of the default, because the probes of the pod need it.
+To get metrics and traces into a backend, set a configuration with a pipeline and an exporter for each. The [OpenTelemetry guide](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/observability/configure-opentelemetry/index.md#otel-collector-setup>) has a complete one. It has to contain the `health_check` extension, because the probes of the pod need it.
 
 ### `otelCollector.image`
 

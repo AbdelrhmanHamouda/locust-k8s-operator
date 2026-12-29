@@ -1331,7 +1331,7 @@
 <p>The operator sets <code>performance-test-name</code>, <code>performance-test-pod-name</code> and <code>managed-by</code> on every pod, and <code>locust.io/test-uid</code> on the master pod. It relies on them, so it ignores other values for these keys.</p>
 <div class="admonition warning">
 <p class="admonition-title">Known issue: the <code>app</code> label</p>
-<p>Every pod of a test also gets the label <code>app: &lt;test-name&gt;</code>, so a Service in the same namespace that selects on that value sends traffic to the Locust pods too.</p>
+<p>Every pod of a test also gets the label <code>app: &lt;test-name&gt;</code>, so a Service in the same namespace that selects on that value sends traffic to the Locust pods too. These requests fail with <code>Connection refused</code>.</p>
 </div>
 <p>Give the test another name than the application, or set another <code>app</code> value in the <code>labels</code> of the master and the worker. If this should change, please <a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues">open an issue</a>.</p>
 <h3 id="spec.master.annotations"><code>spec.master.annotations</code><a class="headerlink" href="#spec.master.annotations" title="Link to this section">#</a></h3>
@@ -1568,7 +1568,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 21:50:26 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:13:23 UTC">29 December 2026</span></p>
   
   
   

@@ -451,7 +451,7 @@ helm<span class="w"> </span>install<span class="w"> </span>locust-operator<span 
 <span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">locust.io/v2</span>
 <span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">LocustTest</span>
 <span class="nt">metadata</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">checkout</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">checkout-load</span><span class="w">  </span><span class="c1"># Not the name of the application, see Traps</span>
 <span class="nt">spec</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">locustio/locust:2.48.0</span>
 <span class="w">  </span><span class="nt">testFiles</span><span class="p">:</span>
@@ -472,29 +472,30 @@ helm<span class="w"> </span>install<span class="w"> </span>locust-operator<span 
 </code></pre></div>
 <p>The operator adds the options that connect the master and the workers, so leave out <code>--master</code>, <code>--worker</code>, <code>--headless</code> and <code>--expect-workers</code>. All other fields are in the <a href="../api_reference/">reference</a>.</p>
 <h2 id="run-it">Run it<a class="headerlink" href="#run-it" title="Link to this section">#</a></h2>
-<p>The ConfigMap and the test belong in the same namespace. The dry run lets the API server check the manifest without starting anything:</p>
+<p>The ConfigMap and the test belong in the same namespace, so add <code>--namespace</code> to each <code>kubectl</code> command from here on. The dry run lets the API server check the manifest without starting anything:</p>
 <div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>create<span class="w"> </span>configmap<span class="w"> </span>checkout-test<span class="w"> </span>--from-file<span class="o">=</span>checkout_test.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--dry-run<span class="o">=</span>client<span class="w"> </span>-o<span class="w"> </span>yaml<span class="w"> </span><span class="p">|</span><span class="w"> </span>kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> </span>-
 kubectl<span class="w"> </span>create<span class="w"> </span>--dry-run<span class="o">=</span>server<span class="w"> </span>-f<span class="w"> </span>checkout.yaml
 kubectl<span class="w"> </span>create<span class="w"> </span>-f<span class="w"> </span>checkout.yaml
-kubectl<span class="w"> </span><span class="nb">wait</span><span class="w"> </span>locusttest/checkout<span class="w"> </span>--for<span class="o">=</span><span class="nv">condition</span><span class="o">=</span>TestCompleted<span class="w"> </span>--timeout<span class="o">=</span>15m
+kubectl<span class="w"> </span><span class="nb">wait</span><span class="w"> </span>locusttest/checkout-load<span class="w"> </span>--for<span class="o">=</span><span class="nv">condition</span><span class="o">=</span>TestCompleted<span class="w"> </span>--timeout<span class="o">=</span>15m
 </code></pre></div>
 <p><code>kubectl create</code> fails if the test exists already, where <code>kubectl apply</code> would succeed and change nothing. The timeout has to cover the start of the pods and the run time. If commands may not run that long, wait in shorter steps and repeat the last command.</p>
 <h2 id="read-the-result">Read the result<a class="headerlink" href="#read-the-result" title="Link to this section">#</a></h2>
-<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class="w"> </span>checkout<span class="w"> </span>-o<span class="w"> </span><span class="nv">jsonpath</span><span class="o">=</span><span class="s1">'{.status.phase}{"\n"}{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}{.status.results}{"\n"}'</span>
+<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class="w"> </span>checkout-load<span class="w"> </span>-o<span class="w"> </span><span class="nv">jsonpath</span><span class="o">=</span><span class="s1">'{.status.phase}{"\n"}{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}{.status.results}{"\n"}'</span>
 </code></pre></div>
 <p>The test passed if the phase is <code>Succeeded</code>. Compare the number of requests with what the load should have produced, because a run that ended early can pass too. Report the phase, the message and the figures as they are.</p>
-<p>If the phase is <code>Failed</code>, the message has the reason, such as <code>p95 910ms is above 800ms</code>. That is a result and not an error of the set-up, so don't raise a limit to make a test pass. For all other reasons, look here:</p>
-<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>describe<span class="w"> </span>locusttest<span class="w"> </span>checkout
-kubectl<span class="w"> </span>logs<span class="w"> </span>job/checkout-master
+<p>If the phase is <code>Failed</code>, the message has the reason, such as <code>p95 910ms is above 800ms</code>. That is a result and not an error of the set-up, so don't raise a limit to make a test pass. The limits apply to all requests together, and the table at the end of the master log shows which path was slow or failed. For all other reasons, start with the first command:</p>
+<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>describe<span class="w"> </span>locusttest<span class="w"> </span>checkout-load
+kubectl<span class="w"> </span>logs<span class="w"> </span>job/checkout-load-master
 </code></pre></div>
 <p><a href="../reference/status/">Status and conditions</a> explains every reason, and <a href="../troubleshooting/">Troubleshooting</a> starts from what is visible.</p>
 <p>Save the logs if they are needed, then delete the test. This also deletes its Jobs and pods, and stops any load:</p>
-<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>delete<span class="w"> </span>locusttest<span class="w"> </span>checkout
+<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>delete<span class="w"> </span>locusttest<span class="w"> </span>checkout-load
 </code></pre></div>
 <p>Then say what is still there: the ConfigMap, and the operator if it was installed for this.</p>
 <h2 id="traps">Traps<a class="headerlink" href="#traps" title="Link to this section">#</a></h2>
 <ul>
+<li><strong>A test needs another name than the application.</strong> All its pods get the label <code>app: &lt;test-name&gt;</code>. If a Service in the namespace selects on that, it sends requests to the Locust pods, for the test and for everybody else, and they fail with <code>Connection refused</code>.</li>
 <li><strong><code>localhost</code> is the pod itself.</strong> The target needs an address that the pods can reach, such as <code>http://&lt;service&gt;.&lt;namespace&gt;</code>.</li>
 <li><strong>The spec is read once.</strong> The operator ignores changes to a test that exists. To change it or to run it again, delete it and create it again.</li>
 <li><strong><code>TestCompleted</code> is true for failed tests too.</strong> Always check the phase after <code>kubectl wait</code>.</li>
@@ -516,7 +517,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>job/checkout-master
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 21:45:23 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:13:23 UTC">29 December 2026</span></p>
   
   
   

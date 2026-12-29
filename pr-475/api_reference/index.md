@@ -192,7 +192,7 @@ The operator sets `performance-test-name`, `performance-test-pod-name` and `mana
 >
 > **Known issue: the `app` label**
 >
-> Every pod of a test also gets the label `app: <test-name>`, so a Service in the same namespace that selects on that value sends traffic to the Locust pods too.
+> Every pod of a test also gets the label `app: <test-name>`, so a Service in the same namespace that selects on that value sends traffic to the Locust pods too. These requests fail with `Connection refused`.
 
 Give the test another name than the application, or set another `app` value in the `labels` of the master and the worker. If this should change, please [open an issue](<https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues>).
 

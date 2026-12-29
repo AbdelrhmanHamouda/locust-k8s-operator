@@ -477,6 +477,10 @@
 <h2 id="otel-collector-setup">Set up a collector<a class="headerlink" href="#otel-collector-setup" title="Link to this section">#</a></h2>
 <p>Skip this if the cluster has one. This configuration receives the data over OTLP, offers the metrics to Prometheus on port 8889 and sends the traces to Jaeger:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span class="c1"># otel-collector-config.yaml</span>
+<span class="nt">extensions</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">health_check</span><span class="p">:</span><span class="w">  </span><span class="c1"># The probes of the chart's collector need it</span>
+<span class="w">    </span><span class="nt">endpoint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0.0.0:13133</span>
+
 <span class="nt">receivers</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">otlp</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">protocols</span><span class="p">:</span>
@@ -488,12 +492,14 @@
 <span class="nt">exporters</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">prometheus</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">endpoint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0.0.0:8889</span>
+<span class="w">    </span><span class="nt">metric_expiration</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2m</span><span class="w">  </span><span class="c1"># Or a deleted test seems to run for 5 more minutes</span>
 <span class="w">  </span><span class="nt">otlp_http</span><span class="p">:</span><span class="w">  </span><span class="c1"># Before version 0.144 of the collector: otlphttp</span>
 <span class="w">    </span><span class="nt">endpoint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http://jaeger-collector:4318</span>
 <span class="w">    </span><span class="nt">tls</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">insecure</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 
 <span class="nt">service</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">extensions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">health_check</span><span class="p p-Indicator">]</span>
 <span class="w">  </span><span class="nt">pipelines</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">metrics</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">receivers</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">otlp</span><span class="p p-Indicator">]</span>
@@ -502,7 +508,7 @@
 <span class="w">      </span><span class="nt">receivers</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">otlp</span><span class="p p-Indicator">]</span>
 <span class="w">      </span><span class="nt">exporters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">otlp_http</span><span class="p p-Indicator">]</span>
 </code></pre></div>
-<p>The Helm chart can <a href="../../../reference/helm-values/#opentelemetry-collector-optional">deploy a collector</a>, but where it sends the data has to be configured in <code>otelCollector.config</code>. Keep the <code>health_check</code> extension of the default there, because the probes of the pod need it. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:</p>
+<p>The Helm chart can <a href="../../../reference/helm-values/#opentelemetry-collector-optional">deploy a collector</a>, but where it sends the data has to be configured in <code>otelCollector.config</code>. The configuration above fits there as well. Its Service only has the OTLP ports. For the Prometheus exporter above, add another Service:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v1</span>
 <span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Service</span>
 <span class="nt">metadata</span><span class="p">:</span>
@@ -755,7 +761,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 20:43:52 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:03:42 UTC">29 December 2026</span></p>
   
   
   

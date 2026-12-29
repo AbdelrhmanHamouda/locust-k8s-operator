@@ -1369,7 +1369,7 @@
 <p>Boolean. Default <code>false</code>.</p>
 <h3 id="otelCollector.config"><code>otelCollector.config</code><a class="headerlink" href="#otelCollector.config" title="Link to this section">#</a></h3>
 <p>String with the YAML configuration of the collector. The default only logs the metrics it receives.</p>
-<p>To get metrics and traces into a backend, set a configuration with a pipeline and an exporter for each. Keep the <code>health_check</code> extension of the default, because the probes of the pod need it.</p>
+<p>To get metrics and traces into a backend, set a configuration with a pipeline and an exporter for each. The <a href="../../how-to-guides/observability/configure-opentelemetry/#otel-collector-setup">OpenTelemetry guide</a> has a complete one. It has to contain the <code>health_check</code> extension, because the probes of the pod need it.</p>
 <h3 id="otelCollector.image"><code>otelCollector.image</code><a class="headerlink" href="#otelCollector.image" title="Link to this section">#</a></h3>
 <p>String. Default <code>otel/opentelemetry-collector-contrib:0.162.0</code>.</p>
 <h3 id="otelCollector.replicas"><code>otelCollector.replicas</code><a class="headerlink" href="#otelCollector.replicas" title="Link to this section">#</a></h3>
@@ -1692,7 +1692,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 20:43:52 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:03:42 UTC">29 December 2026</span></p>
   
   
   

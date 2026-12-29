@@ -673,6 +673,7 @@ kubectl<span class="w"> </span>patch<span class="w"> </span>crd<span class="w"> 
 <li><strong>Manifests</strong> in <code>locust.io/v1</code> work without changes, as long as the conversion webhook is on. v1 is deprecated and will be removed in version 3.</li>
 <li><strong>LocustTests in the cluster</strong> have to be deleted before the upgrade. They fail or run again otherwise.</li>
 <li><strong>Helm values</strong> below <code>config.*</code> still work but are deprecated.</li>
+<li><strong>Alerts</strong> that name the Deployment of the operator need a change. It is called <code>locust-operator</code> now and runs two pods.</li>
 <li><strong>New in <code>locust.io/v2</code></strong> are <a href="../how-to-guides/observability/configure-opentelemetry/">OpenTelemetry</a>, <a href="../how-to-guides/security/inject-secrets/">environment variables from Secrets and ConfigMaps</a>, <a href="../how-to-guides/configuration/mount-volumes/">volumes</a>, and <a href="../how-to-guides/configuration/configure-resources/">separate resources for the master and the workers</a>.</li>
 </ul>
 <h3 id="before-you-begin">Before You Begin<a class="headerlink" href="#before-you-begin" title="Link to this section">#</a></h3>
@@ -719,7 +720,7 @@ helm<span class="w"> </span>get<span class="w"> </span>values<span class="w"> </
 <li>If a Job or the Service of the test still exists, the test becomes <code>Failed</code> with the reason <code>NameConflict</code> (from 2.4). A TTL removes only the Jobs, so the Service <code>&lt;test-name&gt;-master</code> is normally still there. Dots in the test name become dashes. Delete the leftover Jobs and the Service by hand.</li>
 <li>If the Jobs and the Service are all gone, <strong>the load test runs again</strong>.</li>
 </ul>
-<p>Such tests also still carry the finalizer <code>locusttests.locust.io/finalizer</code>, so deleting them hangs. Turn on the conversion webhook, delete the test, then remove the finalizer:</p>
+<p>Such tests also still carry the finalizer <code>locusttests.locust.io/finalizer</code>, so deleting them hangs. Turn on the conversion webhook, delete the test with <code>--wait=false</code>, then remove the finalizer:</p>
 <div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>patch<span class="w"> </span>locusttest<span class="w"> </span>&lt;test-name&gt;<span class="w"> </span>-n<span class="w"> </span>&lt;namespace&gt;<span class="w"> </span>--type<span class="o">=</span>merge<span class="w"> </span>-p<span class="w"> </span><span class="s1">'{"metadata":{"finalizers":null}}'</span>
 </code></pre></div>
 <h3 id="step-1-update-helm-chart">Step 1: Update Helm Chart<a class="headerlink" href="#step-1-update-helm-chart" title="Link to this section">#</a></h3>
@@ -729,7 +730,7 @@ helm<span class="w"> </span>get<span class="w"> </span>values<span class="w"> </
 <span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </code></pre></div>
 <p>Use this file for every later upgrade as well. An upgrade with a values file that lacks the setting turns the webhook off, and v1 manifests <a href="#switching-webhookenabled-from-true-to-false-crd-downgrade">stop working</a>.</p>
-<p>Then run these commands with the name and the namespace of the installed release:</p>
+<p>Then run these commands. Replace <code>&lt;namespace&gt;</code> with the namespace of the operator, and <code>locust-operator</code> if the Helm release has another name:</p>
 <div class="language-bash highlight"><pre><span></span><code><span class="c1"># This must not list any tests, see "Before You Begin"</span>
 kubectl<span class="w"> </span>get<span class="w"> </span>locusttests<span class="w"> </span>-A
 
@@ -738,9 +739,9 @@ helm<span class="w"> </span>repo<span class="w"> </span>update<span class="w"> <
 
 <span class="c1"># Hand the CRD of the 1.x chart over to the Helm release (needed once)</span>
 kubectl<span class="w"> </span>label<span class="w"> </span>crd<span class="w"> </span>locusttests.locust.io<span class="w"> </span>app.kubernetes.io/managed-by<span class="o">=</span>Helm
-kubectl<span class="w"> </span>annotate<span class="w"> </span>crd<span class="w"> </span>locusttests.locust.io<span class="w"> </span><span class="se">\</span>
+kubectl<span class="w"> </span>annotate<span class="w"> </span>--overwrite<span class="w"> </span>crd<span class="w"> </span>locusttests.locust.io<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>meta.helm.sh/release-name<span class="o">=</span>locust-operator<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>meta.helm.sh/release-namespace<span class="o">=</span>locust-system<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>meta.helm.sh/release-namespace<span class="o">=</span>&lt;namespace&gt;<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>helm.sh/resource-policy<span class="o">=</span>keep
 
 <span class="c1"># Show the version that the next command installs</span>
@@ -748,7 +749,7 @@ helm<span class="w"> </span>search<span class="w"> </span>repo<span class="w"> <
 
 <span class="c1"># Upgrade to the latest release</span>
 helm<span class="w"> </span>upgrade<span class="w"> </span>locust-operator<span class="w"> </span>locust-k8s-operator/locust-k8s-operator<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--namespace<span class="w"> </span>locust-system<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--namespace<span class="w"> </span>&lt;namespace&gt;<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-f<span class="w"> </span>values.yaml
 </code></pre></div>
 <p>The 1.x chart installed the CRD outside the Helm release. Without the <code>label</code> and <code>annotate</code> commands, the upgrade stops with <code>invalid ownership metadata</code>. Once the release owns the CRD, <code>helm upgrade</code> upgrades it as well.</p>
@@ -912,6 +913,7 @@ kubectl<span class="w"> </span>describe<span class="w"> </span>locusttest<span c
 <ul>
 <li>Old files still work until version 3 of the operator. New ones should use <code>locust.io/v2</code>.</li>
 <li><code>kubectl get locusttests</code> now shows whether a test is <code>Running</code>, <code>Succeeded</code> or <code>Failed</code>. If it still shows <code>MASTER_CMD</code>, run <code>kubectl get locusttests.v2.locust.io</code> once.</li>
+<li><code>kubectl get locusttest</code> returns the v2 fields. Scripts that read v1 fields get nothing, without an error, until they ask for <code>locusttests.v1.locust.io</code>.</li>
 <li>Failed requests also make a test <code>Failed</code>, unless it <a href="../how-to-guides/configuration/set-thresholds/">sets thresholds</a>.</li>
 <li>As before, applying a changed file over an existing test does nothing. Delete the test first.</li>
 <li>Test names no longer need a dot.</li>
@@ -929,7 +931,7 @@ kubectl<span class="w"> </span>describe<span class="w"> </span>locusttest<span c
 <p>If the command of a test is still empty after that, delete the test and create it again from its manifest. This runs the load again.</p>
 <p><span id="resources-not-created"></span><span id="status-not-updating"></span>For a test without Jobs or without a status, see <a href="../troubleshooting/#no-status">The test has no status</a>.</p>
 <h3 id="rollback-procedure">Go back to 1.x<a class="headerlink" href="#rollback-procedure" title="Link to this section">#</a></h3>
-<p>Remove the 2.x release and its CRD, then install the 1.x chart again. <code>helm rollback</code> isn't enough. It leaves the 2.x CRD behind, or deletes it if it doesn't have the <code>keep</code> annotation, but never installs the 1.x CRD. That one can't be applied over the 2.x CRD, because Kubernetes refuses to remove the version <code>v2</code> while it is listed in <code>status.storedVersions</code>.</p>
+<p>Remove the 2.x release and its CRD, then install the 1.x chart again. <code>helm rollback</code> isn't enough. It leaves the 2.x CRD behind, or deletes it if it doesn't have the <code>keep</code> annotation, but never installs the 1.x CRD. That one can't be applied over the 2.x CRD, because Kubernetes refuses to remove the version <code>v2</code> while it is listed in <code>status.storedVersions</code>. After a <code>helm rollback</code>, run the upgrade again before the steps below.</p>
 <div class="admonition danger">
 <p class="admonition-title">This deletes every LocustTest in the cluster</p>
 <p>Deleting the CRD deletes all LocustTests in all namespaces, together with their Jobs, pods and logs, and running tests stop.</p>
@@ -973,7 +975,7 @@ kubectl<span class="w"> </span>create<span class="w"> </span>-f<span class="w"> 
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 21:18:01 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 08:27:09 UTC">29 December 2026</span></p>
   
   
   
