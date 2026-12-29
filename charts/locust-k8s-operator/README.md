@@ -4,7 +4,7 @@
 
 Runs distributed Locust load tests on Kubernetes. A test is a `LocustTest` custom resource, and the operator creates the master, the workers and the Service for it.
 
-- Pass/fail thresholds for response times and failed requests, so a load test can serve as a quality gate in a pipeline
+- Pass/fail thresholds for response times and failed requests, so a load test can serve as a gate in a pipeline
 - Metrics of the tests for Prometheus, or traces and metrics with OpenTelemetry and an optional collector deployment
 - Two operator replicas with leader election by default
 - An optional conversion webhook that accepts `locust.io/v1` manifests

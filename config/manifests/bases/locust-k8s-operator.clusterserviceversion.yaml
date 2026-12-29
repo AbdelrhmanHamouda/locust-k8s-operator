@@ -30,7 +30,9 @@ spec:
   apiservicedefinitions: {}
   customresourcedefinitions:
     owned:
-    - description: LocustTest is the Schema for the locusttests API.
+    - description: |-
+        LocustTest is a distributed load test with Locust. It runs once: to run it again,
+        delete it and create it again.
       displayName: Locust Test
       kind: LocustTest
       name: locusttests.locust.io
@@ -45,12 +47,17 @@ spec:
         name: ""
         version: v1
       specDescriptors:
-      - description: Env configuration for environment variable injection.
+      - description: |-
+          Env has environment variables for the master and the workers, and files from
+          Secrets.
         displayName: Environment
         path: env
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:advanced
-      - description: Image is the container image for Locust pods.
+      - description: |-
+          Image is the container image for the master and worker pods, for example one from
+          locustio/locust. Its entrypoint has to start Locust, because the operator only
+          passes arguments.
         displayName: Locust Image
         path: image
         x-descriptors:
@@ -60,65 +67,84 @@ spec:
         path: imagePullPolicy
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:imagePullPolicy
-      - description: ImagePullSecrets for pulling from private registries.
+      - description: |-
+          ImagePullSecrets are the Secrets with the login for a private registry. They have
+          to be in the namespace of the test.
         displayName: Image Pull Secrets
         path: imagePullSecrets
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:advanced
-      - description: Master configuration for the master node.
+      - description: |-
+          Master configures the master, a single pod that hands out the work and collects the
+          results.
         displayName: Master
         path: master
-      - description: Observability configuration for metrics and tracing.
+      - description: Observability has the settings for metrics and traces with OpenTelemetry.
         displayName: Observability
         path: observability
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:advanced
-      - description: Scheduling configuration for pod placement.
+      - description: Scheduling decides on which nodes the master and worker pods
+          run.
         displayName: Scheduling
         path: scheduling
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:advanced
-      - description: Security configuration for pod and container security contexts.
+      - description: Security has the security contexts of the master and worker pods.
         displayName: Security
         path: security
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:advanced
-      - description: TestFiles configuration for locustfile and library mounting.
+      - description: |-
+          TestFiles mounts the test script and its libraries from ConfigMaps. Leave it out if
+          they are in the image.
         displayName: Test Files
         path: testFiles
       - description: |-
-          Thresholds are limits for the results. The test fails if one is exceeded, if
-          no request was made, if a task raised an exception, or if the master was
-          stopped early. The master needs a -f or --locustfile argument and Locust
+          Thresholds are limits for the results of all requests together. The test fails if
+          one is exceeded, if no request was made, if a task raised an exception, or if the
+          master was stopped early. The master needs a -f or --locustfile argument and Locust
           2.11.0 or later.
         displayName: Thresholds
         path: thresholds
-      - description: VolumeMounts for the locust container with target selection.
+      - description: |-
+          VolumeMounts says where volumes are mounted in the Locust container, and in which
+          pods. The name must be that of a volume in spec.volumes. The mountPath must not be
+          the same as, above or below testFiles.srcMountPath, testFiles.libMountPath or, in a
+          test with thresholds, /locust-operator. Without testFiles, the first two are
+          /lotest/src and /opt/locust/lib.
         displayName: Volume Mounts
         path: volumeMounts
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:advanced
-      - description: Volumes to add to pods.
+      - description: |-
+          Volumes to add to pods. A pod only gets the volumes that one of its volumeMounts
+          names. Reserved names are the name of the test followed by -master or -worker,
+          locust-lib, everything that starts with secret- and, in a test with thresholds,
+          locust-operator.
         displayName: Volumes
         path: volumes
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:advanced
-      - description: Worker configuration for worker nodes.
+      - description: Worker configures the workers, the pods that send the requests.
         displayName: Worker
         path: worker
-      - description: Replicas is the number of worker pods to create.
+      - description: |-
+          Replicas is the number of worker pods to create, from 1 to 500. With autostart, the
+          load starts when all of them have connected.
         displayName: Worker Replicas
         path: worker.replicas
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:number
       statusDescriptors:
-      - description: CompletionTime is when the test completed.
+      - description: CompletionTime is when the test became Succeeded or Failed.
         displayName: Completion Time
         path: completionTime
         x-descriptors:
         - urn:alm:descriptor:timestamp
-      - description: Conditions represent the latest available observations of the
-          test's state.
+      - description: |-
+          Conditions represent the latest available observations of the test's state, each
+          with a reason and a message. TestCompleted is True for a failed test too.
         displayName: Conditions
         path: conditions
         x-descriptors:
@@ -137,7 +163,9 @@ spec:
         path: expectedWorkers
         x-descriptors:
         - urn:alm:descriptor:text
-      - description: Phase is the current lifecycle phase of the test.
+      - description: |-
+          Phase is the current lifecycle phase of the test. Succeeded and Failed are final.
+          The pods of a failed test may keep running until the test is deleted.
         displayName: Phase
         path: phase
         x-descriptors:
@@ -163,7 +191,7 @@ spec:
         path: results.requests
         x-descriptors:
         - urn:alm:descriptor:text
-      - description: StartTime is when the test started.
+      - description: StartTime is when the test became Running.
         displayName: Start Time
         path: startTime
         x-descriptors:
@@ -184,13 +212,14 @@ spec:
         name: ""
         version: v1
       statusDescriptors:
-      - description: CompletionTime is when the test completed.
+      - description: CompletionTime is when the test became Succeeded or Failed.
         displayName: Completion Time
         path: completionTime
         x-descriptors:
         - urn:alm:descriptor:timestamp
-      - description: Conditions represent the latest available observations of the
-          test's state.
+      - description: |-
+          Conditions represent the latest available observations of the test's state, each
+          with a reason and a message. TestCompleted is True for a failed test too.
         displayName: Conditions
         path: conditions
         x-descriptors:
@@ -209,12 +238,14 @@ spec:
         path: expectedWorkers
         x-descriptors:
         - urn:alm:descriptor:text
-      - description: Phase is the current lifecycle phase of the test.
+      - description: |-
+          Phase is the current lifecycle phase of the test. Succeeded and Failed are final.
+          The pods of a failed test may keep running until the test is deleted.
         displayName: Phase
         path: phase
         x-descriptors:
         - urn:alm:descriptor:io.kubernetes.phase
-      - description: StartTime is when the test started.
+      - description: StartTime is when the test became Running.
         displayName: Start Time
         path: startTime
         x-descriptors:

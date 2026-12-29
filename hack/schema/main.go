@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -66,6 +67,10 @@ properties:
 `
 
 type object = map[string]any
+
+// A line break of the Go comment inside a paragraph. Editors would show each line as a
+// paragraph of its own. Empty lines and lists with - or * stay.
+var lineBreak = regexp.MustCompile(`([^\n])\n([^\n\s*-]|[*-]\S)`)
 
 func main() {
 	if err := run(); err != nil {
@@ -117,6 +122,9 @@ func run() error {
 
 // convert turns a schema of the CRD into one that means the same outside Kubernetes.
 func convert(schema object) {
+	if description, found := schema["description"].(string); found {
+		schema["description"] = lineBreak.ReplaceAllString(description, "$1 $2")
+	}
 	// anyOf next to x-kubernetes-int-or-string already allows both types
 	for key := range schema {
 		if strings.HasPrefix(key, "x-kubernetes-") {

@@ -203,12 +203,13 @@ spec:
             description: LocustTestStatus defines the observed state of LocustTest.
             properties:
               completionTime:
-                description: CompletionTime is when the test completed.
+                description: CompletionTime is when the test became Succeeded or Failed.
                 format: date-time
                 type: string
               conditions:
-                description: Conditions represent the latest available observations
-                  of the test's state.
+                description: |-
+                  Conditions represent the latest available observations of the test's state, each
+                  with a reason and a message. TestCompleted is True for a failed test too.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -286,7 +287,9 @@ spec:
                 format: int64
                 type: integer
               phase:
-                description: Phase is the current lifecycle phase of the test.
+                description: |-
+                  Phase is the current lifecycle phase of the test. Succeeded and Failed are final.
+                  The pods of a failed test may keep running until the test is deleted.
                 enum:
                 - Pending
                 - Running
@@ -337,7 +340,7 @@ spec:
                 - requestsPerSecond
                 type: object
               startTime:
-                description: StartTime is when the test started.
+                description: StartTime is when the test became Running.
                 format: date-time
                 type: string
             type: object
@@ -379,7 +382,9 @@ spec:
     name: v2
     schema:
       openAPIV3Schema:
-        description: LocustTest is the Schema for the locusttests API.
+        description: |-
+          LocustTest is a distributed load test with Locust. It runs once: to run it again,
+          delete it and create it again.
         properties:
           apiVersion:
             description: |-
@@ -399,14 +404,20 @@ spec:
           metadata:
             type: object
           spec:
-            description: LocustTestSpec defines the desired state of LocustTest.
+            description: |-
+              LocustTestSpec describes the test. The operator reads it once, when it creates the
+              Jobs, and ignores later changes. To change a test, delete it and create it again.
             properties:
               env:
-                description: Env configuration for environment variable injection.
+                description: |-
+                  Env has environment variables for the master and the workers, and files from
+                  Secrets.
                 properties:
                   configMapRefs:
-                    description: ConfigMapRefs injects all keys from ConfigMaps as
-                      environment variables.
+                    description: |-
+                      ConfigMapRefs injects all keys from ConfigMaps as environment variables. They do not
+                      replace variables that the operator sets itself, such as KAFKA_USERNAME. Set
+                      those in env.variables.
                     items:
                       description: ConfigMapEnvSource defines a ConfigMap environment
                         source.
@@ -428,8 +439,11 @@ spec:
                       description: SecretMount defines a secret file mount.
                       properties:
                         mountPath:
-                          description: MountPath is the path where the secret should
-                            be mounted.
+                          description: |-
+                            MountPath is the directory for the files of the secret. It must not be the same as,
+                            above or below testFiles.srcMountPath, testFiles.libMountPath or, in a test with
+                            thresholds, /locust-operator. Without testFiles, the first two are /lotest/src and
+                            /opt/locust/lib.
                           type: string
                         name:
                           description: Name of the secret to mount.
@@ -444,8 +458,10 @@ spec:
                       type: object
                     type: array
                   secretRefs:
-                    description: SecretRefs injects all keys from Secrets as environment
-                      variables.
+                    description: |-
+                      SecretRefs injects all keys from Secrets as environment variables. They do not
+                      replace variables that the operator sets itself, such as KAFKA_USERNAME. Set
+                      those in env.variables.
                     items:
                       description: SecretEnvSource defines a Secret environment source.
                       properties:
@@ -461,7 +477,10 @@ spec:
                       type: object
                     type: array
                   variables:
-                    description: Variables defines specific environment variables.
+                    description: |-
+                      Variables defines single environment variables, with a value or a reference to a
+                      key of a ConfigMap or Secret. They win over variables with the same name from
+                      anywhere else.
                     items:
                       description: EnvVar represents an environment variable present
                         in a Container.
@@ -622,7 +641,10 @@ spec:
                     type: array
                 type: object
               image:
-                description: Image is the container image for Locust pods.
+                description: |-
+                  Image is the container image for the master and worker pods, for example one from
+                  locustio/locust. Its entrypoint has to start Locust, because the operator only
+                  passes arguments.
                 type: string
               imagePullPolicy:
                 default: IfNotPresent
@@ -633,7 +655,9 @@ spec:
                 - Never
                 type: string
               imagePullSecrets:
-                description: ImagePullSecrets for pulling from private registries.
+                description: |-
+                  ImagePullSecrets are the Secrets with the login for a private registry. They have
+                  to be in the namespace of the test.
                 items:
                   description: |-
                     LocalObjectReference contains enough information to let you locate the
@@ -652,24 +676,35 @@ spec:
                   x-kubernetes-map-type: atomic
                 type: array
               master:
-                description: Master configuration for the master node.
+                description: |-
+                  Master configures the master, a single pod that hands out the work and collects the
+                  results.
                 properties:
                   annotations:
                     additionalProperties:
                       type: string
-                    description: Annotations for the master pod.
+                    description: |-
+                      Annotations for the master pod. A test with thresholds cannot use
+                      locust.io/thresholds and locust.io/thresholds-script.
                     type: object
                   autoquit:
-                    description: Autoquit configuration for automatic test termination.
+                    description: |-
+                      Autoquit ends Locust, and with it the test, some time after --run-time or the load
+                      shape is over. It is on by default, with 60 seconds, and ignored if autostart is
+                      false. Stop in the web UI does not trigger it, except in a test with a load shape.
                     properties:
                       enabled:
                         default: true
-                        description: Enabled enables the --autoquit flag.
+                        description: |-
+                          Enabled adds the --autoquit option. With false, Locust keeps running after the
+                          load has stopped, and the test stays Running.
                         type: boolean
                       timeout:
                         default: 60
-                        description: Timeout in seconds after test completion before
-                          quitting.
+                        description: |-
+                          Timeout is the number of seconds between the end of --run-time or of the load
+                          shape and the end of Locust. The web UI and the metrics stay available for that
+                          time, so keep it longer than the scrape interval of Prometheus.
                         format: int32
                         minimum: 0
                         type: integer
@@ -678,30 +713,42 @@ spec:
                     type: object
                   autostart:
                     default: true
-                    description: Autostart enables the --autostart flag to start the
-                      test automatically.
+                    description: |-
+                      Autostart starts the load once all workers have connected. With false, somebody
+                      has to start it in the web UI, autoquit is ignored, and the test does not end by
+                      itself.
                     type: boolean
                   command:
                     description: |-
-                      Command is the base command for the master node.
+                      Command has the options of Locust for the master, without the word locust, for
+                      example "-f /lotest/src/test.py --host https://example.com --run-time 10m".
+                      Without --run-time or a load shape, the test never ends.
                       The operator appends: --master --master-port=5557 --expect-workers=N
                       --enable-rebalancing --only-summary, and unless you turn them off
                       --autostart --autoquit 60.
                     type: string
                   extraArgs:
-                    description: ExtraArgs are additional CLI arguments appended to
-                      the command.
+                    description: |-
+                      ExtraArgs are more arguments for Locust, after those of command and of the
+                      operator. Each item is passed on as it is, so an option and its value are two
+                      items or joined with "=". Do not repeat options that the operator adds, because
+                      the value here overrides them.
                     items:
                       type: string
                     type: array
                   labels:
                     additionalProperties:
                       type: string
-                    description: Labels for the master pod.
+                    description: |-
+                      Labels for the master pod. The operator ignores other values for its own labels:
+                      performance-test-name, performance-test-pod-name, managed-by and
+                      locust.io/test-uid. The label app is the name of the test unless you set it.
                     type: object
                   resources:
-                    description: Resources defines resource requests and limits for
-                      the master pod.
+                    description: |-
+                      Resources defines resource requests and limits for the Locust container of the
+                      master. If set, it replaces the defaults of the operator completely, so with only
+                      requests there are no limits.
                     properties:
                       claims:
                         description: |-
@@ -763,17 +810,20 @@ spec:
                 - command
                 type: object
               observability:
-                description: Observability configuration for metrics and tracing.
+                description: Observability has the settings for metrics and traces
+                  with OpenTelemetry.
                 properties:
                   openTelemetry:
-                    description: OpenTelemetry configuration for native Locust OTel
-                      integration.
+                    description: |-
+                      OpenTelemetry lets Locust send metrics and traces to an OpenTelemetry Collector.
+                      If it is enabled, the master pod has no Prometheus metrics exporter.
                     properties:
                       enabled:
                         default: false
                         description: |-
-                          Enabled enables OpenTelemetry integration.
-                          When true, adds --otel flag to Locust command.
+                          Enabled adds the --otel option to the Locust commands. The image needs the
+                          OpenTelemetry packages, as in locustio/locust-otel. Without them there are no
+                          metrics at all.
                         type: boolean
                       endpoint:
                         description: |-
@@ -783,7 +833,10 @@ spec:
                       extraEnvVars:
                         additionalProperties:
                           type: string
-                        description: ExtraEnvVars for additional OTel SDK configuration.
+                        description: |-
+                          ExtraEnvVars are more environment variables for OpenTelemetry, for example
+                          OTEL_METRIC_EXPORT_INTERVAL. By default, OTEL_SERVICE_NAME is the name of the
+                          test.
                         type: object
                       insecure:
                         default: false
@@ -793,7 +846,9 @@ spec:
                         type: boolean
                       protocol:
                         default: grpc
-                        description: Protocol for OTel export.
+                        description: |-
+                          Protocol for OTel export. The port of the endpoint has to match it, usually 4317
+                          for grpc and 4318 for http/protobuf.
                         enum:
                         - grpc
                         - http/protobuf
@@ -803,10 +858,13 @@ spec:
                     type: object
                 type: object
               scheduling:
-                description: Scheduling configuration for pod placement.
+                description: Scheduling decides on which nodes the master and worker
+                  pods run.
                 properties:
                   affinity:
-                    description: Affinity rules for pod scheduling.
+                    description: |-
+                      Affinity has the affinity rules for the master and worker pods. It has no effect if
+                      the operator does not allow it (Helm value locustPods.affinityInjection).
                     properties:
                       nodeAffinity:
                         description: Describes node affinity scheduling rules for
@@ -1727,7 +1785,9 @@ spec:
                   nodeSelector:
                     additionalProperties:
                       type: string
-                    description: NodeSelector for pod scheduling.
+                    description: |-
+                      NodeSelector has the labels that a node must have to run the master and worker
+                      pods.
                     type: object
                   runtimeClassName:
                     description: |-
@@ -1738,7 +1798,10 @@ spec:
                     pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
                     type: string
                   tolerations:
-                    description: Tolerations for pod scheduling.
+                    description: |-
+                      Tolerations let the master and worker pods run on nodes with matching taints. They
+                      have no effect if the operator does not allow them (Helm value
+                      locustPods.tolerationsInjection).
                     items:
                       description: |-
                         The pod this Toleration is attached to tolerates any taint that matches
@@ -1779,13 +1842,13 @@ spec:
                     type: array
                 type: object
               security:
-                description: Security configuration for pod and container security
-                  contexts.
+                description: Security has the security contexts of the master and
+                  worker pods.
                 properties:
                   containerSecurityContext:
                     description: |-
-                      ContainerSecurityContext applies to the Locust container.
-                      When set, this is applied to the main locust container in each pod.
+                      ContainerSecurityContext applies to the Locust container in each pod. The operator
+                      has no default for it.
                     properties:
                       allowPrivilegeEscalation:
                         description: |-
@@ -2210,11 +2273,14 @@ spec:
                     type: object
                 type: object
               testFiles:
-                description: TestFiles configuration for locustfile and library mounting.
+                description: |-
+                  TestFiles mounts the test script and its libraries from ConfigMaps. Leave it out if
+                  they are in the image.
                 properties:
                   configMapRef:
-                    description: ConfigMapRef is the name of the ConfigMap containing
-                      locustfile(s).
+                    description: |-
+                      ConfigMapRef is the name of the ConfigMap with the test script. Each key becomes a
+                      file in srcMountPath, so the key test.py is /lotest/src/test.py by default.
                     type: string
                   libConfigMapRef:
                     description: |-
@@ -2228,14 +2294,16 @@ spec:
                     type: string
                   srcMountPath:
                     default: /lotest/src
-                    description: SrcMountPath is the mount path for test files.
+                    description: |-
+                      SrcMountPath is the directory for the files of configMapRef. The -f arguments of
+                      the master and the workers have to use the same path.
                     type: string
                 type: object
               thresholds:
                 description: |-
-                  Thresholds are limits for the results. The test fails if one is exceeded, if
-                  no request was made, if a task raised an exception, or if the master was
-                  stopped early. The master needs a -f or --locustfile argument and Locust
+                  Thresholds are limits for the results of all requests together. The test fails if
+                  one is exceeded, if no request was made, if a task raised an exception, or if the
+                  master was stopped early. The master needs a -f or --locustfile argument and Locust
                   2.11.0 or later.
                 minProperties: 1
                 properties:
@@ -2277,7 +2345,12 @@ spec:
                       rule: duration(self) >= duration('1ms')
                 type: object
               volumeMounts:
-                description: VolumeMounts for the locust container with target selection.
+                description: |-
+                  VolumeMounts says where volumes are mounted in the Locust container, and in which
+                  pods. The name must be that of a volume in spec.volumes. The mountPath must not be
+                  the same as, above or below testFiles.srcMountPath, testFiles.libMountPath or, in a
+                  test with thresholds, /locust-operator. Without testFiles, the first two are
+                  /lotest/src and /opt/locust/lib.
                 items:
                   description: TargetedVolumeMount extends VolumeMount with target
                     pod selection.
@@ -2348,7 +2421,8 @@ spec:
                       type: string
                     target:
                       default: both
-                      description: Target specifies which pods receive this mount.
+                      description: 'Target specifies which pods receive this mount:
+                        master, worker or both.'
                       enum:
                       - master
                       - worker
@@ -2360,7 +2434,11 @@ spec:
                   type: object
                 type: array
               volumes:
-                description: Volumes to add to pods.
+                description: |-
+                  Volumes to add to pods. A pod only gets the volumes that one of its volumeMounts
+                  names. Reserved names are the name of the test followed by -master or -worker,
+                  locust-lib, everything that starts with secret- and, in a test with thresholds,
+                  locust-operator.
                 items:
                   description: Volume represents a named volume in a pod that may
                     be accessed by any container in the pod.
@@ -4363,7 +4441,8 @@ spec:
                   type: object
                 type: array
               worker:
-                description: Worker configuration for worker nodes.
+                description: Worker configures the workers, the pods that send the
+                  requests.
                 properties:
                   annotations:
                     additionalProperties:
@@ -4372,29 +4451,40 @@ spec:
                     type: object
                   command:
                     description: |-
-                      Command is the base command for worker nodes.
-                      The operator appends: --worker --master-host=<service> --master-port=5557
+                      Command has the options of Locust for each worker, without the word locust,
+                      usually only "-f /lotest/src/test.py".
+                      The operator appends: --worker --master-port=5557 --master-host=SERVICE
                     type: string
                   extraArgs:
-                    description: ExtraArgs are additional CLI arguments appended to
-                      the command.
+                    description: |-
+                      ExtraArgs are more arguments for Locust, after those of command and of the
+                      operator. Each item is passed on as it is, so an option and its value are two
+                      items or joined with "=". Do not repeat options that the operator adds, because
+                      the value here overrides them.
                     items:
                       type: string
                     type: array
                   labels:
                     additionalProperties:
                       type: string
-                    description: Labels for worker pods.
+                    description: |-
+                      Labels for worker pods. The operator ignores other values for its own labels:
+                      performance-test-name, performance-test-pod-name, managed-by and
+                      locust.io/test-uid. The label app is the name of the test unless you set it.
                     type: object
                   replicas:
-                    description: Replicas is the number of worker pods to create.
+                    description: |-
+                      Replicas is the number of worker pods to create, from 1 to 500. With autostart, the
+                      load starts when all of them have connected.
                     format: int32
                     maximum: 500
                     minimum: 1
                     type: integer
                   resources:
-                    description: Resources defines resource requests and limits for
-                      worker pods.
+                    description: |-
+                      Resources defines resource requests and limits for the Locust container of each
+                      worker. If set, it replaces the defaults of the operator completely, so with only
+                      requests there are no limits.
                     properties:
                       claims:
                         description: |-
@@ -4496,12 +4586,13 @@ spec:
             description: LocustTestStatus defines the observed state of LocustTest.
             properties:
               completionTime:
-                description: CompletionTime is when the test completed.
+                description: CompletionTime is when the test became Succeeded or Failed.
                 format: date-time
                 type: string
               conditions:
-                description: Conditions represent the latest available observations
-                  of the test's state.
+                description: |-
+                  Conditions represent the latest available observations of the test's state, each
+                  with a reason and a message. TestCompleted is True for a failed test too.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -4579,7 +4670,9 @@ spec:
                 format: int64
                 type: integer
               phase:
-                description: Phase is the current lifecycle phase of the test.
+                description: |-
+                  Phase is the current lifecycle phase of the test. Succeeded and Failed are final.
+                  The pods of a failed test may keep running until the test is deleted.
                 enum:
                 - Pending
                 - Running
@@ -4630,7 +4723,7 @@ spec:
                 - requestsPerSecond
                 type: object
               startTime:
-                description: StartTime is when the test started.
+                description: StartTime is when the test became Running.
                 format: date-time
                 type: string
             type: object
