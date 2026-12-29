@@ -1,8 +1,6 @@
 ---
 title: Roadmap
 description: What may come next for the Locust Kubernetes Operator
-tags:
-  - roadmap
 ---
 
 # Roadmap

@@ -1,0 +1,18 @@
+{#- Sends its answer to Google Analytics, so it exists only with an ID. The script
+    of the theme shows it once Analytics runs, that is after the consent. -#}
+{% if config.extra.analytics.property %}
+  {% set feedback = config.extra.analytics.feedback %}
+  <form class="md-feedback" name="feedback" hidden>
+    <fieldset>
+      <legend>{{ feedback.title }}</legend>
+      {% for rating in feedback.ratings %}
+        <button class="btn-quiet" type="submit" data-md-value="{{ rating.data }}">{{ rating.name }}</button>
+      {% endfor %}
+      <div class="md-feedback__note" role="status">
+        {% for rating in feedback.ratings %}
+          <div data-md-value="{{ rating.data }}" hidden>{{ rating.note | replace("{url}", "/" ~ page.url) | replace("{title}", page.title | urlencode) }}</div>
+        {% endfor %}
+      </div>
+    </fieldset>
+  </form>
+{% endif %}

@@ -1,178 +1,100 @@
 ---
-title: Use a runtime class for sandboxed pods
-description: Run Locust pods with an alternative container runtime such as gVisor or Kata Containers
-tags:
-  - scaling
-  - scheduling
-  - runtime class
-  - security
+title: Use a runtime class
+description: Run Locust master and worker pods in a sandboxed container runtime such as gVisor or Kata Containers, for one test or for all tests of the operator.
 ---
 
-# Use a runtime class for sandboxed pods
+# Use a runtime class
 
-Run Locust master and worker pods with an alternative container runtime, such as gVisor or Kata Containers, using the standard Kubernetes `runtimeClassName` field.
+With a runtime class, the pods of a test run in another container runtime, such as gVisor or Kata Containers. Use one if a security policy requires a sandbox for third-party or user-supplied code, because the workers run whatever Python is in the locustfile. GKE Sandbox and similar platforms offer their sandbox as a runtime class too.
 
-## Prerequisites
+The [RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/) must exist in the cluster, because pods that name a missing one are never created:
 
-- Locust Kubernetes Operator installed
-- A [RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/) configured in your cluster (e.g. gVisor's `runsc` handler on your nodes)
-
-## When to use a runtime class
-
-**Use a runtime class when:**
-
-- Your security policy requires third-party or user-supplied code to run sandboxed (Locust workers execute arbitrary locustfile Python)
-- You run on GKE Sandbox or another platform that exposes sandboxed runtimes via RuntimeClass
-- You need kernel-level isolation between load-generation pods and the host
-
-**Skip it when:**
-
-- Your cluster has no RuntimeClass objects configured. Pods that name a missing class are never created
-- You need maximum load-generation throughput from minimal hardware (see the performance note below)
-
-## Verify a RuntimeClass exists
-
-```bash
-kubectl get runtimeclass
-```
-
-Example output on a cluster with gVisor:
-
-```
+```console
+$ kubectl get runtimeclass
 NAME     HANDLER   AGE
 gvisor   runsc     42d
 ```
 
-## Configure per test (CR field)
+!!! warning "Lower throughput"
+    Sandboxed runtimes intercept system calls, and a load generator makes many of them, so expect less throughput per worker and [measure it again](scale-workers.md#calculate-worker-count) before relying on results.
 
-Add `scheduling.runtimeClassName` to your LocustTest CR:
+## For one test { #configure-per-test-cr-field }
 
-```yaml
+```yaml title="checkout.yaml"
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: sandboxed-test
+  name: checkout
 spec:
   image: locustio/locust:2.43.3
   testFiles:
-    configMapRef: my-test
+    configMapRef: checkout-test
   master:
-    command: "--locustfile /lotest/src/test.py --host https://api.example.com"
+    command: "--locustfile /lotest/src/checkout_test.py --host https://api.example.com --users 10 --spawn-rate 2 --run-time 5m"
   worker:
-    command: "--locustfile /lotest/src/test.py"
+    command: "--locustfile /lotest/src/checkout_test.py"
     replicas: 5
   scheduling:
-    runtimeClassName: gvisor  # Master and worker pods run sandboxed
+    runtimeClassName: gvisor
 ```
 
-Apply the configuration:
+The field applies to the master and the workers. The value must be a valid [DNS-1123 subdomain](https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#dns-subdomain-names) or an empty string, otherwise the API server rejects the test.
+
+Check that the pods have the class:
 
 ```bash
-kubectl apply -f locusttest-sandboxed.yaml
+kubectl get pods -l performance-test-name=checkout \
+  -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.runtimeClassName}{"\n"}{end}'
 ```
 
-The field applies to both master and worker pods. The value must be a valid
-[DNS-1123 subdomain](https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#dns-subdomain-names),
-or the empty string, which is the explicit opt-out described below. The CRD schema rejects
-malformed names at admission time.
+## For all tests { #configure-an-operator-wide-default }
 
-## Configure an operator-wide default
-
-If every test in the cluster must run sandboxed, set a default on the operator instead of editing each CR. Helm value:
-
-```yaml
-# values.yaml
+```yaml title="values.yaml"
 locustPods:
   runtimeClassName: gvisor
 ```
 
-This sets the `DEFAULT_RUNTIME_CLASS_NAME` environment variable on the operator, which applies to every generated master and worker pod. The operator validates this value at startup and refuses to start if it is not a valid DNS-1123 subdomain, so a typo doesn't break every test run.
+This sets the environment variable `DEFAULT_RUNTIME_CLASS_NAME` on the operator. The operator checks the value when it starts and refuses to start if it is not a valid DNS-1123 subdomain, so that a typo doesn't break every test.
 
-**Precedence:**
+What a test sets wins over this default:
 
-| CR `scheduling.runtimeClassName` | Result |
+| `scheduling.runtimeClassName` of the test | Result |
 | --- | --- |
-| Set to a name | That name is used; the operator-wide default is ignored. |
-| Omitted | The operator-wide default is used, if one is configured. |
-| Set to `""` (empty string) | Explicit opt-out. The pod runs on the cluster's default runtime even when an operator-wide default is configured. |
-
-Opting a single test out of the operator-wide default:
+| A name | The pods use that class |
+| Not set | The pods use the default of the operator, if there is one |
+| `""` | The pods use the default runtime of the cluster, even if the operator has a default |
 
 ```yaml
 spec:
   scheduling:
-    runtimeClassName: ""  # Ignore the operator default; use the cluster default runtime
+    runtimeClassName: ""  # Ignore the default of the operator
 ```
 
-!!! note "Resolved once, at creation"
+!!! warning "The default can't enforce a sandbox"
+    Anyone who can create a LocustTest can name another class or opt out with `""`. If every Locust pod has to run in a sandbox, enforce it at admission with a policy engine such as [Kyverno](https://kyverno.io/) or a [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/), which can reject pods without the required class whatever the LocustTest says. Limiting who may create LocustTests with RBAC helps, but doesn't replace that.
 
-    The runtime class is resolved when the operator creates the test's Jobs. Editing
-    `scheduling.runtimeClassName` on an existing LocustTest has no effect, because the operator does not
-    support in-place updates. Delete and re-create the LocustTest to change it.
+## For the operator itself { #sandbox-the-operator-pod-itself }
 
-    The field is also v2-only: a LocustTest round-tripped through the `v1` API loses it, so an
-    explicit `""` opt-out becomes "inherit the operator default" again. Use `locust.io/v2`.
-
-!!! warning "The operator-wide default is a default, not an enforcement boundary"
-
-    `locustPods.runtimeClassName` sets a *starting value*, not a guarantee. Anyone who can create a
-    LocustTest can override it with a different RuntimeClass, or with `""` to opt out entirely.
-
-    If your environment *requires* that every Locust pod runs sandboxed, enforce it
-    at admission, with a cluster policy engine such as
-    [Kyverno](https://kyverno.io/) or a built-in
-    [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/),
-    which can reject or mutate any pod that does not carry the required `runtimeClassName`
-    regardless of what the CR asked for. Restricting who may create LocustTest resources via RBAC
-    is a useful complement, not a substitute.
-
-## Sandbox the operator pod itself
-
-To run the operator pod under the same runtime (common in environments where *all* third-party workloads must be sandboxed):
-
-```yaml
-# values.yaml (top level)
+```yaml title="values.yaml"
 runtimeClassName: gvisor
 ```
 
-This only affects the operator Deployment, not the generated Locust pods.
+This value is at the top level. It only affects the operator pods, not the pods of the tests.
 
-## Verify runtime placement
+## Limits
 
-```bash
-# Confirm the field landed on the pods
-kubectl get pods -l performance-test-name=<test-name> \
-  -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.runtimeClassName}{"\n"}{end}'
+- **The class is fixed when the operator creates the Jobs.** To change it, delete the LocustTest and create it again.
+- **`locust.io/v1` doesn't have the field.** A LocustTest that is read and written through the v1 API loses it, so an explicit `""` turns into the default of the operator again.
+
+## If the pods don't start { #troubleshoot-runtime-failures }
+
+**The RuntimeClass doesn't exist.** The API server refuses the pods, so there are none to look at. The events are on the Jobs:
+
+```console
+$ kubectl describe job --show-events checkout-master checkout-worker
+Warning  FailedCreate  ... pod rejected: RuntimeClass "gvisor" not found
 ```
 
-Expected: every master/worker pod lists the configured class.
+The test [doesn't fail by itself](../../how_does_it_work.md#when-the-pods-cannot-be-created). Kubernetes keeps trying, so the pods start once the runtime is installed and the RuntimeClass exists. If the name is wrong, delete the LocustTest and create it again with the right one.
 
-## Troubleshoot runtime failures
-
-1. **RuntimeClass object missing:** the API server refuses the pods, so there are none to look at. The events are on the Jobs:
-
-    ```bash
-    kubectl describe job --show-events <test-name>-master <test-name>-worker
-    ```
-
-    ```
-    Warning  FailedCreate  ... pod rejected: RuntimeClass "gvisor" not found
-    ```
-
-    The test [doesn't fail by itself](../../how_does_it_work.md#when-the-pods-cannot-be-created). Kubernetes keeps trying, so the pods start once the RuntimeClass exists:
-
-    ```bash
-    kubectl get runtimeclass gvisor
-    ```
-
-    Fix: install the runtime and create the RuntimeClass. If the name is wrong, delete the LocustTest and create it again with the right one.
-
-2. **Runtime handler not present on any node:** the RuntimeClass exists but no node runs the handler (e.g. `runsc` not installed). The pod is created, and `kubectl describe pod` shows the event `FailedCreatePodSandBox`. Use the RuntimeClass `scheduling` stanza or combine with [node selector](use-node-selector.md) to target nodes that have the runtime.
-
-!!! warning "Performance overhead"
-
-    Sandboxed runtimes intercept syscalls, and load generators are syscall- and
-    network-heavy by nature. Expect measurably lower throughput per worker under
-    gVisor compared to runc. Plan to scale
-    [worker replicas](scale-workers.md) up accordingly, and validate your target
-    request rate before relying on results.
+**No node has the runtime.** The RuntimeClass exists, but its handler, such as `runsc`, is not installed on the node. The pod is created, and `kubectl describe pod` shows the event `FailedCreatePodSandBox`. Use the `scheduling` field of the RuntimeClass or a [node selector](choose-nodes.md#node-selector) to run the pods on nodes that have it.

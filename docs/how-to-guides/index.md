@@ -1,44 +1,41 @@
 ---
-title: How-To Guides
-description: Task-oriented recipes for specific goals
-tags:
-  - how-to
-  - guides
-  - recipes
+title: Overview of the guides
+description: Guides for running Locust load tests with the operator, listed by task, from pass/fail thresholds to secrets, node placement and OpenTelemetry.
 ---
 
-# How-To Guides
+# Overview of the guides
 
-Each guide solves one task. To learn the basics first, start with the [tutorials](../tutorials/index.md).
+Each guide solves one task. For a first test, start with the [quick start](../getting_started/index.md).
 
-## Configuration
+## Write a test and judge it
 
-- [Configure resource limits and requests](configuration/configure-resources.md): CPU and memory of master and worker pods
-- [Use a private image registry](configuration/use-private-registry.md): pull secrets and pull policy
-- [Mount volumes to test pods](configuration/mount-volumes.md): data, certificates or configuration files
-- [Configure Kafka and AWS MSK integration](configuration/configure-kafka.md): authenticated access to Kafka
-- [Set pass/fail thresholds](configuration/set-thresholds.md): fail a test that is too slow or has too many errors, and read its results from the status
-- [Configure automatic cleanup with TTL](configuration/configure-ttl.md): remove finished jobs and pods
+- [Write a realistic test](../tutorials/first-load-test.md): when the test script should behave like real users.
+- [Set pass/fail thresholds](configuration/set-thresholds.md): when a test has to fail because it was too slow or had too many errors.
+- [Follow a running test](observability/monitor-test-status.md): when it isn't clear what a test is doing or why it failed.
+- [Run in CI](../tutorials/ci-cd-integration.md): when a pipeline starts the test and waits for the result.
 
-## Observability
+## Give it enough room
 
-- [Configure OpenTelemetry integration](observability/configure-opentelemetry.md): export traces and metrics
-- [Monitor test status and health](observability/monitor-test-status.md): phases, conditions and pod failures
-- [Set up Prometheus monitoring](../metrics_and_dashboards.md): collect metrics with Prometheus
+- [Set CPU and memory](configuration/configure-resources.md): when pods are throttled or run out of memory, or a team needs an upper limit.
+- [Scale workers](scaling/scale-workers.md): when one worker can't produce the load, or some workers never join.
+- [Choose the nodes](scaling/choose-nodes.md): when tests should run on nodes of their own, in one zone or on spot instances.
+- [Use a runtime class](scaling/use-runtime-class.md): when test scripts have to run in a sandbox such as gVisor or Kata Containers.
+- [Clean up finished tests](configuration/configure-ttl.md): when the pods of finished tests should disappear by themselves.
+- [Run large tests](../tutorials/production-deployment.md): when all of this comes together in one long test with many users.
 
-## Scaling
+## Give it images, data and credentials
 
-- [Scale worker replicas for high load](scaling/scale-workers.md): number of workers for a request rate, and how they start
-- [Use node affinity for dedicated test nodes](scaling/use-node-affinity.md): rules for choosing nodes
-- [Configure tolerations for tainted nodes](scaling/configure-tolerations.md): run on nodes with taints
-- [Use node selector for simple node targeting](scaling/use-node-selector.md): run on nodes with certain labels
-- [Use a runtime class for sandboxed pods](scaling/use-runtime-class.md): run Locust pods under gVisor or Kata Containers
+- [Use a private registry](configuration/use-private-registry.md): when the Locust image needs a login to be pulled.
+- [Mount volumes](configuration/mount-volumes.md): when the test script reads test data, certificates or configuration from files.
+- [Inject secrets](security/inject-secrets.md): when the test script needs passwords, tokens or settings.
+- [Harden the pods](security/configure-pod-security.md): when the namespace enforces a Pod Security Standard, or the network has to be restricted.
 
-## Security
+## Connect it to other systems
 
-- [Inject secrets into test pods](security/inject-secrets.md): API keys, tokens and other credentials
-- [Configure pod security settings](security/configure-pod-security.md): security contexts and network policies
+- [Test Kafka](configuration/configure-kafka.md): when the test sends messages to Kafka or AWS MSK instead of HTTP requests.
+- [Send metrics with OpenTelemetry](observability/configure-opentelemetry.md): when traces or percentiles have to reach a monitoring system.
+- [Metrics](../metrics_and_dashboards.md): when Prometheus should collect the metrics that every test has by default.
 
-## Testing & Validation
+## Try it out
 
-- [Validate with Kind cluster](validate-with-kind.md): test the operator on a local cluster
+- [Try it on a laptop with Kind](validate-with-kind.md): when there is no cluster at hand, or a change to the operator has to be tested.

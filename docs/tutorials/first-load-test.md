@@ -1,32 +1,17 @@
 ---
-title: Your First Load Test
-description: Learn how distributed load testing works by building a realistic test from scratch
-tags:
-  - tutorial
-  - distributed testing
-  - load testing
-  - beginners
+title: Write a realistic test
+description: Write a Locust test with several kinds of requests, realistic pauses and pass/fail limits, run it with 100 users on Kubernetes, and read and keep its results.
 ---
 
-# Your First Load Test (10 minutes)
+# Write a realistic test
 
-Learn how distributed load testing works by building a realistic test from scratch. You'll create an e-commerce scenario that simulates 100 users browsing products and viewing details.
+This page builds a test for a web shop before a big sale. The shop has to serve 100 users at the same time for 5 minutes. Three quarters of the requests list products, and one quarter opens a single product.
 
-## Prerequisites
+It needs the operator in the cluster and takes about ten minutes. The [Quick start](../getting_started/index.md) installs the operator and explains the parts of a test.
 
-- Completed the [Quick Start](../getting_started/index.md) guide
-- Basic understanding of HTTP and REST APIs
-- Kubernetes cluster with the operator installed
+## 1. Write the test script
 
-## The scenario
-
-You're testing an e-commerce API before a big sale. You need to verify it can handle 100 simultaneous users over 5 minutes, with users primarily browsing products (75% of traffic) and occasionally viewing product details (25% of traffic).
-
-## Step 1: Write the test script
-
-Create a test script that simulates realistic shopping behavior:
-
-```python
+```bash
 cat > ecommerce_test.py << 'EOF'
 from locust import HttpUser, task, between
 
@@ -56,19 +41,17 @@ class ShopperUser(HttpUser):
 EOF
 ```
 
-### What's happening here
+What makes it realistic, and its results readable:
 
-- **`HttpUser`**: Base class for simulating HTTP clients. Each instance represents one user.
-- **`wait_time = between(1, 3)`**: Adds a pause between requests, as real users do.
-- **`@task(3)` and `@task(1)`**: Task weights control distribution. Weight 3 means "run 3x as often as weight 1", giving us 75%/25% split.
-- **`name` parameter**: Groups similar URLs (like `/products/42`, `/products/99`) into one statistic row. Without this, you'd see hundreds of separate rows.
-- **`timeout=10`**: A request without an answer counts as failed after 10 seconds.
+- **`HttpUser`** is the class for users that send HTTP requests. Each simulated user is one instance.
+- **`wait_time`** adds the pauses that real users make.
+- **`@task(3)` and `@task(1)`** weight the tasks, so the first one runs three times as often as the second.
+- **`name`** puts similar addresses, such as `/products/42` and `/products/99`, into one row of the statistics. Without it, there would be hundreds of rows.
+- **`timeout=10`** counts a request as failed if there is no answer after 10 seconds. Locust doesn't count a request that never gets an answer, so without a timeout, a server that hangs could pass the test.
 
-The `/anything` paths belong to [go-httpbin](https://github.com/mccutchen/go-httpbin), a small mock API that accepts any request there and returns 200. You'll run it in your own cluster in the next step, so you don't need a real e-commerce backend. Only send load to systems that you own or are allowed to test.
+## 2. Start a target
 
-## Step 2: Deploy the test
-
-First, start the mock API:
+The paths below `/anything` belong to [go-httpbin](https://github.com/mccutchen/go-httpbin), a small mock API that accepts any request there and answers with 200. It runs in the cluster and takes the place of the shop. Only send load to systems whose owner has agreed to it.
 
 ```bash
 kubectl create deployment shop-api --image=mccutchen/go-httpbin:2.26.0
@@ -76,13 +59,13 @@ kubectl expose deployment shop-api --port=80 --target-port=8080
 kubectl rollout status deployment/shop-api --timeout=2m
 ```
 
-Then, in the same namespace, create the ConfigMap:
+## 3. Run the test
+
+Create the ConfigMap with the script, and then the test, both in the namespace of the target:
 
 ```bash
 kubectl create configmap ecommerce-test --from-file=ecommerce_test.py
 ```
-
-Now create the LocustTest resource:
 
 ```bash
 kubectl apply -f - <<EOF
@@ -95,55 +78,50 @@ spec:
   testFiles:
     configMapRef: ecommerce-test
   master:
-    # 100 users, spawn 10 per second, run for 5 minutes
-    command: "--locustfile /lotest/src/ecommerce_test.py --host http://shop-api --users 100 --spawn-rate 10 --run-time 5m"
+    # 100 users, 10 more in each second, for 5 minutes
+    command: >-
+      --locustfile /lotest/src/ecommerce_test.py
+      --host http://shop-api
+      --users 100 --spawn-rate 10 --run-time 5m
   worker:
     command: "--locustfile /lotest/src/ecommerce_test.py"
-    replicas: 5  # Distribute 100 users across 5 workers (~20 users each)
+    replicas: 5
+  thresholds:
+    p95: 800ms
+    failureRatio: "1%"
 EOF
 ```
 
-### Understanding the configuration
+`--users` is the number of users of the whole test, so each of the five workers runs about 20 of them. One worker could handle this test too, and five only show how the load is spread. How many a test needs depends on its request rate, see [Scale workers](../how-to-guides/scaling/scale-workers.md).
 
-- **`--users 100`**: Total simulated users across all workers
-- **`--spawn-rate 10`**: Add 10 users per second until reaching 100 (takes 10 seconds to ramp up)
-- **`--run-time 5m`**: Stop after 5 minutes
-- **`replicas: 5`**: Five worker pods share the load, about 20 users each. One worker could handle this test too; five show how the load is distributed. How many you need depends on the request rate, see [Scale worker replicas](../how-to-guides/scaling/scale-workers.md).
+The test fails if the 95th percentile of the response time is above 800 ms, or if more than 1% of the requests fail. [Set pass/fail thresholds](../how-to-guides/configuration/set-thresholds.md) describes all limits.
 
-## Step 3: Monitor the test
-
-Watch the test progress through its lifecycle:
+## 4. Watch the test
 
 ```bash
 kubectl get locusttest ecommerce-load -w
 ```
 
-You'll see output like:
-
-```
-NAME             PHASE      WORKERS   CONNECTED   AGE
-ecommerce-load   Pending    5                      2s
-ecommerce-load   Running    5          1           8s
-ecommerce-load   Running    5          3           12s
-ecommerce-load   Running    5          5           18s
-ecommerce-load   Succeeded  5          5           6m25s
+```text
+NAME             PHASE       WORKERS   CONNECTED   AGE
+ecommerce-load   Pending     5                     2s
+ecommerce-load   Running     5         1           8s
+ecommerce-load   Running     5         3           12s
+ecommerce-load   Running     5         5           18s
+ecommerce-load   Succeeded   5         5           6m25s
 ```
 
-### What the phases mean
+- **Pending:** the operator creates the Jobs of the master and the workers.
+- **Running:** the Jobs exist. The pods start, the workers connect and send the load.
+- **Succeeded:** the test ran for its 5 minutes and met both limits.
 
-- **Pending**: The operator is creating the master and worker Jobs
-- **Running**: The Jobs exist. The pods start, the workers connect and generate load
-- **Succeeded**: Test completed successfully (ran for full 5 minutes)
-
-You can also check individual pods:
+The test has six pods, one for the master and one for each worker. The master pod has a second container, the metrics exporter:
 
 ```bash
 kubectl get pods -l performance-test-name=ecommerce-load
 ```
 
-Expected output:
-
-```
+```text
 NAME                          READY   STATUS    RESTARTS   AGE
 ecommerce-load-master-xxxxx   2/2     Running   0          25s
 ecommerce-load-worker-xxxxx   1/1     Running   0          25s
@@ -153,39 +131,42 @@ ecommerce-load-worker-aaaaa   1/1     Running   0          25s
 ecommerce-load-worker-bbbbb   1/1     Running   0          25s
 ```
 
-You should see 6 pods total: 1 master + 5 workers. The master pod has a second container, the metrics exporter.
+[Follow a running test](../how-to-guides/observability/monitor-test-status.md) explains what else the status shows.
 
-## Step 4: Access real-time statistics
+## 5. Look at the live figures
 
-View the Locust web UI to see live statistics:
+Forward the port of the web UI, then open <http://localhost:8089>:
 
 ```bash
 kubectl port-forward job/ecommerce-load-master 8089:8089
 ```
 
-Open [http://localhost:8089](http://localhost:8089) and look for:
+- **Statistics:** the requests per second should be steady once all users have started. 100 users that pause for 2 seconds on average make roughly **50 requests per second** in total. The table also has the median, the 95th and the 99th percentile of the response time. There should be no failures, because the mock API answers every request with 200.
+- **Charts:** the number of users grows to 100 in the first 10 seconds. Below it are the requests per second and the response times over time.
+- **Workers:** all five should be connected, and the users spread evenly over them.
 
-### Key metrics to watch
+## 6. Read and keep the results
 
-- **Request statistics table**:
-    - **RPS** (requests per second): Should be steady once all users spawn
-    - **Response times**: Median, 95th percentile, and 99th percentile
-    - **Failures**: Should be 0 for this test (the mock API answers every request with 200)
+The operator writes the figures of a test with thresholds to its status, where they stay after the pods are gone:
 
-- **Charts tab**:
-    - **Total Requests per Second**: Shows load distribution over time
-    - **Response Times**: Visualizes latency trends
-    - **Number of Users**: Shows the 10-second ramp-up to 100 users
+```bash
+kubectl get locusttest ecommerce-load -o jsonpath='{.status.results}'
+```
 
-- **Workers tab**:
-    - Verify all 5 workers are connected
-    - Check that users are distributed across workers
+Locust's own table, with one row for each `name`, is at the end of the master's log:
 
-With 100 users that wait 2 seconds on average between requests, expect roughly **50 requests per second** in total.
+```bash
+kubectl logs job/ecommerce-load-master
+```
 
-## Step 5: Clean up
+The log goes with the test when it is deleted. There are two ways to keep more:
 
-After the test completes (or if you stop it early):
+- **Metrics:** Locust can export them with OpenTelemetry, or Prometheus collects them from the metrics exporter of the master. See [Metrics](../metrics_and_dashboards.md).
+- **Report files:** add `--csv` or `--html` to the command of the master, and write to a volume that is [mounted into the master](../how-to-guides/configuration/mount-volumes.md).
+
+## 7. Clean up
+
+Deleting the test also deletes its Jobs, its pods and its Service. If it still runs, this stops the load.
 
 ```bash
 kubectl delete locusttest ecommerce-load
@@ -193,9 +174,26 @@ kubectl delete configmap ecommerce-test
 kubectl delete service,deployment shop-api
 ```
 
-Deleting the LocustTest also removes its Jobs, pods and Service.
+To have the Jobs and pods of finished tests deleted after some time, [set a TTL](../how-to-guides/configuration/configure-ttl.md). The `LocustTest` itself stays until somebody deletes it.
 
-## Next steps
+## Split the script into several files
 
-- [CI/CD Integration](ci-cd-integration.md): run tests automatically in your pipeline
-- [API Reference](../api_reference.md): all fields of the LocustTest
+Small helper files can go into the same ConfigMap. Repeat `--from-file` for each of them, and a plain `import` works.
+
+Helpers that several tests share go into a second ConfigMap, which the test names in `libConfigMapRef`. Its files can be imported in the same way:
+
+```bash
+kubectl create configmap shared-helpers --from-file=shop_helpers.py
+```
+
+```yaml
+spec:
+  testFiles:
+    configMapRef: ecommerce-test
+    libConfigMapRef: shared-helpers  # The test script can `import shop_helpers`
+```
+
+## Where to go next
+
+- [Run in CI](ci-cd-integration.md): run this test from a pipeline
+- [LocustTest](../api_reference.md): all fields

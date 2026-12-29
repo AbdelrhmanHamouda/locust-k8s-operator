@@ -1,126 +1,128 @@
 ---
+template: home.html
 title: Run Locust load tests on Kubernetes
-description: Kubernetes operator for Locust. Run distributed Locust load tests on Kubernetes as a LocustTest custom resource, installed with Helm and built for CI pipelines.
-hide:
-  - navigation
+description: Run distributed Locust load tests on Kubernetes from a single custom resource. The operator evaluates each run against its limits, so a load test can serve as a quality gate.
+# The page is drawn by overrides/home.html, which takes the install commands,
+# checkout.yaml, the commands and the status of the failed test from the code blocks below.
+# The text below is the Markdown copy of the page.
+search:
+  exclude: true
+# The recorded run of checkout.yaml. All times are seconds after the LocustTest was
+# created. A run that is recorded again changes only this block and the code blocks.
+run:
+  date: 28 December 2026
+  scale: 48 # Seconds that fit into the width of the chart
+  bars:
+    - {name: LocustTest, from: 0, to: 44.3}
+    - {name: master, from: 2.8, to: 42.2}
+    - {name: worker 1, from: 2.0, to: 41.2}
+    - {name: worker 2, from: 2.1, to: 41.3}
+  load: {from: 4.3, to: 33.9, users: 10, spawn_rate: 2}
+  limits:
+    - {key: p95, name: p95, limit: 800ms, of: 800, measured: 26, label: "p95 was 26ms, far below the limit of 800ms"}
+    - {key: fail, name: failed, limit: 1%, of: 1, measured: 0, label: "0% of requests failed, the limit is 1%"}
+  # The lines of checkout.yaml whose effect the chart shows
+  lines:
+    - {key: load, has: "--users", label: "--users 10 --spawn-rate 2 --run-time 30s: the load, from 4.3 to 33.9 seconds"}
+    - {key: p95, has: ">p95<", label: "p95: 800ms. 26ms were measured"}
+    - {key: fail, has: ">failureRatio<", label: "failureRatio: 1%. 0% failed"}
+  message: ["Test completed successfully: 185 requests, 0% failed,", "p50 24ms, p95 26ms, p99 29ms"]
+# The same test against a slow version of the service
+failed:
+  answer: 1.2s
 ---
 
 # Locust Kubernetes Operator
 
-<div class="tx-hero">
-<p>Run distributed <em>Locust</em> load tests on Kubernetes. You describe a test as a <code>LocustTest</code> resource; the operator starts the master and workers, tracks the run, and tells you whether it passed. New to running Locust on Kubernetes? Start with the <a href="locust-on-kubernetes/">practical guide</a>.</p>
-<div class="tx-hero__image">
-  <img src="assets/images/undraw_real_time_analytics_cropped.svg" alt="Locust K8s Operator" width="500" draggable="false">
-</div>
-<div class="tx-hero__content">
-  <a href="getting_started/" class="md-button md-button--primary">
-    Get started in 5 minutes
-  </a>
-  <a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator" class="md-button" target="_blank" rel="noopener noreferrer">
-    View on GitHub
-  </a>
-</div>
-</div>
+Runs distributed Locust load tests on Kubernetes. A test and its limits are described in a `LocustTest` custom resource. The operator creates the Jobs for the master and the workers and the Service between them, follows the test until it's done, and fails it if a limit was exceeded. That way a load test can serve as a quality gate in a pipeline.
 
-## Find Your Path
+## Install
 
-<div class="grid cards" markdown>
+Needs Kubernetes 1.29 or newer and Helm 3. Limits need version 2.4.0 or later of the operator and Locust 2.11.0 or later.
 
--   :material-scale-balance:{ .lg .middle } **Evaluating solutions?**
+```bash title="Install"
+helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
+helm install locust-operator locust-k8s-operator/locust-k8s-operator --namespace locust-system --create-namespace
+```
 
-    ---
+[Install with Helm](helm_deploy.md) also covers upgrades and webhooks, and [Helm values](reference/helm-values.md) lists all settings. For clusters that manage operators with OLM, see [Install with OLM](olm.md).
 
-    Compare the Locust Kubernetes Operator with the k6 operator and plain manifests.
+An AI agent can do the installation, the test and the report. Give it this prompt, which sends it to [the page for agents](agents.md):
 
-    [:octicons-arrow-right-24: Compare alternatives](comparison.md)
+```text title="Prompt"
+Load test a service with the Locust Kubernetes Operator. Read this guide first,
+and stop if you can't open it:
+https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/index.md
+Ask me for the target, the load and the pass/fail limits, and again before you
+install anything. At the end, report the result and delete the test.
+```
 
--   :material-rocket-launch:{ .lg .middle } **Ready to start?**
+## Describe a test
 
-    ---
+The test script `checkout_test.py` is in the ConfigMap `checkout-test`. The operator mounts it at `/lotest/src`. Apply the ConfigMap and the test in the same namespace.
 
-    Install the operator and run a first distributed load test in 5 minutes.
+```bash
+kubectl create configmap checkout-test --from-file=checkout_test.py
+```
 
-    [:octicons-arrow-right-24: Quick start guide](getting_started/index.md)
+```yaml title="checkout.yaml"
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: checkout
+spec:
+  image: locustio/locust:2.43.3
+  testFiles:
+    configMapRef: checkout-test
+  master:
+    command: >-
+      --locustfile /lotest/src/checkout_test.py
+      --host http://release
+      --users 10 --spawn-rate 2 --run-time 30s
+    autoquit: {timeout: 5}
+  worker:
+    command: "--locustfile /lotest/src/checkout_test.py"
+    replicas: 2
+  thresholds:
+    p95: 800ms
+    failureRatio: "1%"
+```
 
--   :material-book-open-variant:{ .lg .middle } **Need API details?**
+The operator adds the arguments that connect the master and the workers. With `autoquit`, Locust ends five seconds after the load instead of 60. The operator ignores changes to a test that exists. To run a test again or to change it, delete it and apply it again.
 
-    ---
+## Read the result
 
-    Look up the fields of the `LocustTest` resource, its phases and its conditions.
+```bash title="shell"
+kubectl apply -f checkout.yaml
+kubectl wait locusttest/checkout --for=condition=TestCompleted --timeout=15m
+test "$(kubectl get locusttest checkout -o jsonpath='{.status.phase}')" = Succeeded
+```
 
-    [:octicons-arrow-right-24: API Reference](api_reference.md)
+`TestCompleted` becomes true for passed and for failed tests, so the last command checks the phase. It exits with 0 if the test passed and with 1 if it failed.
 
-</div>
+The numbers and the reason are in the status of the `LocustTest`, and stay there after the pods are gone. This is the status of a test that exceeded a limit:
 
-<div class="badges-section">
-  <div class="badges-container">
-    <a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/ci.yaml" target="_blank">
-      <img src="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/ci.yaml/badge.svg?branch=master" alt="CI Pipeline" class="badge">
-    </a>
-    <a href="https://app.codacy.com/gh/AbdelrhmanHamouda/locust-k8s-operator/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade" target="_blank">
-      <img src="https://app.codacy.com/project/badge/Grade/70b76e69dbde4a9ebfd36ad5ccf6de78?branch=master" alt="Code Quality" class="badge">
-    </a>
-    <a href="https://app.codacy.com/gh/AbdelrhmanHamouda/locust-k8s-operator/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage" target="_blank">
-      <img src="https://app.codacy.com/project/badge/Coverage/70b76e69dbde4a9ebfd36ad5ccf6de78?branch=master" alt="Code Coverage" class="badge">
-    </a>
-    <a href="https://hub.docker.com/r/lotest/locust-k8s-operator" target="_blank">
-      <img src="https://img.shields.io/docker/pulls/lotest/locust-k8s-operator?style=flat&logo=docker&logoColor=green&label=Image%20Pulls&color=green" alt="Docker Pulls" class="badge">
-    </a>
-  </div>
-</div>
+```yaml title="Status of the failed test"
+status:
+  phase: Failed
+  results:
+    requests: 106
+    failures: 0
+    failureRatio: 0%
+    p95Milliseconds: 1200
+  conditions:
+    - type: TestCompleted
+      status: "True"
+      reason: ThresholdsFailed
+      message: p95 1.2s is above 800ms
+```
 
-## What the operator does { .text-center }
+## Where to go next
 
-<div class="grid cards" markdown>
-
--   :material-cloud-check:{ .lg .middle } **Runs on any cluster**
-
-    ---
-
-    The operator creates the master, the workers and the Service between them on any cluster with Kubernetes 1.29 or newer. For more load, add worker replicas.
-
-    [:octicons-arrow-right-24: Kubernetes integration](features.md#cloud-native)
-
--   :material-robot-happy:{ .lg .middle } **Automation & CI**
-
-    ---
-
-    Start a test from a CI/CD pipeline, and let the job fail if the test is too slow or has too many errors.
-
-    [:octicons-arrow-right-24: CI features](features.md#automation)
-
--   :material-shield-check:{ .lg .middle } **Governance**
-
-    ---
-
-    Set default resource requests and limits for all tests in one place, and override them per test.
-
-    [:octicons-arrow-right-24: Resource management](features.md#governance)
-
--   :material-chart-bar:{ .lg .middle } **Observability**
-
-    ---
-
-    Collect metrics with Prometheus, or export traces and metrics with OpenTelemetry.
-
-    [:octicons-arrow-right-24: Monitoring](features.md#observability) · [:octicons-arrow-right-24: OpenTelemetry](how-to-guides/observability/configure-opentelemetry.md)
-
--   :material-key-variant:{ .lg .middle } **Secrets and volumes**
-
-    ---
-
-    Pass credentials from Secrets and ConfigMaps to the test pods, and mount test data from any volume.
-
-    [:octicons-arrow-right-24: Inject secrets](how-to-guides/security/inject-secrets.md) · [:octicons-arrow-right-24: Mount volumes](how-to-guides/configuration/mount-volumes.md)
-
--   :material-language-go:{ .lg .middle } **Written in Go**
-
-    ---
-
-    Version 2 replaced the Java operator. It starts in under a second and needs about 64 MB of memory.
-
-    [:octicons-arrow-right-24: Migrate from v1](migration.md)
-
-</div>
-
-See the [full list of features](features.md).
+- [Quick start](getting_started/index.md): the first test in five minutes
+- [For AI agents](agents.md): the whole way from the installation to the result, on one page
+- [Run in CI](tutorials/ci-cd-integration.md): a complete pipeline
+- [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md): all limits, and how they are measured
+- [API reference](api_reference.md): every field of the `LocustTest`
+- [Troubleshooting](troubleshooting.md): what to do if a test doesn't start or finish
+- [Verify the operator image and chart](security.md#verify-the-operator-image-and-chart): provenance, signatures and SBOMs

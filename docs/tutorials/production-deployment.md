@@ -1,137 +1,41 @@
 ---
-title: Production Deployment (20 minutes)
-description: Configure production-grade load tests with resources, scheduling, and observability
-tags:
-  - tutorial
-  - production
-  - opentelemetry
-  - resources
-  - affinity
-  - scaling
+title: Run large tests
+description: Prepare a long Locust load test with many users on Kubernetes, with dedicated nodes, sized workers, limits, a login from a Secret and OpenTelemetry.
 ---
 
-# Production Deployment (20 minutes)
+# Run large tests
 
-Run a larger load test on dedicated nodes, with resource limits and OpenTelemetry.
+A large test takes CPU from other workloads, and a wrong setting can cost a run of 30 minutes. This page puts the other guides together for a test with 1000 users against a staging environment.
 
-## Prerequisites
+## Prepare the test
 
-- Completed the [CI/CD Integration](ci-cd-integration.md) tutorial
-- (Optional) An OpenTelemetry Collector, and a [Locust image with the OpenTelemetry packages](../how-to-guides/observability/configure-opentelemetry.md#prerequisites)
+1. **Measure one worker.** The number of workers depends on the request rate, not on the number of users. [Work out the number](../how-to-guides/scaling/scale-workers.md#calculate-worker-count) with the real test script.
+2. **Reserve nodes.** On shared nodes the workers compete with other pods for CPU, which slows down those pods and makes the results less reliable. [Label and taint a pool](../how-to-guides/scaling/choose-nodes.md#example-dedicated-node-pool) for the test.
+3. **Set CPU and memory.** Start with [these values](../how-to-guides/configuration/configure-resources.md#resource-sizing-guidelines). Leave out the CPU limit of the workers, because it can throttle the load generation.
+4. **Set limits.** With [thresholds](../how-to-guides/configuration/set-thresholds.md), the test fails if it was too slow or had too many errors.
+5. **Decide what happens if workers are missing.** Locust waits for all of them without a limit. With `--expect-workers-max-wait`, [the test fails instead](../how-to-guides/scaling/scale-workers.md#if-some-workers-never-join).
+6. **Send metrics somewhere.** [OpenTelemetry](../how-to-guides/observability/configure-opentelemetry.md) needs a collector and another image. Without it, Prometheus can collect the [metrics that every test has](../metrics_and_dashboards.md).
 
-## The scenario
+## Describe the test
 
-You're running a 1000-user production load test against your staging environment. The test needs:
+This test has 20 workers on labelled and tainted nodes, a login from a Secret, limits and OpenTelemetry. To run it without OpenTelemetry, leave out `observability` and use the image `locustio/locust:2.48.0`.
 
-- Dedicated nodes (no interference with production workloads)
-- Resource limits (predictable cluster usage)
-- Metrics export to your observability stack
-- 30-minute sustained test with monitoring
-
-## Step 1: Enhanced test script
-
-This script extends the `ecommerce_test.py` from Tutorial 1. Each user logs in once and looks at products of its own:
-
-```python
-# production_test.py
-from locust import HttpUser, task, between
-import logging
-import os
-import uuid
-
-PASSWORD = os.environ["SHOP_PASSWORD"]  # From a Secret, see step 4
-
-class ProductionShopperUser(HttpUser):
-    """Production-grade e-commerce load test with authentication and realistic behavior."""
-
-    wait_time = between(1, 3)  # Realistic user pacing: 1-3 seconds between actions
-
-    def on_start(self):
-        """Called once when user starts - simulate authentication."""
-        self.user_id = str(uuid.uuid4())
-        # Authenticate with the API
-        response = self.client.post("/api/v1/auth/login", json={
-            "username": "loadtest@example.com",
-            "password": PASSWORD
-        }, name="Login", timeout=10)
-
-        if response.status_code == 200:
-            # Store auth token for subsequent requests
-            self.auth_token = response.json().get("token")
-            self.client.headers.update({"Authorization": f"Bearer {self.auth_token}"})
-            logging.info("User authenticated successfully")
-        else:
-            logging.error(f"Authentication failed: {response.status_code}")
-
-    @task(5)  # 50% of requests - most common action
-    def browse_products(self):
-        """Browse product catalog - main landing page."""
-        self.client.get("/api/v1/products", name="Browse Products", timeout=10)
-
-    @task(2)  # 20% of requests
-    def search_products(self):
-        """Search for specific products."""
-        search_terms = ["laptop", "phone", "tablet", "monitor"]
-        term = search_terms[hash(str(self.user_id)) % len(search_terms)]
-        self.client.get(f"/api/v1/products?q={term}", name="Search Products", timeout=10)
-
-    @task(2)  # 20% of requests
-    def view_product_detail(self):
-        """View specific product details."""
-        # Simulate viewing different products
-        product_id = 1000 + (hash(str(self.user_id)) % 100)
-        self.client.get(f"/api/v1/products/{product_id}", name="View Product Detail", timeout=10)
-
-    @task(1)  # 10% of requests
-    def add_to_cart(self):
-        """Add product to shopping cart."""
-        product_id = 1000 + (hash(str(self.user_id)) % 100)
-        self.client.post("/api/v1/cart", json={
-            "product_id": product_id,
-            "quantity": 1
-        }, name="Add to Cart", timeout=10)
-
-    def on_stop(self):
-        """Called when user stops - cleanup if needed."""
-        logging.info("User session ended")
-```
-
-Don't write passwords into the script, because it ends up in a ConfigMap. [Inject secrets](../how-to-guides/security/inject-secrets.md) shows all ways to pass them to a test.
-
-## Step 2: Prepare dedicated nodes
-
-On shared nodes, the workers compete with other pods for CPU. That slows down your services and makes the results less reliable. Label the nodes that should run the test:
-
-```bash
-kubectl label nodes worker-node-1 worker-node-2 worker-node-3 workload-type=load-testing
-```
-
-To keep other pods off these nodes, taint them as well:
-
-```bash
-kubectl taint nodes worker-node-1 worker-node-2 worker-node-3 workload-type=load-testing:NoSchedule
-```
-
-## Step 3: Write the LocustTest
-
-Save this as `production-load-test.yaml`:
-
-```yaml
+```yaml title="checkout.yaml"
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: production-load-test
+  name: checkout
   namespace: load-testing
 spec:
-  image: locustio/locust-otel:2.48.0  # Contains the OpenTelemetry packages. Without OpenTelemetry, use locustio/locust:2.48.0
+  image: locustio/locust-otel:2.48.0  # Contains the OpenTelemetry packages
   testFiles:
-    configMapRef: production-test
+    configMapRef: checkout-test
   env:
     secretRefs:
-      - name: shop-login  # Sets SHOP_PASSWORD
+      - name: api-credentials  # Sets LOGIN_PASSWORD
   master:
     command: |
-      --locustfile /lotest/src/production_test.py
+      --locustfile /lotest/src/checkout_test.py
       --host https://api.staging.example.com
       --users 1000
       --spawn-rate 50
@@ -144,15 +48,17 @@ spec:
         memory: "1Gi"
         cpu: "1000m"
   worker:
-    command: "--locustfile /lotest/src/production_test.py"
-    replicas: 20  # Example, size this from your own measurement
+    command: "--locustfile /lotest/src/checkout_test.py"
+    replicas: 20  # An example. Measure one worker first
     resources:
       requests:
         memory: "512Mi"
         cpu: "500m"
       limits:
-        memory: "1Gi"
-        # No CPU limit, because it can throttle the load generation
+        memory: "1Gi"  # No CPU limit
+  thresholds:
+    p95: 500ms
+    failureRatio: "1%"
   scheduling:
     affinity:
       nodeAffinity:
@@ -162,95 +68,66 @@ spec:
                 - key: workload-type
                   operator: In
                   values:
-                    - load-testing  # Only schedule on labeled nodes
+                    - load-testing
     tolerations:  # Only needed if the nodes are tainted
-      - key: "workload-type"
-        operator: "Equal"
-        value: "load-testing"
-        effect: "NoSchedule"
-  observability:  # Leave this out if you don't use OpenTelemetry
+      - key: dedicated
+        operator: Equal
+        value: load-testing
+        effect: NoSchedule
+  observability:
     openTelemetry:
       enabled: true
-      endpoint: "http://otel-collector.monitoring:4317"  # http:// means no TLS, https:// means TLS
-      protocol: "grpc"  # or "http/protobuf"
+      endpoint: "http://otel-collector.monitoring:4317"
+      protocol: "grpc"
       extraEnvVars:
-        OTEL_METRIC_EXPORT_INTERVAL: "10000"  # Every 10 seconds instead of every minute
+        OTEL_METRIC_EXPORT_INTERVAL: "5000"  # Every 5 seconds instead of every minute
+        OTEL_LOGS_EXPORTER: "none"  # Remove this if the collector has a pipeline for logs
         OTEL_RESOURCE_ATTRIBUTES: "environment=staging,team=platform"
 ```
 
-The resources are [values to start with](../how-to-guides/configuration/configure-resources.md#resource-sizing-guidelines). The number of workers depends on the request rate, not the user count. See [Scale worker replicas](../how-to-guides/scaling/scale-workers.md).
+## Start it
 
-## Step 4: Deploy the test
+The test script `checkout_test.py` reads the password from `LOGIN_PASSWORD`, like [the example in Inject secrets](../how-to-guides/security/inject-secrets.md#method-2-secret-environment-variables).
 
 ```bash
 kubectl create namespace load-testing
 
-# Create the Secret with the password for the login
-kubectl create secret generic shop-login \
-  --from-literal=SHOP_PASSWORD=test-password \
+kubectl create secret generic api-credentials \
+  --from-literal=LOGIN_PASSWORD=test-password \
   --namespace load-testing
 
-# Create ConfigMap from enhanced test script
-kubectl create configmap production-test \
-  --from-file=production_test.py \
+kubectl create configmap checkout-test \
+  --from-file=checkout_test.py \
   --namespace load-testing
 
-# Apply the LocustTest CR
-kubectl apply -f production-load-test.yaml
+kubectl apply -f checkout.yaml
 ```
 
-## Step 5: Monitor and verify
-
-### Watch test progression
+## Check it while it runs
 
 ```bash
-# Monitor test status (watch mode)
-kubectl get locusttest production-load-test -n load-testing -w
-
-# Expected progression:
-# NAME                     PHASE       WORKERS   CONNECTED   AGE
-# production-load-test     Pending     20                     5s
-# production-load-test     Running     20         20          45s
-# production-load-test     Succeeded   20         20          31m
+kubectl get locusttest checkout -n load-testing -w
 ```
 
-### Check status conditions
+```text
+NAME       PHASE       WORKERS   CONNECTED   AGE
+checkout   Pending     20                    5s
+checkout   Running     20        20          45s
+checkout   Succeeded   20        20          31m
+```
+
+`CONNECTED` should reach 20, and the `NODE` column should show only the reserved nodes:
 
 ```bash
-kubectl get locusttest production-load-test -n load-testing \
-  -o jsonpath='{.status.conditions}' | jq .
+kubectl get pods -l performance-test-name=checkout -n load-testing -o wide
 ```
 
-`PodsHealthy` should be `True`. See [Monitor test status](../how-to-guides/observability/monitor-test-status.md) if it isn't.
-
-### Check node placement
-
-The NODE column should only show your labeled nodes:
+If something is missing, [follow the test](../how-to-guides/observability/monitor-test-status.md) to find out why. For live statistics, forward the port of the web UI and open <http://localhost:8089>:
 
 ```bash
-kubectl get pods -l performance-test-name=production-load-test -n load-testing -o wide
+kubectl port-forward -n load-testing job/checkout-master 8089:8089
 ```
 
-### Verify OpenTelemetry
+In a tracing backend such as Jaeger or Tempo, filter by `service.name=checkout`. The [OpenTelemetry guide](../how-to-guides/observability/configure-opentelemetry.md#step-4-query-traces-and-metrics) has the queries for Prometheus.
 
-```bash
-kubectl get pod -l performance-test-pod-name=production-load-test-master \
-  -n load-testing -o yaml | grep OTEL_
-```
-
-In your tracing backend, such as Jaeger or Tempo, filter by `service.name=production-load-test`. For metrics, see the [queries for Prometheus](../how-to-guides/observability/configure-opentelemetry.md#step-4-query-traces-and-metrics).
-
-### Access real-time Locust UI
-
-```bash
-# Port-forward to master pod
-kubectl port-forward -n load-testing \
-  job/production-load-test-master 8089:8089
-
-# Open http://localhost:8089 in browser
-```
-
-## Next steps
-
-- [Set pass/fail thresholds](../how-to-guides/configuration/set-thresholds.md): fail the test if it is too slow or has too many errors
-- [Security best practices](../security.md): RBAC, secrets and network policies
+To start such a test from a pipeline, see [Run in CI](ci-cd-integration.md). [Security](../security.md) covers who may create tests, how to handle Secrets and how to restrict the network.

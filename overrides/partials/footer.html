@@ -1,0 +1,37 @@
+<script src="{{ 'assets/javascripts/text.js' | url }}"></script>
+<footer class="foot">
+  <div class="wrap">
+    <a class="word" href="{{ nav.homepage.url | url }}">Locust Operator</a>
+    <nav aria-labelledby="foot-docs">
+      <h2 id="foot-docs">Docs</h2>
+      <ul>
+        {% for item in nav.items if item.url != nav.homepage.url and item.title != "Project" %}
+          {% set first = item.children | first if item.children else item %}
+          <li><a href="{{ first.url | url }}">{{ item.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    <nav aria-labelledby="foot-project">
+      <h2 id="foot-project">Project</h2>
+      <ul>
+        <li><a href="{{ config.repo_url }}">GitHub</a></li>
+        <li><a href="{{ config.repo_url }}/releases">Releases</a></li>
+        <li><a href="{{ 'roadmap/' | url }}">Roadmap</a></li>
+        <li><a href="{{ 'contribute/' | url }}">Contributing</a></li>
+        <li><a href="{{ 'comparison/' | url }}">Comparison</a></li>
+        <li><a href="{{ 'license/' | url }}">Licence</a></li>
+        <li><a href="https://www.buymeacoffee.com/ahamouda">Buy me a coffee</a></li>
+        {% if config.extra.analytics.property %}
+          <li><a href="#__consent">Cookie settings</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+    <nav aria-labelledby="foot-agents">
+      <h2 id="foot-agents">For agents</h2>
+      <ul>
+        <li><a href="{{ 'agents/' | url }}">Run a test</a></li>
+        <li><a href="{{ 'llms.txt' | url }}">llms.txt</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>

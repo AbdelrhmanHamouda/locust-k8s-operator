@@ -2,8 +2,9 @@
 
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/locust-k8s-operator)](https://artifacthub.io/packages/helm/locust-k8s-operator/locust-k8s-operator)
 
-Kubernetes operator for distributed Locust load tests. A test is a `LocustTest` custom resource.
+Runs distributed Locust load tests on Kubernetes. A test is a `LocustTest` custom resource, and the operator creates the master, the workers and the Service for it.
 
+- Pass/fail thresholds for response times and failed requests, so a load test can serve as a quality gate in a pipeline
 - Metrics of the tests for Prometheus, or traces and metrics with OpenTelemetry and an optional collector deployment
 - Two operator replicas with leader election by default
 - An optional conversion webhook that accepts `locust.io/v1` manifests
@@ -21,7 +22,8 @@ Kubernetes operator for distributed Locust load tests. A test is a `LocustTest` 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator
 helm repo update
-helm install my-locust-operator locust-k8s-operator/locust-k8s-operator
+helm install my-locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system --create-namespace
 ```
 
 ### Install from the OCI registry
@@ -30,7 +32,8 @@ From version 2.4.0 on, the same chart package is also on `ghcr.io`:
 
 ```bash
 helm install my-locust-operator \
-  oci://ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator --version 2.4.0
+  oci://ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator --version 2.4.0 \
+  --namespace locust-system --create-namespace
 ```
 
 ### Verify the chart
@@ -44,7 +47,7 @@ cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" 
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The image and the chart package also have build provenance attestations. See [how to verify them](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#verify-the-operator-image-and-chart).
+The image, the chart package and the OLM bundle also have build provenance attestations. See [how to verify them](https://abdelrhmanhamouda.github.io/locust-k8s-operator/security/#verify-the-operator-image-and-chart).
 
 ## Configuration
 
@@ -106,7 +109,7 @@ The `config.*` values of the v1 chart are deprecated but still work. An old key 
 
 - **Full Documentation**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/
 - **Getting Started**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/
-- **All Helm values**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/helm_deploy/#configuration
+- **All Helm values**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/helm-values/
 - **API Reference**: https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/
 - **Issues**: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/issues
 - **Contributing**: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/CONTRIBUTING.md

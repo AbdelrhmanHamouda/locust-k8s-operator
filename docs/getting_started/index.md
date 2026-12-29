@@ -1,63 +1,57 @@
 ---
-title: Quick Start
-description: Install the Locust Kubernetes Operator with Helm and run your first distributed Locust load test on Kubernetes in about five minutes.
-tags:
-  - quickstart
-  - tutorial
-  - getting started
+title: Quick start
+description: Install the Locust Kubernetes Operator and run a first distributed Locust load test with pass/fail limits on Kubernetes, in about five minutes.
 ---
 
-# Quick Start (5 minutes)
+# Quick start
 
-Get your first distributed load test running on Kubernetes.
+This page installs the operator and runs a first load test, which takes about five minutes. Two Locust workers send requests to a small web server in the cluster, and the test passes if the answers were fast enough.
 
-## Prerequisites
-
-- Kubernetes cluster (any: Minikube, Kind, GKE, EKS, AKS)
-- kubectl configured
-- Helm 3 installed
+This needs a Kubernetes cluster of version 1.29 or newer (Kind, Minikube, GKE, EKS, AKS or any other), `kubectl` with access to it, and [Helm 3](https://helm.sh/docs/intro/install/).
 
 ## 1. Install the operator
 
-If your cluster manages its operators with OLM, [install the bundle](../olm.md) instead.
-
 ```bash
-# Add the Helm repository
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
 helm repo update
 
-# Install the operator into a dedicated namespace
+# --wait returns when the operator is ready
 helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --namespace locust-system \
-  --create-namespace
+  --create-namespace \
+  --wait
 ```
 
 ## 2. Create a test script
+
+A Locust test is a Python file that describes what one user does. Each user of this one requests the start page every one to two seconds:
 
 ```bash
 cat > demo_test.py << 'EOF'
 from locust import HttpUser, between, task
 
 class DemoUser(HttpUser):
-    wait_time = between(1, 2)  # Pause 1-2 seconds between requests
+    wait_time = between(1, 2)  # Seconds between two requests
 
-    @task  # Define a task that users will execute
+    @task
     def get_homepage(self):
-        # Simple test that requests the homepage repeatedly
         self.client.get("/", timeout=10)
 EOF
 ```
 
 ## 3. Deploy the test as ConfigMap
 
+The operator mounts the files of this ConfigMap at `/lotest/src` in every Locust pod:
+
 ```bash
-# Make your test script available to Kubernetes pods
 kubectl create configmap demo-test --from-file=demo_test.py
 ```
 
+A script can also [consist of several files](../tutorials/first-load-test.md#split-the-script-into-several-files).
+
 ## 4. Run the load test
 
-Start a small web server in the cluster as the target. Only send load to systems that you own or are allowed to test.
+Start a small web server as the target. Only send load to systems whose owner has agreed to it.
 
 ```bash
 kubectl create deployment demo-target --image=nginx:1.30
@@ -65,7 +59,7 @@ kubectl expose deployment demo-target --port=80
 kubectl rollout status deployment/demo-target --timeout=2m
 ```
 
-Then start the test in the same namespace:
+Then start the test in the same namespace, because the short name `demo-target` only works there. Any namespace will do, so add `-n <namespace>` to all commands from step 3 on to use another one:
 
 ```bash
 kubectl apply -f - <<EOF
@@ -74,46 +68,59 @@ kind: LocustTest
 metadata:
   name: demo
 spec:
-  image: locustio/locust:2.43.3  # Use a specific version
+  image: locustio/locust:2.43.3
   testFiles:
-    configMapRef: demo-test  # Reference the test script ConfigMap
+    configMapRef: demo-test
   master:
-    # Run with 10 users, spawning 2 per second, for 1 minute
-    command: "--locustfile /lotest/src/demo_test.py --host http://demo-target --users 10 --spawn-rate 2 --run-time 1m"
+    # 10 users, 2 more in each second, for 1 minute
+    command: >-
+      --locustfile /lotest/src/demo_test.py
+      --host http://demo-target
+      --users 10 --spawn-rate 2 --run-time 1m
   worker:
     command: "--locustfile /lotest/src/demo_test.py"
-    replicas: 2  # Distribute load across 2 worker pods
+    replicas: 2
+  thresholds:
+    p95: 800ms          # 95% of the answers arrive within 800 ms
+    failureRatio: "1%"  # At most 1% of the requests fail
 EOF
 ```
 
-## 5. Watch the results
+The thresholds need version 2.4.0 or later of the operator.
+
+## 5. Read the result
+
+Watch the test until its phase is `Succeeded`, then press Ctrl+C:
 
 ```bash
-# Monitor test progress
 kubectl get locusttest demo -w
 ```
 
-You'll see output like this:
-
+```text
+NAME   PHASE       WORKERS   CONNECTED   AGE
+demo   Pending     2                     2s
+demo   Running     2                     3s
+demo   Running     2         2           15s
+demo   Succeeded   2         2           2m20s
 ```
-NAME   PHASE     WORKERS   CONNECTED   AGE
-demo   Pending   2                      2s
-demo   Running   2          2           15s
-demo   Succeeded 2          2           2m20s
-```
 
-The load stops after 1 minute. The master stays for another minute, so that you can look at the web UI.
+The load stops after one minute. Locust then waits for another minute, so that there is time to look at its web UI, and the test ends. `Succeeded` means that both limits were met. If one was exceeded, the phase is `Failed`.
 
-To access the Locust web UI and view real-time statistics:
+While the test runs, the web UI of Locust shows live figures and charts. Run this in a second terminal, then open <http://localhost:8089>:
 
 ```bash
-# Forward the master pod's port to your local machine
 kubectl port-forward job/demo-master 8089:8089
 ```
 
-Then open [http://localhost:8089](http://localhost:8089) in your browser to see request statistics, response times, and charts.
+The number of requests, the share that failed and the response times are in the status of the test:
+
+```bash
+kubectl get locusttest demo -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
+```
 
 ## Cleanup
+
+Deleting the test also deletes its Jobs, its pods and its Service:
 
 ```bash
 kubectl delete locusttest demo
@@ -121,12 +128,11 @@ kubectl delete configmap demo-test
 kubectl delete service,deployment demo-target
 ```
 
-To remove the operator as well, see [Uninstalling the Chart](../helm_deploy.md#uninstalling-the-chart).
+To remove the operator as well, see [Uninstall](../helm_deploy.md#uninstalling-the-chart).
 
-## What's Next?
+## Where to go next
 
-- **[Locust on Kubernetes guide](../locust-on-kubernetes.md)** - How distributed Locust maps onto Kubernetes, the deployment options, CI usage and scaling
-- **[Your First Load Test](../tutorials/first-load-test.md)** - Build a realistic test with multiple scenarios (10 minutes)
-- **[CI/CD Integration](../tutorials/ci-cd-integration.md)** - Automate tests in your pipeline (15 minutes)
-- **[Helm values](../helm_deploy.md#configuration)** - All settings of the operator, such as default resources and metrics
-- **[API Reference](../api_reference.md)** - Complete LocustTest CR specification
+- [Change the script and run it again](../troubleshooting.md#why-cant-i-update-a-running-test): a finished test doesn't run again by itself
+- [Write a realistic test](../tutorials/first-load-test.md): several kinds of requests, with 100 users
+- [Set pass/fail thresholds](../how-to-guides/configuration/set-thresholds.md): all limits, and how they are measured
+- [Run in CI](../tutorials/ci-cd-integration.md): let a pipeline fail if a test misses its limits

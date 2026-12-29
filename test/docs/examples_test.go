@@ -49,8 +49,8 @@ const chart = repo + "/charts/locust-k8s-operator"
 
 // How examples start that this test cannot check. They belong to other projects, or
 // show a part of a pod.
-var notOurs = regexp.MustCompile(`^(#.*\n)*(apiVersion: (external-secrets\.io|monitoring\.coreos\.com)/|` +
-	`(name|receivers|scrape_configs|securityContext):| *prometheus\.io/scrape:)`)
+var notOurs = regexp.MustCompile(`^(#.*\n)*(apiVersion: (external-secrets\.io|(monitoring|operators)\.coreos\.com)/|` +
+	`(name|extensions|scrape_configs|securityContext):| *prometheus\.io/scrape:)`)
 
 var separator = regexp.MustCompile(`(?m)^---[ \t]*(#.*)?\n`)
 
@@ -107,6 +107,31 @@ func TestExamples(t *testing.T) {
 	}
 }
 
+// Artifact Hub shows the annotations of the chart, and skips a version with invalid ones.
+func TestArtifactHubAnnotations(t *testing.T) {
+	text, err := os.ReadFile(chart + "/Chart.yaml")
+	require.NoError(t, err)
+	var metadata struct{ Annotations map[string]string }
+	require.NoError(t, yaml.Unmarshal(text, &metadata))
+
+	var examples []map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(metadata.Annotations["artifacthub.io/crdsExamples"]), &examples))
+	require.NotEmpty(t, examples)
+	for _, content := range examples {
+		example, err := yaml.Marshal(content)
+		require.NoError(t, err)
+		checkExample(t, string(example))
+	}
+
+	var changes []struct{ Kind, Description string }
+	require.NoError(t, yaml.UnmarshalStrict([]byte(metadata.Annotations["artifacthub.io/changes"]), &changes))
+	require.NotEmpty(t, changes)
+	for _, change := range changes {
+		assert.Contains(t, []string{"added", "changed", "deprecated", "removed", "fixed", "security"}, change.Kind)
+		assert.NotEmpty(t, change.Description)
+	}
+}
+
 func checkExample(t *testing.T, example string) {
 	content := map[string]any{}
 	require.NoError(t, yaml.UnmarshalStrict([]byte(example), &content))
@@ -114,6 +139,9 @@ func checkExample(t *testing.T, example string) {
 	obj := &unstructured.Unstructured{Object: content}
 	switch {
 	case content["kind"] != nil:
+		if obj.GroupVersionKind() == locustv2.GroupVersion.WithKind("LocustTest") {
+			require.NoError(t, checkSchema(t, content))
+		}
 		if obj.GetNamespace() == "" {
 			obj.SetNamespace("default")
 		}

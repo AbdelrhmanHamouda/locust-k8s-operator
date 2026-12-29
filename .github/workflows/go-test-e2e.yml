@@ -16,7 +16,7 @@ on:
       - 'charts/**'
       # test-e2e-helm runs the commands of these pages
       - 'docs/getting_started/index.md'
-      - 'docs/faq.md'
+      - 'docs/troubleshooting.md'
       - 'docs/how-to-guides/**'
       - 'docs/tutorials/**'
       - 'go.mod'

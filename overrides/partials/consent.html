@@ -1,24 +1,30 @@
-{#-
-  Replaces the theme's consent form, which lists each cookie with a tick box.
-  This one has two buttons. The theme's script (partials/javascripts/consent.html)
-  stores the names of the ticked boxes, so there's a hidden box for each thing
-  that needs consent. Accept ticks them and the theme's script clears them on
-  Reject. Without the click handler, Accept after an earlier Reject would store
-  nothing.
-
-  - "analytics": Google Analytics and the feedback widget
-  - "github": the repository's star and fork counts, from GitHub's API
--#}
-<h4>{{ config.extra.consent.title }}</h4>
-<p>{{ config.extra.consent.description }}</p>
-<input type="checkbox" name="analytics" hidden>
-<input type="checkbox" name="github" hidden>
-{#- The minify plugin drops the space between the buttons, hence the gap. -#}
-<div class="md-consent__controls" style="display:flex;flex-wrap:wrap;gap:.4rem">
-  <button type="submit" class="md-button md-button--primary" onclick="for(const e of this.form.elements)if(e.name)e.checked=true">
-    {{- lang.t("consent.accept") -}}
-  </button>
-  <button type="reset" class="md-button md-button--primary">
-    {{- lang.t("consent.reject") -}}
-  </button>
-</div>
+{#- The script of the theme stores the names of the ticked boxes. Accept ticks the
+    hidden box, and the script clears it on Reject. -#}
+{% if config.extra.analytics.property %}
+  {% set consent = config.extra.analytics.consent %}
+  <div class="md-consent" data-md-component="consent" id="__consent" hidden>
+    <aside class="consent" aria-label="{{ consent.title }}">
+      <form name="consent">
+        <h2>{{ consent.title }}</h2>
+        <p>{{ consent.description }}</p>
+        <input type="checkbox" name="analytics" hidden>
+        <button class="btn-quiet" type="submit" onclick="this.form.analytics.checked=true">Accept</button>
+        <button class="btn-quiet" type="reset">Reject</button>
+      </form>
+    </aside>
+  </div>
+  {% include "partials/javascripts/consent.html" %}
+  {#- Without consent, no cookies of Google Analytics stay. The page loads again after
+      Reject, so nothing writes them any more at this point. #}
+  <script>
+    if (consent && !consent.analytics) document.cookie.split("; ").forEach(function (cookie) {
+      if (!/^_ga/.test(cookie)) return;
+      var expired = cookie.split("=")[0] + "=; path=/; max-age=0", domain = location.hostname;
+      document.cookie = expired;
+      while (domain) {
+        document.cookie = expired + "; domain=" + domain;
+        domain = domain.split(".").slice(1).join(".");
+      }
+    });
+  </script>
+{% endif %}

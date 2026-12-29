@@ -1,12 +1,11 @@
-<div align="center" style="margin: 2rem 0;">
-  <img src="docs/assets/images/logo.gif"
-       alt="Locust Kubernetes Operator Logo"
-       width="120"
-       height="120"
-       style="border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); margin-bottom: 0.1rem;">
-</div>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/logo-dark.svg">
+    <img src="docs/assets/images/logo-light.svg" alt="Locust Kubernetes Operator logo" width="96" height="96">
+  </picture>
+</p>
 
-<h1 align="center" style="margin-top: 0.01rem;">Locust Kubernetes Operator</h1>
+<h1 align="center">Locust Kubernetes Operator</h1>
 
 <p align="center">
 Kubernetes operator for <a href="https://github.com/locustio/locust">Locust</a>. Run distributed Locust load tests on Kubernetes as a <code>LocustTest</code> custom resource, from a laptop cluster or a CI pipeline.
@@ -14,17 +13,17 @@ Kubernetes operator for <a href="https://github.com/locustio/locust">Locust</a>.
 
 Docs: [abdelrhmanhamouda.github.io/locust-k8s-operator](https://abdelrhmanhamouda.github.io/locust-k8s-operator/) · [Quick start](https://abdelrhmanhamouda.github.io/locust-k8s-operator/getting_started/) · [Compare alternatives](https://abdelrhmanhamouda.github.io/locust-k8s-operator/comparison/) · New to Locust on Kubernetes? Read the [practical guide](https://abdelrhmanhamouda.github.io/locust-k8s-operator/locust-on-kubernetes/).
 
+For AI agents: [how to run a test](https://abdelrhmanhamouda.github.io/locust-k8s-operator/agents/) on one page, and all docs as Markdown in [llms.txt](https://abdelrhmanhamouda.github.io/locust-k8s-operator/llms.txt).
+
 -----------------------------
 
 [//]: # (Badges)
+[![Latest release][release]][release-url]
 [![CI Pipeline][pipeline-status]][pipeline-status-url]
-[![Security Scan][security-scan]][security-scan-url]
-[![Codacy Badge][code-coverage]][code-coverage-url]
-[![Codacy Badge][code-quality]][code-quality-url]
-[![Documentation][docs]][docs-url]
-[![Docker Pulls][docker-pulls]][docker-url]
-
-![](docs/assets/images/run-anywhere.png)
+[![Security scan][security-scan]][security-scan-url]
+[![Test coverage][code-coverage]][code-coverage-url]
+[![Artifact Hub][artifact-hub]][artifact-hub-url]
+[![Image pulls][docker-pulls]][docker-url]
 
 ## At a Glance
 
@@ -44,7 +43,7 @@ It runs on any cluster with Kubernetes 1.29 or newer.
 
 **Kafka and AWS MSK.** Test event-driven systems, including clusters that need authentication. This needs [an image with a Kafka client](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/configure-kafka/#prerequisites).
 
-Each test has its own Jobs, pods and Service, so you can run several at once, and an optional TTL removes the Jobs and pods of finished runs. The [features page](https://abdelrhmanhamouda.github.io/locust-k8s-operator/features/) covers the full list.
+Each test has its own Jobs, pods and Service, so you can run several at once, and an optional TTL removes the Jobs and pods of finished runs. The [guides](https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/) show how to set up each of these.
 
 ## Quick Start
 
@@ -56,13 +55,15 @@ Kubernetes **1.29 or newer**, and Helm 3.x to install the chart.
 
 ```bash
 helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator
-helm install locust-operator locust-k8s-operator/locust-k8s-operator
+helm install locust-operator locust-k8s-operator/locust-k8s-operator \
+  --namespace locust-system --create-namespace
 ```
 
 Or from the repository:
 
 ```bash
-helm install locust-operator charts/locust-k8s-operator/
+helm install locust-operator charts/locust-k8s-operator/ \
+  --namespace locust-system --create-namespace
 ```
 
 If your cluster manages its operators with OLM, see [Install with OLM](https://abdelrhmanhamouda.github.io/locust-k8s-operator/olm/).
@@ -81,24 +82,26 @@ The project is actively maintained. If you have a request or want to chat, come 
 
 Open source licensed under Apache-2.0 license (see LICENSE file for details).
 
+[//]: # (Release badge)
+[release]: https://img.shields.io/github/v/tag/AbdelrhmanHamouda/locust-k8s-operator?sort=semver&filter=!*-*&label=release&color=62666d
+[release-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases/latest
+
+[//]: # (Artifact Hub badge)
+[artifact-hub]: https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Flocust-k8s-operator
+[artifact-hub-url]: https://artifacthub.io/packages/helm/locust-k8s-operator/locust-k8s-operator
+
 [//]: # (Pipeline status badge)
 [pipeline-status]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/ci.yaml/badge.svg?branch=master
 [pipeline-status-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/ci.yaml
 
 [//]: # (Security scan badge)
 [security-scan]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/security-scan-scheduled.yaml/badge.svg?branch=master
-[security-scan-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/security/code-scanning
+[security-scan-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/security-scan-scheduled.yaml
 
 [//]: # (Code coverage badge)
 [code-coverage]: https://app.codacy.com/project/badge/Coverage/70b76e69dbde4a9ebfd36ad5ccf6de78?branch=master
 [code-coverage-url]: https://app.codacy.com/gh/AbdelrhmanHamouda/locust-k8s-operator/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage
 
-[//]: # (Code quality badge)
-[code-quality]: https://app.codacy.com/project/badge/Grade/70b76e69dbde4a9ebfd36ad5ccf6de78?branch=master
-[code-quality-url]: https://app.codacy.com/gh/AbdelrhmanHamouda/locust-k8s-operator/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade
-[//]: # (Documentation badge)
-[docs]: https://img.shields.io/badge/Documentation-gh--pages-green
-[docs-url]:https://abdelrhmanhamouda.github.io/locust-k8s-operator/
 [//]: # (Docker badge)
 [docker-url]: https://hub.docker.com/r/lotest/locust-k8s-operator
-[docker-pulls]:https://img.shields.io/docker/pulls/lotest/locust-k8s-operator?style=flat&logo=docker&logoColor=green&label=Image%20Pulls&color=green&link=https%3A%2F%2Fhub.docker.com%2Fr%2Flotest%2Flocust-k8s-operator
+[docker-pulls]:https://img.shields.io/docker/pulls/lotest/locust-k8s-operator?style=flat&logo=docker&logoColor=white&label=Image%20Pulls&color=62666d&link=https%3A%2F%2Fhub.docker.com%2Fr%2Flotest%2Flocust-k8s-operator

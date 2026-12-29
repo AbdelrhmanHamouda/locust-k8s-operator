@@ -1,27 +1,17 @@
 ---
-title: "Locust on Kubernetes: a practical guide"
-description: How to run distributed Locust load tests on Kubernetes - how master and workers fit together, manifests vs Helm chart vs operator, a full walkthrough, CI usage, scaling and results.
-tags:
-  - guide
-  - kubernetes
-  - distributed testing
-  - getting started
+title: Locust on Kubernetes
+description: How to run distributed Locust load tests on Kubernetes - how the master and the workers fit together, how many workers a test needs, and plain manifests, a Helm chart and an operator compared.
 ---
 
-# Locust on Kubernetes: a practical guide
+# Locust on Kubernetes
 
-[Locust](https://locust.io/) is happy on a laptop until one machine can't produce the load you need. At that point you switch to Locust's distributed mode, and Kubernetes is a natural place to run it: you get as many worker pods as the cluster can schedule, the test runs close to the system under test, and the whole thing can be started from a CI job.
+[Locust](https://locust.io/) runs load tests that are written in Python. When one machine can't produce the load that is needed, Locust can spread it over many processes, and Kubernetes is a natural place for them. A test gets as many worker pods as the cluster can schedule, runs close to the system under test, and can be started from a pipeline.
 
-This page explains how distributed Locust maps onto Kubernetes, compares the three usual ways of deploying it, and then walks through a complete run with the Locust Kubernetes Operator (this project). If you only want the commands, skip to the [walkthrough](#walkthrough-with-the-locust-kubernetes-operator).
+This page explains how distributed Locust works on Kubernetes and compares three ways to run it. To run a first test right away, follow the [Quick start](getting_started/index.md).
 
 ## How distributed Locust works on Kubernetes
 
-A distributed Locust run has one **master** and any number of **workers**.
-
-- The master doesn't simulate users. It hands out work, collects statistics from the workers, serves the web UI on port 8089 and listens for workers on port 5557.
-- Each worker runs the simulated users from your locustfile and reports back to the master.
-
-On Kubernetes that turns into:
+A distributed run has one **master** and any number of **workers**. All of them are the same program, started with different arguments, and all need the same **locustfile**, the Python file that describes what a user does.
 
 ```mermaid
 flowchart LR
@@ -38,116 +28,57 @@ flowchart LR
     W1 & W2 & W3 ==load==> T[System under test]
 ```
 
-- one pod running `locust --master`
-- a Service in front of it, so workers have a stable address for port 5557 (to open the web UI, forward port 8089 of the master)
-- N pods running `locust --worker --master-host=<service>`
-- your locustfile in a ConfigMap (or baked into an image) mounted into every pod, because master and workers must run the same file
+| Part of the test | What it does | On Kubernetes |
+|---|---|---|
+| Master | Simulates no users. It hands out the work, collects the statistics of the workers and serves the web UI on port 8089. | One pod that runs `locust --master` |
+| Address of the master | The workers connect to port 5557 of the master. | A Service, because the address of a pod isn't known in advance |
+| Workers | Run the simulated users and report back to the master. | Any number of pods that run `locust --worker --master-host=<service>` |
+| Locustfile | Describes the users. | A ConfigMap that is mounted into every pod, or a file in the image |
 
-A few things catch people out the first time:
+To open the web UI, forward port 8089 of the master with `kubectl port-forward`.
 
-- **One CPU core per worker.** A Locust process uses a single core. Adding users to a worker that's already at 100% CPU doesn't add load, it just skews response times. Locust logs a warning when a worker goes above 90% CPU; when you see it, add workers rather than users.
-- **Start-up order.** Workers keep retrying for a while until the master is reachable, so order doesn't matter much, but the master should wait until all workers have connected before it starts. Locust's `--expect-workers` flag does that. With this operator, you can also [start the workers after the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master).
-- **Knowing when a run has finished.** With `--headless` and `--run-time`, Locust exits on its own when the time is up. `--autostart` keeps the web UI running, so it only exits if you add `--autoquit`. Either way, Locust's exit code tells you whether the run had failures. Without these flags, pods sit there after the test and nobody knows whether it passed.
-- **Cleaning up.** Every run leaves pods, a Service and usually a ConfigMap behind unless something removes them.
+### What to plan for
+
+- **A worker uses one CPU core.** A Locust process can't use more. If a worker is at 100% CPU, more users don't add load, they only distort the response times. Locust logs a warning above 90% CPU. When it appears, add workers instead of users.
+- **The master has to wait for the workers.** Workers retry for a while until they reach the master, so the order in which the pods start matters little. But the master should only start the load when all workers have connected, and Locust's flag `--expect-workers` does that.
+- **Somebody has to notice the end.** With `--headless` and `--run-time`, Locust exits when the time is up. With `--autostart`, the web UI stays, and Locust only exits if `--autoquit` is set too. The exit code then says whether the run had failures. Without these flags, the pods stay after the test, and nobody knows whether it passed.
+- **Each run leaves something behind:** pods, a Service and usually a ConfigMap, until somebody removes them.
 
 ## Three ways to deploy it
 
 ### Plain manifests
 
-You write the master Deployment or Job, the Service, the worker Deployment and the ConfigMap yourself. Locust's own docs on [distributed load generation](https://docs.locust.io/en/stable/running-distributed.html) cover the flags.
+Write the Job or Deployment of the master, the Service, the Deployment of the workers and the ConfigMap by hand. The Locust documentation on [distributed load generation](https://docs.locust.io/en/stable/running-distributed.html) covers the flags.
 
-This is the best way to learn how the pieces fit, and there's nothing extra to install. The cost shows up later: you own start-up flags, waiting for the result, re-runs (usually "delete everything and apply again") and clean-up, and running two tests side by side means templating names yourself.
+This shows best how the parts fit together, and nothing has to be installed. The work comes later: start-up flags, waiting for the result, clean-up, and new runs, which usually means deleting everything and applying it again. Two tests side by side need templates for the names.
 
 ### A Helm chart
 
-The community [`deliveryhero/locust`](https://github.com/deliveryhero/helm-charts/tree/master/stable/locust) chart templates the master, workers and ConfigMaps for you, and worker count is a value.
+The community chart [`deliveryhero/locust`](https://github.com/deliveryhero/helm-charts/tree/master/stable/locust) creates the master, the workers and the ConfigMaps. The number of workers is a value.
 
-It suits a long-lived Locust installation that people drive from the web UI. It's less suited to automated runs: the chart deploys Deployments that keep running after a test, so there's no built-in notion of a test finishing, passing or failing, and a CI job needs its own scripting around `helm install` and `helm uninstall`.
+It suits a Locust installation that stays and that people use through the web UI. It suits automated runs less, because its Deployments keep running after a test. Nothing says that a test has finished, passed or failed, so a pipeline needs scripts of its own around `helm install` and `helm uninstall`.
 
 ### An operator
 
-With an operator, each test is a Kubernetes object. You `kubectl apply` a `LocustTest`, the operator creates the master, workers and Service, reports progress in the object's status, and removes what it created when you delete it.
-
-[Compare alternatives](comparison.md) has the feature-by-feature table.
+An operator is a program in the cluster that manages one kind of object. With the Locust Kubernetes Operator, that object is a `LocustTest`. Apply one, and the operator creates the master, the workers and the Service, reports the progress in the status of the object, and fails the test if a limit was exceeded. Deleting the `LocustTest` removes what it created.
 
 ### At a glance
 
-| | Plain manifests | Helm chart | Operator |
+| Aspect | Plain manifests | Helm chart | Operator |
 |---|---|---|---|
 | Extra components in the cluster | None | None | Operator Deployment and a CRD |
 | Start a run | `kubectl apply` several objects | `helm install` | `kubectl apply` one `LocustTest` |
 | Knows when a run has finished | If the master is a Job (`Complete` / `Failed`) | No | Yes (status phase) |
-| Pass/fail for CI | From the master Job, if you use one | Script it yourself | `Succeeded` / `Failed` phase |
-| Clean-up | Manual | `helm uninstall` | Delete the `LocustTest`; a TTL can remove finished Jobs |
+| Pass/fail for CI | From the master Job, if there is one | Needs a script | `Succeeded` / `Failed` phase |
+| Clean-up | By hand | `helm uninstall` | Delete the `LocustTest`. A TTL can remove finished Jobs |
 | Several tests at once | Rename everything | One release per test | One `LocustTest` per test |
 | Flexibility | Anything Kubernetes allows | What the chart exposes | What the CRD exposes |
 
-If you run a load test once to learn, plain manifests are fine. If load tests are part of your release process, the lifecycle handling in an operator saves you writing it yourself.
+To run a load test once and learn from it, plain manifests are enough. If load tests are part of a release process, an operator saves writing the handling of start, end, result and clean-up. The [comparison](comparison.md) goes through the features one by one.
 
-## Walkthrough with the Locust Kubernetes Operator
+## A test with the operator { #walkthrough-with-the-locust-kubernetes-operator }
 
-You'll need a Kubernetes 1.29+ cluster (Kind, Minikube or any managed cluster), `kubectl` and Helm 3. This is the same flow as the [Quick Start](getting_started/index.md), with a bit more explanation.
-
-### 1. Install the operator
-
-```bash
-helm repo add locust-k8s-operator https://abdelrhmanhamouda.github.io/locust-k8s-operator/
-helm repo update
-
-helm install locust-operator locust-k8s-operator/locust-k8s-operator \
-  --namespace locust-system \
-  --create-namespace
-```
-
-This installs the `LocustTest` CRD and the operator Deployment. [Install the operator](helm_deploy.md) lists the chart values, including webhooks and the optional OpenTelemetry collector.
-
-### 2. Start something to test
-
-Only send load to systems that you own or are allowed to test. For this walkthrough, run a small web server in the cluster:
-
-```bash
-kubectl create deployment demo-target --image=nginx:1.30
-kubectl expose deployment demo-target --port=80
-kubectl rollout status deployment/demo-target --timeout=2m
-```
-
-The test in step 4 reaches it as `http://demo-target`. That short name only works within one namespace, so create the target and the test in the same one.
-
-### 3. Put your locustfile in a ConfigMap
-
-```bash
-cat > demo_test.py << 'EOF'
-from locust import HttpUser, between, task
-
-class DemoUser(HttpUser):
-    wait_time = between(1, 2)
-
-    @task
-    def get_homepage(self):
-        self.client.get("/", timeout=10)
-EOF
-
-kubectl create configmap demo-test --from-file=demo_test.py
-```
-
-The operator mounts the ConfigMap at `/lotest/src/` in the master and every worker.
-
-Small helper files can go into the same ConfigMap: repeat `--from-file` for each one. A plain `import` then works.
-
-For helpers that several tests share, make a second ConfigMap and name it in `testFiles.libConfigMapRef`. Its files can be imported the same way:
-
-```bash
-kubectl create configmap shared-helpers --from-file=shop_helpers.py
-```
-
-```yaml
-spec:
-  testFiles:
-    configMapRef: demo-test
-    libConfigMapRef: shared-helpers # the test script can `import shop_helpers`
-```
-
-### 4. Describe the test
+This is a complete test, the same as in the [Quick start](getting_started/index.md) but without limits. It expects the locustfile `demo_test.py` in the ConfigMap `demo-test`, and sends requests to the Service `demo-target`:
 
 ```yaml title="demo.yaml"
 apiVersion: locust.io/v2
@@ -168,126 +99,20 @@ spec:
     replicas: 2
 ```
 
-```bash
-kubectl apply -f demo.yaml
-```
+The commands only contain the arguments of the test itself. The operator adds what the points [above](#what-to-plan-for) need:
 
-You only pass your own Locust flags. The operator adds `--master`, `--expect-workers`, `--autostart` and `--autoquit 60` to the master, and `--worker --master-host=demo-master` to the workers. It creates a `demo-master` Job, a `demo-worker` Job with two pods, and a `demo-master` Service.
+- The master gets `--master`, `--expect-workers`, `--autostart` and `--autoquit 60`, so it waits for both workers, starts the load and exits 60 seconds after the end.
+- The workers get `--worker` and `--master-host=demo-master`.
+- `demo-master` is both the Job of the master and its Service. The Job `demo-worker` has two pods.
 
-### 5. Watch it run
-
-```bash
-kubectl get locusttest demo -w
-```
-
-```
-NAME   PHASE       WORKERS   CONNECTED   AGE
-demo   Pending     2                     2s
-demo   Running     2                     3s
-demo   Running     2         2           15s
-demo   Succeeded   2         2           2m20s
-```
-
-The one-minute run takes a bit more than two minutes, because `--autoquit 60` keeps the web UI open for another 60 seconds after the load has stopped.
-
-`CONNECTED` counts worker pods that became ready and is empty while there are none. It can be a little ahead of the workers that have joined the master. If it stays below `WORKERS`, the [FAQ](faq.md#workers-show-0n-connected) has the usual causes. [Monitor test status](how-to-guides/observability/monitor-test-status.md) explains every phase and condition.
-
-### 6. Look at the results
-
-While the test is running, the Locust web UI is on the master:
-
-```bash
-kubectl port-forward job/demo-master 8089:8089
-```
-
-Then open <http://localhost:8089>.
-
-Once it's finished, the summary table is in the master's log:
-
-```bash
-kubectl logs job/demo-master
-```
-
-For anything longer-lived than a log:
-
-- **Metrics.** Locust's native OpenTelemetry export, or the Prometheus exporter sidecar the operator adds to the master. Both are covered in [Metrics & Dashboards](metrics_and_dashboards.md).
-- **Report files.** Add Locust's `--csv` or `--html` flags to the master command and write to a volume you [mount into the master](how-to-guides/configuration/mount-volumes.md).
-
-### 7. Clean up
-
-```bash
-kubectl delete locusttest demo
-kubectl delete configmap demo-test
-kubectl delete service,deployment demo-target
-```
-
-Deleting the `LocustTest` removes its Jobs, pods and Service. To have the Jobs and pods of finished tests removed for you, set a [TTL](how-to-guides/configuration/configure-ttl.md). The `LocustTest` itself stays until you delete it.
+[How it works](how_does_it_work.md) describes what the operator does from there on, and what happens when something goes wrong.
 
 ## Running it from CI
 
-A finished test ends in the `Succeeded` or `Failed` phase, and the `TestCompleted` condition turns `True` either way. A pipeline step can therefore apply the test, wait, and fail the build if the run failed. This script uses `demo_test.py` and `demo.yaml` from the walkthrough. Change `--host` in `demo.yaml` to the system you want to test first.
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-TEST_NAME="checkout-$(date +%Y%m%d-%H%M%S)"
-
-# Runs when the script ends, also after an error: keep the results, then stop the load
-finish() {
-  result=$?
-  kubectl get locusttest "${TEST_NAME}" -o yaml > locust-status.yaml || echo "No status" >&2
-  kubectl logs "job/${TEST_NAME}-master" > locust-summary.txt || echo "No master log" >&2
-  kubectl delete locusttest "${TEST_NAME}" --ignore-not-found || result=1
-  exit "$result"
-}
-trap finish EXIT
-
-# Creates the ConfigMap, or updates it if it exists
-kubectl create configmap demo-test --from-file=demo_test.py \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-sed "s/name: demo$/name: ${TEST_NAME}/" demo.yaml | kubectl apply -f -
-
-kubectl wait "locusttest/${TEST_NAME}" \
-  --for=condition=TestCompleted --timeout=15m
-
-# Say why, then fail unless the test passed
-kubectl get locusttest "${TEST_NAME}" \
-  -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
-PHASE=$(kubectl get locusttest "${TEST_NAME}" -o jsonpath='{.status.phase}')
-[ "$PHASE" = "Succeeded" ]
-```
-
-The `trap` matters: without it, a timeout of `kubectl wait` ends the script before the clean-up, and the test keeps sending load.
-
-Some notes for pipelines:
-
-- Use a unique name per run. The operator ignores changes to the spec of an existing `LocustTest` and only sets its `SpecDrifted` condition, so re-running means a new object (or delete and re-apply).
-- By default Locust exits with code 1 if any request failed, and the operator turns that into `Failed`. To decide on response times and a failure ratio instead, set `thresholds`:
-
-    ```yaml
-    spec:
-      thresholds:
-        p95: 800ms
-        failureRatio: "1%"
-    ```
-
-    If a limit is exceeded, the test becomes `Failed` and its status says by how much. If you set thresholds without `failureRatio`, failed requests alone don't fail the test. This needs version 2.4.0 or later of the operator and Locust 2.11.0 or later. [Set pass/fail thresholds](how-to-guides/configuration/set-thresholds.md) has the details.
-
-- To shorten the run, set `spec.master.autoquit.timeout: 5`. By default, Locust waits another 60 seconds after the test, for people who look at the web UI.
-- The [CI/CD tutorial](tutorials/ci-cd-integration.md) has a complete GitHub Actions workflow, including saving the results as build artefacts and running on a schedule.
-- Pin the Locust image tag so a run today and a run next month use the same Locust.
+A finished test has the phase `Succeeded` or `Failed`, so a pipeline can apply the test, wait, and fail if the test failed. [Run in CI](tutorials/ci-cd-integration.md) has a script for any pipeline and a workflow for GitHub Actions.
 
 ## Scaling workers
 
-Set `spec.worker.replicas` (1 to 500). What limits a worker is its request rate, not its number of users: Locust can run thousands of users in one process if they send few requests, and a simple test can make more than a thousand requests per second per process. So start with one worker that has a full CPU core, and measure its requests per second and CPU use. Add workers when the CPU gets close to 100% before you reach the load you need. Switching to Locust's `FastHttpUser` also gets noticeably more requests out of each core.
+What limits a worker is its request rate, not its number of users. One process can run thousands of users if they send few requests, and a simple test can make more than a thousand requests per second per process. So start with one worker that has a full CPU core, and measure its requests per second. If its CPU gets close to 100% before the test reaches the load that is needed, add workers. The class `FastHttpUser` of Locust also gets noticeably more requests out of each core.
 
-Because the operator ignores changes to an existing test, changing the worker count means deleting the test and applying it again. [Scale worker replicas](how-to-guides/scaling/scale-workers.md) covers sizing in more detail, and [Configure resources](how-to-guides/configuration/configure-resources.md) covers CPU and memory requests. To keep load generators off your application nodes, use [node selectors](how-to-guides/scaling/use-node-selector.md), [affinity](how-to-guides/scaling/use-node-affinity.md) or [tolerations](how-to-guides/scaling/configure-tolerations.md).
-
-## Where to go next
-
-- [Your First Load Test](tutorials/first-load-test.md): a more realistic test with several user tasks.
-- [Inject secrets](how-to-guides/security/inject-secrets.md): API tokens and credentials for the system under test.
-- [Production Deployment](tutorials/production-deployment.md): resources, scheduling and observability for larger runs.
-- [FAQ](faq.md): common problems and how to fix them.
+With the operator, `spec.worker.replicas` sets the number of workers, from 1 to 500. [Scale workers](how-to-guides/scaling/scale-workers.md) shows how to calculate it, and [Set CPU and memory](how-to-guides/configuration/configure-resources.md) what each of them needs. To keep the workers away from the nodes of the application, [choose the nodes](how-to-guides/scaling/choose-nodes.md).

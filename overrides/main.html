@@ -1,16 +1,23 @@
 {% extends "base.html" %}
 
-{#-
-  Open Graph and Twitter card tags, so links shared in chat, social media and
-  issue trackers get a title, description and preview image. This is a static
-  stand-in for the Material social plugin, which needs Cairo installed on every
-  machine that builds the docs.
--#}
+{#- With storage blocked, the theme stops at its first look into it, and the page is left
+    without copy buttons and without the switch for the colours. This keeps things until
+    the next page instead. The question about cookies counts as answered with no. -#}
+{% block libs %}
+  {{ super() }}
+  <script>try{localStorage.length;sessionStorage.length}catch(e){(function(){
+    var kept={getItem:function(k){return /__consent$/.test(k)?"{}":k in this?this[k]:null},setItem:function(k,v){this[k]=v}};
+    ["localStorage","sessionStorage"].forEach(function(n){Object.defineProperty(window,n,{value:kept})});
+  })()}</script>
+{% endblock %}
+
 {% block extrahead %}
+  {#- Zensical 0.1.8 never sets page.is_homepage. -#}
+  {%- set is_home = page and page.canonical_url == config.site_url -%}
   {%- set og_title = config.site_name -%}
-  {%- if page and page.meta and page.meta.title and not page.is_homepage -%}
+  {%- if page and page.meta and page.meta.title and not is_home -%}
     {%- set og_title = page.meta.title ~ " - " ~ config.site_name -%}
-  {%- elif page and page.title and not page.is_homepage -%}
+  {%- elif page and page.title and not is_home -%}
     {%- set og_title = page.title ~ " - " ~ config.site_name -%}
   {%- elif page and page.meta and page.meta.title -%}
     {%- set og_title = config.site_name ~ " - " ~ page.meta.title -%}
@@ -19,24 +26,56 @@
   {%- if page and page.meta and page.meta.description -%}
     {%- set og_description = page.meta.description -%}
   {%- endif -%}
-  {%- set og_image = config.site_url ~ "assets/images/run-anywhere.png" -%}
-  {%- if page and page.is_homepage %}
+  {%- set og_image = config.site_url ~ "assets/images/og.png" %}
+  {%- if is_home %}
   {#- Proves to Google Search Console who owns the site. Has to stay. #}
   <meta name="google-site-verification" content="gqeJyJgjFE77rJyyMvi9ZNgF0_VRcblu8wzqeKXCIpM">
   {%- endif %}
+  {%- if config.extra.preview %}
+  <meta name="robots" content="noindex">
+  {%- endif %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{ config.site_name }}">
-  <meta property="og:title" content="{{ og_title | striptags }}">
-  <meta property="og:description" content="{{ og_description }}">
+  <meta property="og:title" content="{{ og_title | striptags | e }}">
+  <meta property="og:description" content="{{ og_description | e }}">
   {%- if page and page.canonical_url %}
   <meta property="og:url" content="{{ page.canonical_url }}">
   {%- endif %}
   <meta property="og:image" content="{{ og_image }}">
-  <meta property="og:image:width" content="850">
-  <meta property="og:image:height" content="444">
-  <meta property="og:image:alt" content="Locust Kubernetes Operator">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Locust Operator: run Locust load tests on Kubernetes">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{{ og_title | striptags }}">
-  <meta name="twitter:description" content="{{ og_description }}">
+  <meta name="twitter:title" content="{{ og_title | striptags | e }}">
+  <meta name="twitter:description" content="{{ og_description | e }}">
   <meta name="twitter:image" content="{{ og_image }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ 'assets/images/favicon-32.png' | url }}">
+  <link rel="preload" href="{{ 'assets/fonts/inter.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+  {#- Runs before anything is drawn. Until the body exists, site.css takes the
+      scheme from data-scheme, so that no wrong colour flashes up. #}
+  <script>(function(d){d.classList.replace("no-js","js");try{var p=__md_get("__palette");if(p&&p.color)d.dataset.scheme=p.color.scheme}catch(e){}})(document.documentElement)</script>
+{% endblock %}
+
+{% block container %}
+  <div class="md-content" data-md-component="content">
+    <div class="page-top">
+      {% include "partials/path.html" %}
+      {% include "partials/actions.html" %}
+    </div>
+    <article class="md-content__inner md-typeset">
+      <a id="__skip" tabindex="-1"></a>
+      {% block content %}
+        {% include "partials/content.html" %}
+      {% endblock %}
+    </article>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  {#- If the script of the theme didn't arrive or stopped, the page is one without JavaScript. #}
+  <script>window.alert$||document.documentElement.classList.add("no-js")</script>
+  {% if 'class="recording"' in page.content %}
+    <script src="{{ 'assets/javascripts/recording.js' | url }}" onerror="document.querySelector('.recording').classList.add('still')"></script>
+  {% endif %}
 {% endblock %}

@@ -109,7 +109,7 @@ spec:
     replicas: 5
 ```
 
-[:octicons-arrow-right-24: Get started with the operator](getting_started/index.md)
+[Get started with the operator](getting_started/index.md)
 
 ### From Helm Chart to Operator
 
@@ -127,4 +127,4 @@ If you're using the community Locust Helm chart ([deliveryhero/locust](https://g
 
 You can keep your v1 manifests if you enable the conversion webhook. [Delete existing tests before the upgrade](migration.md#before-you-begin), because they don't carry over. The migration guide also has a [field mapping](migration.md#field-mapping-reference) from v1 to v2.
 
-[:octicons-arrow-right-24: Complete v1-to-v2 migration guide](migration.md)
+[Complete v1-to-v2 migration guide](migration.md)

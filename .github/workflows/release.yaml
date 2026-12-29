@@ -606,7 +606,7 @@ jobs:
           # When unset, the site builds without analytics.
           GOOGLE_ANALYTICS_KEY: ${{ vars.GOOGLE_ANALYTICS_KEY }}
         run: |
-          python -m mkdocs build
+          zensical build
 
       - name: 📝 Copy Artifact Hub metadata
         run: |

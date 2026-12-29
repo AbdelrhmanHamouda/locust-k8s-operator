@@ -97,7 +97,8 @@ var _ = Describe("Upgrade from the last 1.x chart", Label(labelWeekly, "migratio
 			_, err := kubectl("create", "-f", filepath.Join(dir, "locusttests-backup.json"))
 			return err
 		}, time.Minute, time.Second).Should(Succeed())
-		Expect(runScript(dir, strings.ReplaceAll(docs("#### Verify Conversion"), "<name>", "e2e.v1"))).
+		Expect(runScript(dir, strings.NewReplacer("<name>", "e2e.v1", "<namespace>", testNamespace).
+			Replace(docCommands(migrationPage, "#### Verify Conversion")))).
 			To(Equal("-f /lotest/src/locustfile.py --users 1 --run-time 5s"))
 		expectEnd("e2e.v1", "Succeeded", "TestSucceeded")
 		Expect(jobFields("e2e-v1", "{.items[*].spec.template.spec.containers[0].resources.limits.memory}")).
@@ -201,7 +202,7 @@ var _ = Describe("Prometheus Operator", Label(labelWeekly, "prometheus"), Ordere
 		`job="locust-k8s-operator", service=%q} == 1`
 
 	It("should collect metrics of the operator and of a test with ServiceMonitors", func() {
-		helmChart("install", "-f", docFile("helm_deploy.md", "namespace: monitoring"))
+		helmChart("install", "-f", docFile("reference/helm-values.md", "namespace: monitoring"))
 		apply("-f", testdataLoad, "-f", testdataWeekly+"locusttest-runs.yaml")
 		waitForLoad("e2e-runs")
 		expectSeries(fmt.Sprintf(users, "e2e-runs-master"))

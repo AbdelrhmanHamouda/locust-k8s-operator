@@ -1,0 +1,39 @@
+{% from "partials/icon.html" import icon %}
+{% from "partials/diagrams.html" import draw %}
+{% set toc = page.toc %}
+{% set first = toc | first %}
+{% if first and first.level == 1 %}
+  {% set toc = first.children %}
+{% endif %}
+{% set contents %}
+  {% if toc | length > 1 %}
+    <details class="contents">
+      <summary>On this page</summary>
+      <ul>{% for item in toc %}<li><a href="{{ item.url }}">{{ item.content }}</a></li>{% endfor %}</ul>
+    </details>
+  {% endif %}
+{% endset %}
+{% set text = draw(page.content) %}
+{% if "\u003ch1" in text %}
+  {#- Screens without room for the table of contents get it below the heading. #}
+  {{ text | replace("</h1>", "</h1>" ~ contents) }}
+{% else %}
+  <h1>{{ page.title }}</h1>{{ contents }}
+  {{ text }}
+{% endif %}
+<div class="page-end">
+  {% if page.meta.git_revision_date_localized %}
+    <p class="changed">Last changed on {{ page.meta.git_revision_date_localized }}</p>
+  {% endif %}
+  {% include "partials/feedback.html" %}
+  {% if page.previous_page or page.next_page %}
+    <nav class="turn" aria-label="Previous and next page">
+      {% if page.previous_page and page.previous_page.url != nav.homepage.url %}
+        <a href="{{ page.previous_page.url | url }}" rel="prev"><span>Previous</span>{{ page.previous_page.title }}</a>
+      {% endif %}
+      {% if page.next_page %}
+        <a class="next" href="{{ page.next_page.url | url }}" rel="next"><span>Next</span>{{ page.next_page.title }}</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+</div>

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Locust Kubernetes Operator",
+  "description": "Kubernetes operator that runs distributed Locust load tests. A test is a LocustTest custom resource (locust.io/v2). The operator creates the master and worker Jobs, follows the run, and reports whether the test met its limits for response times and failed requests.",
+  "folders": ["docs"],
+  "excludeFolders": ["docs/assets", "docs/schemas"],
+  "excludeFiles": [
+    "contribute.md",
+    "dockerhub.md",
+    "integration-testing.md",
+    "license.md",
+    "local-development.md",
+    "pull-request-process.md",
+    "releasing.md",
+    "requirements.txt",
+    "roadmap.md",
+    "v1.md"
+  ],
+  "rules": [
+    "Write a LocustTest with apiVersion locust.io/v2. Version locust.io/v1 is deprecated and has other fields.",
+    "The operator ignores changes to the spec of an existing LocustTest. Delete it and create it again to change it or to run it again.",
+    "The condition TestCompleted is True for passed and for failed tests. Check that status.phase is Succeeded.",
+    "Set thresholds.failureRatio together with p50, p95 or p99, because without it failed requests don't fail a test that has thresholds.",
+    "A LocustTest in the phase Failed can still send load. Delete it to stop its pods."
+  ]
+}

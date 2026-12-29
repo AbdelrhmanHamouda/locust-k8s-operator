@@ -1,46 +1,50 @@
 ---
-title: Monitor test status and health
-description: Track test progress, phase transitions, conditions, and pod health using kubectl
-tags:
-  - observability
-  - monitoring
-  - status
-  - health checks
-  - ci/cd
+title: Follow a running test
+description: Watch a Locust load test on Kubernetes with kubectl, read its phase and conditions, find failing pods and wait for the end of the test.
 ---
 
-# Monitor test status and health
+# Follow a running test
 
-The operator reports the state of a test in the `.status` of the LocustTest: a phase, conditions, the number of workers, start and completion time, and for tests with [thresholds](../configuration/set-thresholds.md) the results. The [API Reference](../../api_reference.md#status-fields) lists all fields, phases and conditions.
+The operator reports the state of a test in the status of the LocustTest: a phase, conditions, the number of workers, start and completion time, and the results of tests with [thresholds](../configuration/set-thresholds.md). `kubectl` is enough to read all of it.
 
-## Watch test progress
+## Watch the progress
 
 ```bash
-kubectl get locusttest my-test -w
+kubectl get locusttest checkout -w
 ```
 
+```text
+NAME       PHASE      WORKERS   CONNECTED   AGE
+checkout   Pending    5                     2s
+checkout   Running    5                     5s
+checkout   Running    5         3           12s
+checkout   Running    5         5           18s
+checkout   Succeeded  5         5           6m25s
 ```
-NAME      PHASE      WORKERS   CONNECTED   AGE
-my-test   Pending    5                     2s
-my-test   Running    5                     5s
-my-test   Running    5         3           12s
-my-test   Running    5         5           18s
-my-test   Succeeded  5         5           5m32s
+
+A test goes from `Pending` to `Running`, and ends as `Succeeded` or `Failed`. [Status and conditions](../../reference/status.md) says what each phase means.
+
+`CONNECTED` counts the worker pods that became ready, and is empty while there are none. The operator cannot see whether a worker has connected to the Locust master. The master logs show that:
+
+```bash
+kubectl logs job/checkout-master
 ```
 
-`CONNECTED` counts the worker pods that became ready, and is empty while there are none. The operator cannot see whether a worker has connected to the Locust master.
+Locust logs `reported as ready` for each worker that has connected. If some never do, see [If some workers never join](../scaling/scale-workers.md#if-some-workers-never-join).
 
-A test goes from `Pending` to `Running`, and ends as `Succeeded` or `Failed`. See [Phase Lifecycle](../../api_reference.md#phase-lifecycle) for what each phase means.
+For live statistics, forward the port of the web UI and open <http://localhost:8089>. The web UI is only there while the master runs.
 
-!!! warning "`Failed` does not stop the load"
-    Jobs that already exist stay, so that you can read the logs of their pods. The pods may keep running, and could even start their load later. Delete the LocustTest to stop them. See [Failed does not stop the load](../../how_does_it_work.md#failed-does-not-stop-the-load).
+```bash
+kubectl port-forward job/checkout-master 8089:8089
+```
 
-!!! note "Grace period"
-    The operator waits up to 2 minutes after pod creation before it reports pod failures, so that image pulls and startup cause no false alarms. It reports them earlier if the test ends or a worker fails.
+## Find out why a test failed
 
-## Check status conditions
+```bash
+kubectl describe locusttest checkout
+```
 
-Conditions say more than the phase, and why something went wrong:
+The conditions in the output say more than the phase:
 
 | Condition | What it says |
 |-----------|--------------|
@@ -51,117 +55,70 @@ Conditions say more than the phase, and why something went wrong:
 | `JobsCreated` | Which Jobs the operator has created |
 | `SpecDrifted` | Only there if somebody edited the spec after creation. The operator ignores such changes |
 
-[Condition Types](../../api_reference.md#condition-types) has all reasons and messages.
+Each condition has a reason, such as `JobDeleted` or `ImagePullError`. [Status and conditions](../../reference/status.md) explains all of them, and [Troubleshooting](../../troubleshooting.md) starts from what is visible, for example a test that stays `Pending`.
+
+To read the conditions in a script:
 
 ```bash
 # All conditions
-kubectl get locusttest my-test -o jsonpath='{.status.conditions}' | jq .
+kubectl get locusttest checkout -o jsonpath='{.status.conditions}' | jq .
 
 # One condition
-kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="PodsHealthy")]}'
+kubectl get locusttest checkout -o jsonpath='{.status.conditions[?(@.type=="PodsHealthy")]}'
 ```
 
-## Detect pod failures
+!!! warning "`Failed` does not stop the load"
+    The Jobs of a failed test stay so that the logs of their pods can be read, and the pods may keep sending load or start later. [Delete the LocustTest to stop them](../../how_does_it_work.md#failed-does-not-stop-the-load).
 
-When `PodsHealthy=False`, the operator detected a problem with test pods.
+## Find the pods that fail { #detect-pod-failures }
 
-**Failure message format:**
+`PodsHealthy` is `False` if there is a problem with the pods of the test. Its message has the form `{FailureType}: {N} pod(s) affected [{pod-names}]: {error-detail}`:
 
-Messages follow the pattern: `{FailureType}: {N} pod(s) affected [{pod-names}]: {error-detail}`
-
-The message names at most 5 pods, for example `[my-test-worker-abc12, ..., my-test-worker-xyz89 and 45 more]`. The error is that of the first one.
-
-**Example failure messages:**
-
-- `ImagePullError: 1 pod(s) affected [my-test-master-abc12]: Back-off pulling image "example/locust:typo": ErrImagePull: ...`
-- `ConfigurationError: 3 pod(s) affected [my-test-worker-def34, my-test-worker-ghi56, my-test-worker-jkl78]: secret "api-creds" not found. Delete the LocustTest, create or correct the Secret, then create the LocustTest again.`
-- `SchedulingError: 2 pod(s) affected [my-test-worker-mno90, my-test-worker-pqr12]: 0/3 nodes available: insufficient cpu`
-- `CrashLoopBackOff: 1 pod(s) affected [my-test-worker-stu34]: Container my-test-worker exited with code 137 (OOMKilled, out of memory)`
-
-If a container left a termination message, it follows after the exit code. The operator leaves it out if the container has `terminationMessagePolicy: FallbackToLogsOnError`, because the message could then be part of the logs.
-
-**View pod states directly:**
-
-The operator applies two label selectors to test pods:
-
-| Label | Selects | Example |
-|-------|---------|---------|
-| `performance-test-name=<cr-name>` | All pods (master + workers) | `kubectl get pods -l performance-test-name=my-test` |
-| `performance-test-pod-name=<cr-name>-<role>` | Specific role (master or worker) | `kubectl get pods -l performance-test-pod-name=my-test-worker` |
-
-**Check pod logs for errors:**
-
-```bash
-# Master logs
-kubectl logs job/my-test-master
-
-# Worker logs (first worker pod)
-kubectl logs job/my-test-worker --max-log-requests=1
+```text
+ImagePullError: 1 pod(s) affected [checkout-master-abc12]: Back-off pulling image "example/locust:typo": ErrImagePull: ...
+ConfigurationError: 3 pod(s) affected [checkout-worker-def34, checkout-worker-ghi56, checkout-worker-jkl78]: secret "api-creds" not found. Delete the LocustTest, create or correct the Secret, then create the LocustTest again.
+SchedulingError: 2 pod(s) affected [checkout-worker-mno90, checkout-worker-pqr12]: 0/3 nodes available: insufficient cpu
+CrashLoopBackOff: 1 pod(s) affected [checkout-worker-stu34]: Container checkout-worker exited with code 137 (OOMKilled, out of memory)
 ```
 
-### Common failure scenarios
+The message names at most 5 pods, for example `[checkout-worker-abc12, ..., checkout-worker-xyz89 and 45 more]`, and the error is that of the first one. If a container left a termination message, it follows after the exit code. The operator leaves it out if the container has `terminationMessagePolicy: FallbackToLogsOnError`, because the message could then be part of the logs.
 
-| Symptom | Likely cause | How to investigate |
-|---------|--------------|-------------------|
-| Phase stuck in `Pending` | Quota on Jobs or Services, permissions, an admission policy or webhook, or resources of an earlier test | Read the message of the `Ready` condition: `kubectl describe locusttest` |
-| `Ready=False` with `JobDeleted` | Somebody or something deleted a Job of the test | Delete the LocustTest and create it again |
-| `Ready=False` with `ResultUnknown` | A Job was deleted while the operator was down, often by a short TTL | Look for the result in your metrics. To run the test again, delete the LocustTest and create it again |
-| `Ready=False` with `SpecChanged` | The spec was edited while the operator was creating the Jobs | Delete the LocustTest and create it again |
-| Phase `Failed`, but the target still gets load | `Failed` does not stop the pods | Delete the LocustTest |
-| `Ready=False` with `NameConflict` | Another test maps to the same resource names, for example `a.b` and `a-b` | Create the test under another name |
-| Phase `Running`, pods stay in `ContainerCreating` | A mounted ConfigMap or Secret is missing | `kubectl describe pod` |
-| Phase `Running` and `PodsHealthy=True`, but there are no pods | A quota on CPU, memory or pods, Pod Security or a `LimitRange` refuses the pods | Read the events of the Jobs: `kubectl describe job --show-events my-test-master my-test-worker` |
-| `PodsHealthy=False` with `ImagePullError` | Wrong image name or missing imagePullSecret | Check image name in spec, verify secret exists |
-| `PodsHealthy=False` with `ConfigurationError` | Missing ConfigMap or Secret | Verify referenced resources exist: `kubectl get configmap,secret`. Delete the LocustTest, create what is missing, then create the LocustTest again |
-| `Ready=False` with `ThresholdsInvalid` | The test has `thresholds`, but the master has no `-f` argument | Add `-f` to `master.command`, then delete the LocustTest and create it again |
-| Phase transitions to `Failed` immediately | Master pod crashed on startup | Check master logs for Python errors in locustfile |
-| All worker pods are ready, but the load does not start | Network policy or firewall between workers and master | Check the master logs, and that workers can reach the master service on port 5557 |
+The operator waits up to 2 minutes after the creation of the pods before it reports failures, so that image pulls and a slow start cause no false alarms. It reports them earlier if the test ends or a worker fails.
 
-## CI/CD integration
-
-Use `kubectl wait` to block until the test has ended:
+Two labels select the pods of a test:
 
 ```bash
-# Wait until the test has ended, passed or failed
-kubectl wait locusttest/my-test --for=condition=TestCompleted --timeout=30m
+# Master and workers
+kubectl get pods -l performance-test-name=checkout
 
-# Wait until the test has passed. If it fails, this waits until the timeout
-kubectl wait locusttest/my-test --for=jsonpath='{.status.phase}'=Succeeded --timeout=30m
+# Only the workers, or with checkout-master only the master
+kubectl get pods -l performance-test-pod-name=checkout-worker
 
-# Wait until all resources are created. If the workers wait for the master, this
+# Logs of one worker pod
+kubectl logs job/checkout-worker --max-log-requests=1
+```
+
+If a test is `Running` but has no pods, the reason is in the [events of its Jobs](../../troubleshooting.md#my-test-is-running-but-there-are-no-pods).
+
+## Wait for the end in a script { #cicd-integration }
+
+```bash
+# Until the test has ended, passed or failed
+kubectl wait locusttest/checkout --for=condition=TestCompleted --timeout=30m
+
+# Until the test has passed. If it fails, this waits until the timeout
+kubectl wait locusttest/checkout --for=jsonpath='{.status.phase}'=Succeeded --timeout=30m
+
+# Until all resources are created. If the workers wait for the master, this
 # includes that wait, so use more than their startup timeout (default: 5m)
-kubectl wait locusttest/my-test --for=condition=Ready --timeout=10m
-
-# Print the reason, then check whether the test passed
-kubectl get locusttest my-test -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
-PHASE=$(kubectl get locusttest my-test -o jsonpath='{.status.phase}')
-if [ "$PHASE" = "Succeeded" ]; then
-  echo "Test passed"
-elif [ "$PHASE" = "Failed" ]; then
-  echo "Test failed"
-  exit 1
-fi
+kubectl wait locusttest/checkout --for=condition=Ready --timeout=10m
 ```
 
-[CI/CD Integration](../../tutorials/ci-cd-integration.md) has a complete GitHub Actions workflow.
+`TestCompleted` also becomes true for a failed test, so check the phase afterwards:
 
-## Check worker progress
+```bash
+kubectl get locusttest checkout -o jsonpath='{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}'
+test "$(kubectl get locusttest checkout -o jsonpath='{.status.phase}')" = Succeeded
+```
 
-If `CONNECTED` stays low, or Locust keeps waiting for workers although all pods are ready:
-
-1. **Check worker pod status:**
-   ```bash
-   kubectl get pods -l performance-test-pod-name=my-test-worker
-   ```
-
-2. **Verify master service exists:**
-   ```bash
-   kubectl get service my-test-master
-   ```
-
-3. **Check worker logs for connection errors:**
-   ```bash
-   kubectl logs job/my-test-worker --max-log-requests=1 | grep -i connect
-   ```
-
-See also [If some workers never join](../scaling/scale-workers.md#if-some-workers-never-join).
+The first command prints the reason, and the second one exits with 1 if the test did not pass. [Run in CI](../../tutorials/ci-cd-integration.md) has the complete script and a GitHub Actions workflow.

@@ -414,10 +414,8 @@ func startPipeline(testScript, host, prefix string) pipeline {
 		p.scripts[deploy] = strings.ReplaceAll(p.scripts[deploy], old, replacement)
 	}
 	runScript(p.dir, "mkdir -p tests/locust; cd tests/locust\n"+testScript)
-	for _, step := range []string{"Create/update test ConfigMap", deploy} {
-		output, exitCode := p.run(step)
-		Expect(exitCode).To(BeZero(), output)
-	}
+	output, exitCode := p.run(deploy)
+	Expect(exitCode).To(BeZero(), output)
 	return p
 }
 
@@ -509,11 +507,13 @@ func runScript(dir, commands string) string {
 	return output
 }
 
-// quit ends a test without thresholds as the FAQ says.
+// quit ends a test without thresholds as the troubleshooting page says.
 func quit(name string) {
 	GinkgoHelper()
 	runScript(GinkgoT().TempDir(), strings.ReplaceAll(
-		docCommands("faq.md", "### How do I control a test from the web UI?"), "<test-name>", name))
+		docCommands("troubleshooting.md",
+			"## The load has stopped, but the test stays Running { #how-do-i-control-a-test-from-the-web-ui }"),
+		"<test-name>", name))
 }
 
 // testField returns a field of a LocustTest, or "" if it cannot be read.

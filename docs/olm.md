@@ -1,26 +1,20 @@
 ---
-title: Install the operator with OLM
+title: Install with OLM
 description: Install, configure, upgrade and uninstall the Locust Kubernetes Operator with the Operator Lifecycle Manager (OLM), from the bundle of a GitHub release.
-tags:
-  - deployment
-  - olm
-  - installation
-  - kubernetes
-  - setup
 ---
 
 # Install with OLM
 
-Use this page if your cluster manages its operators with the [Operator Lifecycle Manager](https://olm.operatorframework.io/) (OLM). Otherwise, [install the Helm chart](helm_deploy.md), which has more settings.
+This page is for clusters that manage their operators with the [Operator Lifecycle Manager](https://olm.operatorframework.io/) (OLM). Everywhere else, use the [Helm chart](helm_deploy.md), which has more settings.
 
-From version 2.4.0 on, each [GitHub release](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases) has an OLM bundle. The operator is not in a public catalogue, so you build the bundle image yourself.
+From version 2.4.0 on, each [GitHub release](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases) has an OLM bundle. The operator isn't in a public catalogue, so the image of the bundle has to be built first.
 
 ## Prerequisites
 
 - A Kubernetes cluster, version 1.29 or newer, and cluster-admin rights
 - [operator-sdk](https://sdk.operatorframework.io/docs/installation/) and Docker
 - OLM in the cluster. If it is missing, run `operator-sdk olm install`
-- A registry that your machine and the cluster can pull from
+- A registry that both the cluster and the machine with Docker can pull from
 - No Helm installation of the operator in the same cluster. Uninstalling the chart [deletes all tests](helm_deploy.md#uninstalling-the-chart)
 
 ## Install
@@ -34,12 +28,12 @@ BUNDLE_IMG=registry.example.com/locust-k8s-operator-bundle:v${VERSION}
 curl -fLO "https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases/download/locust-k8s-operator-${VERSION}/locust-k8s-operator-olm-bundle-${VERSION}.tar.gz"
 tar -xzf "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz"
 
-# Add --platform if your nodes have another CPU architecture than your machine
+# Add --platform if the nodes have another CPU architecture than this machine
 docker build -f bundle.Dockerfile -t "$BUNDLE_IMG" .
 docker push "$BUNDLE_IMG"
 ```
 
-Install it into the namespace `operators`, which comes with OLM. On OpenShift, it is called `openshift-operators`, so change it in all commands on this page.
+Install the operator into the namespace `operators`, which comes with OLM. On OpenShift, it is called `openshift-operators`, so change it in all commands on this page.
 
 ```bash
 operator-sdk run bundle "$BUNDLE_IMG" \
@@ -48,10 +42,66 @@ operator-sdk run bundle "$BUNDLE_IMG" \
   --timeout 5m
 ```
 
-If the registry needs a login or has no trusted certificate, see `operator-sdk run bundle --help`.
+For a registry without TLS, add `--use-http`, here and to the commands `opm render` and `run bundle-upgrade` below. For one that needs a login or has no trusted certificate, see `operator-sdk run bundle --help`.
 
-!!! warning "For production, use a catalogue of your own"
-    `run bundle` creates a temporary catalogue in the cluster and is [meant for testing](https://sdk.operatorframework.io/docs/olm-integration/testing-deployment/). For a lasting installation, add the bundle image to [your own catalogue](https://olm.operatorframework.io/docs/tasks/creating-a-catalog/) and [create a Subscription](https://olm.operatorframework.io/docs/tasks/install-operator-with-olm/). The package is called `locust-k8s-operator`, its channel `stable`.
+### For production, create a catalogue
+
+`run bundle` creates a temporary catalogue in the cluster and is [meant for testing](https://sdk.operatorframework.io/docs/olm-integration/testing-deployment/). For a lasting installation, put the bundle into a permanent one. This needs [`opm`](https://github.com/operator-framework/operator-registry/releases), and `BUNDLE_IMG` from above:
+
+```bash
+CATALOG_IMG=registry.example.com/platform-catalog:1
+
+mkdir catalog
+opm render "$BUNDLE_IMG" --output yaml > catalog/locust-k8s-operator.v2.4.0.yaml
+cat > catalog/package.yaml <<EOF
+schema: olm.package
+name: locust-k8s-operator
+defaultChannel: stable
+---
+schema: olm.channel
+package: locust-k8s-operator
+name: stable
+entries:
+  - name: locust-k8s-operator.v2.4.0
+EOF
+opm validate catalog
+
+opm generate dockerfile catalog
+docker build -f catalog.Dockerfile -t "$CATALOG_IMG" .
+docker push "$CATALOG_IMG"
+```
+
+Then apply the catalogue and a Subscription. With `Manual`, each installation and upgrade waits until somebody approves its InstallPlan:
+
+```yaml
+apiVersion: operators.coreos.com/v1alpha1
+kind: CatalogSource
+metadata:
+  name: platform-catalog
+  namespace: operators
+spec:
+  sourceType: grpc
+  image: registry.example.com/platform-catalog:1
+  grpcPodConfig:
+    securityContextConfig: restricted
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: locust-k8s-operator
+  namespace: operators
+spec:
+  name: locust-k8s-operator
+  channel: stable
+  source: platform-catalog
+  sourceNamespace: operators
+  installPlanApproval: Manual
+```
+
+```bash
+kubectl get installplans -n operators
+kubectl patch installplan <name> -n operators --type=merge -p '{"spec":{"approved":true}}'
+```
 
 ## Check the installation
 
@@ -60,11 +110,11 @@ kubectl get csv -n operators
 kubectl get pods -n operators -l app.kubernetes.io/name=locust-k8s-operator
 ```
 
-`locust-k8s-operator.v2.4.0` should have the phase `Succeeded`, and two pods should be `Running`. To run a first test, continue with step 2 of the [Quick Start](getting_started/index.md#2-create-a-test-script).
+`locust-k8s-operator.v2.4.0` should have the phase `Succeeded`, and two pods should be `Running`. Step 2 of the [Quick start](getting_started/index.md#2-create-a-test-script) continues with a first test.
 
 ## Change settings
 
-The settings are environment variables of the operator. Set them in the Subscription:
+The settings are environment variables of the operator. Set them in the Subscription, which also keeps them through upgrades. This example changes the memory limit of the Locust containers:
 
 ```bash
 SUBSCRIPTION=$(kubectl get subscriptions.operators.coreos.com -n operators \
@@ -74,31 +124,23 @@ kubectl patch subscriptions.operators.coreos.com "$SUBSCRIPTION" -n operators --
   -p '{"spec":{"config":{"env":[{"name":"POD_MEM_LIMIT","value":"2Gi"}]}}}'
 ```
 
-The command replaces the whole list, so always give all your settings. OLM then restarts the operator. Tests that already exist keep their old settings.
+The command replaces the whole list, so always pass all settings that differ from the defaults. OLM then restarts the operator. Tests that already exist keep their old settings.
 
-| Variable | Helm value |
-|---|---|
-| `POD_CPU_REQUEST`, `POD_CPU_LIMIT`, `POD_MEM_REQUEST`, `POD_MEM_LIMIT` | `locustPods.resources` |
-| The same names with `MASTER_` or `WORKER_` in front, such as `WORKER_POD_MEM_LIMIT` | `locustPods.masterResources`, `locustPods.workerResources` |
-| `JOB_TTL_SECONDS_AFTER_FINISHED` | `locustPods.ttlSecondsAfterFinished` |
-| `DEFAULT_RUNTIME_CLASS_NAME` | `locustPods.runtimeClassName` |
-| `METRICS_EXPORTER_IMAGE` | `locustPods.metricsExporter.image` |
-| `KAFKA_BOOTSTRAP_SERVERS` | `kafka.bootstrapServers` |
+By default, Locust requests 250m CPU and 128Mi of memory, and its limits are 1 CPU and 1Gi. To set a limit below the request, lower the request too, or the tests fail. The metrics exporter next to the master has settings of its own, which start with `METRICS_EXPORTER_`.
 
-By default, Locust requests 250m CPU and 128Mi of memory, and its limits are 1 CPU and 1Gi. If you set a limit below the request, lower the request too, or the tests fail.
-
-The [Helm page](helm_deploy.md#locust-pod-configuration) describes the values. The other variables are in [config.go](https://github.com/AbdelrhmanHamouda/locust-k8s-operator/blob/master/internal/config/config.go).
+[Environment variables of the operator](reference/helm-values.md#environment-variables) lists all of them, each with the Helm value that describes it.
 
 ## Differences from the Helm installation
 
-- The [webhooks](how_does_it_work.md#validation-webhooks) are on. OLM issues their certificate, so you don't need cert-manager.
+- The [webhooks](how_does_it_work.md#validation-webhooks) are on. OLM issues their certificate, so cert-manager isn't needed.
 - The operator always handles the tests in all namespaces.
 - The [metrics of the operator](metrics_and_dashboards.md#operator-metrics) are on, with HTTPS on port 8443.
-- The chart's monitors and OpenTelemetry Collector are not included. You can [create a monitor yourself](metrics_and_dashboards.md#without-the-chart).
+- The chart's monitors and OpenTelemetry Collector aren't included. A monitor can be [created by hand](metrics_and_dashboards.md#without-the-chart).
+- The bundle adds the ClusterRoles `locust-k8s-operator-locusttest-admin-role`, `-editor-role` and `-viewer-role`. They only cover LocustTests. People who also read the logs of a test need [the Roles on the Security page](security.md#user-rbac-for-test-creators).
 
 ## Upgrade
 
-Read the [upgrade notes](migration.md) of the new version first. Build and push its bundle image [as above](#install), then run:
+Read the [upgrade notes](migration.md) of the new version first. What they say about Helm and values files doesn't apply here. Build and push its bundle image [as above](#install), then run:
 
 ```bash
 operator-sdk run bundle-upgrade "$BUNDLE_IMG" --namespace operators --timeout 5m
@@ -106,12 +148,12 @@ operator-sdk run bundle-upgrade "$BUNDLE_IMG" --namespace operators --timeout 5m
 
 The Subscription and its settings stay.
 
-If you use your own catalogue, add the new bundle there instead, with the installed version under `replaces`, such as `locust-k8s-operator.v2.4.0`. This command replaces the image of the catalogue with a temporary pod.
+If the operator comes from a permanent catalogue, don't run this command, because it replaces the image of the catalogue with a temporary pod. Render the new bundle into the catalogue instead, and add it to the entries of the channel with the installed version under `replaces`, such as `replaces: locust-k8s-operator.v2.4.0`. Then build the image under a new tag, set that tag in the CatalogSource and approve the new InstallPlan.
 
 ## Uninstall
 
 !!! danger "This deletes every LocustTest in the cluster"
-    The tests go together with their Jobs, pods and logs. Save what you need first.
+    The tests go together with their Jobs, pods and logs. Save what is still needed first.
 
 1. Delete the tests while the operator still runs, because it has to remove its finalizer from them:
 
@@ -125,7 +167,13 @@ If you use your own catalogue, add the new bundle there instead, with the instal
     operator-sdk cleanup locust-k8s-operator --namespace operators
     ```
 
-    If you installed it from your own catalogue, follow [OLM's instructions](https://olm.operatorframework.io/docs/tasks/uninstall-operator/) instead, because `cleanup` deletes the catalogue too. Then delete the CRD with `kubectl delete crd locusttests.locust.io`.
+    If it came from a permanent catalogue, run these commands instead, because `cleanup` deletes the catalogue too:
+
+    ```bash
+    kubectl delete subscriptions.operators.coreos.com locust-k8s-operator -n operators
+    kubectl delete csv locust-k8s-operator.v2.4.0 -n operators
+    kubectl delete crd locusttests.locust.io
+    ```
 
 3. Delete what is left:
 

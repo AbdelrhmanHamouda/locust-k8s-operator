@@ -168,5 +168,7 @@ jobs:
       - name: 📄 Build documentation
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Not a real ID. The release has one, and the templates that need it are tested here.
+          GOOGLE_ANALYTICS_KEY: G-TEST
         run: |
-          python -m mkdocs build --strict
+          zensical build --strict

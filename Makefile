@@ -76,8 +76,9 @@ help: ## Display this help.
 ##@ Development
 
 .PHONY: manifests
-manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and CustomResourceDefinition objects.
+manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and CustomResourceDefinition objects, and the JSON schema in the docs.
 	$(CONTROLLER_GEN) rbac:roleName=manager-role crd webhook paths="./..." output:crd:artifacts:config=config/crd/bases
+	go run ./hack/schema
 
 .PHONY: generate
 generate: controller-gen ## Generate code containing DeepCopy, DeepCopyInto, and DeepCopyObject method implementations.
@@ -98,7 +99,7 @@ tidy: ## Run go mod tidy
 .PHONY: test
 test: manifests generate fmt vet setup-envtest ## Run tests.
 	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use -i $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" go test ./... -coverprofile cover.out.tmp
-	@grep -v -E '(zz_generated|test/utils)' cover.out.tmp > cover.out
+	@grep -v -E '(zz_generated|test/utils|hack/)' cover.out.tmp > cover.out
 	@rm -f cover.out.tmp
 
 # The e2e tests install cert-manager if the cluster has none. CERT_MANAGER_INSTALL_SKIP=true

@@ -1,98 +1,18 @@
 ---
-title: Security Best Practices
-description: RBAC configuration, secret management, and security hardening for the Locust Kubernetes Operator
-tags:
-  - security
-  - rbac
-  - secrets
-  - guide
+title: Security
+description: Permissions of the operator and of the people who create tests, handling of Secrets, pod security, and how to verify the image and the chart.
 ---
 
-# Security Best Practices
+# Security
 
-## Admission Webhook (Defense in Depth)
+Creating a LocustTest means running code in the cluster, so the most important decision is who may do it. This page has the roles for that, the permissions of the operator itself, and how to check that the image and the chart come from this repository.
 
-The admission webhook refuses LocustTests with mistakes that would otherwise only show when the test runs. See [what it checks](how_does_it_work.md#validation-webhooks).
+!!! warning "Whoever can create a LocustTest can run any pod in that namespace and read its Secrets"
+    [Limit who can do that](#user-rbac-for-test-creators), keep other Secrets out of the namespace, and enforce a [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-admission/) there, because the operator and its webhook are no security boundary.
 
-!!! warning "The webhook is not a security boundary"
-    Whoever can create a LocustTest can run any pod in that namespace and read its Secrets. [Limit who can do that](#user-rbac-for-test-creators), keep other Secrets out of the namespace, and enforce a [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-admission/) there.
+## Let people and pipelines create tests { #user-rbac-for-test-creators }
 
-### Off by default
-
-The webhook is off by default (`webhook.enabled=false`), because it needs a TLS certificate. Turn it on to catch mistakes early:
-
-```yaml
-# values.yaml
-webhook:
-  enabled: true
-  certManager:
-    enabled: true   # cert-manager must be pre-installed cluster-wide
-```
-
-See [Helm Deploy → Webhook Configuration](./helm_deploy.md#webhook-configuration-optional)
-for the full set-up.
-
-## Operator RBAC Permissions
-
-### What the Operator Needs
-
-| Resource | Verbs | Purpose |
-|----------|-------|---------|
-| `locusttests` | get, list, watch, update, patch | Watch CRs and reconcile state |
-| `locusttests/status` | get, update, patch | Report test status |
-| `locusttests/finalizers` | update | Manage deletion lifecycle |
-| `services` | get, list, watch, create | Master service for worker communication |
-| `pods` | get, list, watch | Monitor pod health for status reporting |
-| `events` | create, patch | Report status changes and errors |
-| `jobs` | get, list, watch, create, patch, delete | Master and worker pods (immutable pattern). `patch` is only used to resume a worker Job that [waits for the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master) |
-| `leases` | get, create, update | Leader election in the operator's own namespace (only when `leaderElection.enabled`) |
-| `tokenreviews` | create | Check who scrapes the metrics (only with `metrics.secure`) |
-| `subjectaccessreviews` | create | Check if the caller may read the metrics (only with `metrics.secure`) |
-
-!!! note "No direct access to ConfigMaps or Secrets"
-    The operator can't read ConfigMaps or Secrets through the Kubernetes API. It writes their names into the pod spec, and the kubelet loads them when the pod starts. Users manage Secret creation and rotation.
-
-    This does not protect Secrets from people who can create a `LocustTest`: a test pod can mount any Secret in its namespace. The operator creates Jobs, so its own service account could do the same in every namespace it manages.
-
-### Namespace-Scoped vs Cluster-Scoped
-
-The operator supports two RBAC modes:
-
-**ClusterRole** (`k8s.clusterRole.enabled: true`, default)
-
-- Operator manages LocustTest CRs in **all namespaces**
-- Use when multiple teams share one operator deployment
-
-**Role** (`k8s.clusterRole.enabled: false`)
-
-- Operator limited to its **deployment namespace**. It ignores LocustTests in other namespaces
-- Use for single-tenant deployments or strict namespace isolation
-
-Configure the mode in Helm values:
-
-```yaml
-# values.yaml
-k8s:
-  clusterRole:
-    enabled: false  # Restrict to operator namespace only
-```
-
-This limits the operator, not the installation. The chart installs the CRD in both modes, and a CRD is cluster-scoped. Whoever installs the chart therefore needs cluster-wide rights, and the CRD can belong to only one Helm release per cluster.
-
-!!! warning "Before you switch from `true` to `false`"
-    Delete the LocustTests in all other namespaces while the operator still manages them. Each test it has handled carries its finalizer, `locust.io/cleanup`. After the switch nothing removes it: deleting such a test hangs, and its Jobs can keep running.
-
-    If you have already switched, set `k8s.clusterRole.enabled` back to `true`, and the operator finishes the deletions. Or remove the finalizer yourself after you have deleted the test:
-
-    ```bash
-    kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'
-    ```
-
-### User RBAC for Test Creators
-
-Users who create and manage LocustTest CRs need different permissions than the operator itself. These are minimal examples:
-
-**Test Creator Role** (create and manage performance tests):
+They need other permissions than the operator. This role is enough to create and manage tests in one namespace, for a person and for a pipeline:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -148,7 +68,9 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
 ```
 
-**Test Viewer Role** (read-only access for monitoring):
+The role can't create Secrets. If a test needs one, an admin or [an external store](#external-secrets-integration) has to create it.
+
+This one is enough to watch tests:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -170,36 +92,90 @@ rules:
     verbs: ["get", "list", "watch"]
 ```
 
-## Secret Management
+## Permissions of the operator { #operator-rbac-permissions }
 
-See [Inject secrets and configuration into test pods](how-to-guides/security/inject-secrets.md) for the ways to pass a Secret to a test, as environment variables or as files.
+### What the operator needs
 
-Kafka credentials from the Helm values are in plain text in the pod spec, unless you [use a Secret in the namespace of the test](how-to-guides/configuration/configure-kafka.md#use-a-secret-in-the-namespace-of-the-test).
+| Resource | Verbs | Purpose |
+|----------|-------|---------|
+| `locusttests` | get, list, watch, update, patch | Find the tests and work on them |
+| `locusttests/status` | get, update, patch | Report the state of a test |
+| `locusttests/finalizers` | update | Manage the deletion of a test |
+| `services` | get, list, watch, create | The Service of the master, to which the workers connect |
+| `pods` | get, list, watch | Report problems with the pods |
+| `events` | create, patch | Report changes and errors |
+| `jobs` | get, list, watch, create, patch, delete | The Jobs of the master and the workers. `patch` is only used to resume a worker Job that [waits for the master](how-to-guides/scaling/scale-workers.md#start-workers-after-the-master) |
+| `leases` | get, create, update | Leader election in the operator's own namespace, only with `leaderElection.enabled` |
+| `tokenreviews` | create | Check who scrapes the metrics, only with `metrics.secure` |
+| `subjectaccessreviews` | create | Check if the caller may read the metrics, only with `metrics.secure` |
 
-### Secret Rotation
+The operator can't read ConfigMaps or Secrets through the Kubernetes API. It writes their names into the pod spec, and the kubelet loads them when the pod starts. Creating and rotating them stays with the users.
 
-A running test keeps the old values in its environment variables. To use the new ones, recreate it. This runs the load again:
+This does not protect Secrets from people who can create a LocustTest, because a test pod can mount any Secret in its namespace. The operator creates Jobs, so its own service account could do the same in every namespace it manages.
 
-1. **Update the Secret** in Kubernetes with new credentials:
-   ```bash
-   kubectl create secret generic api-credentials \
-     --from-literal=API_TOKEN=new-token-value \
-     --dry-run=client -o yaml | kubectl apply -f -
-   ```
+### All namespaces or only one { #namespace-scoped-vs-cluster-scoped }
 
-2. **Delete the LocustTest CR**:
-   ```bash
-   kubectl delete locusttest my-test
-   ```
+By default, the operator has a ClusterRole and manages the LocustTests of all namespaces. This suits several teams that share one operator.
 
-3. **Recreate the LocustTest CR**. The new pods pick up the updated values:
-   ```bash
-   kubectl apply -f locusttest.yaml
-   ```
+With `k8s.clusterRole.enabled: false` it has a Role instead and only manages its own namespace. It ignores LocustTests anywhere else. This suits a single tenant, or a strict isolation of namespaces:
 
-### External Secrets Integration
+```yaml
+# values.yaml
+k8s:
+  clusterRole:
+    enabled: false  # Restrict to operator namespace only
+```
 
-The operator doesn't care how Secrets are created. This example uses the [External Secrets Operator](https://external-secrets.io/) to sync a Secret from AWS Secrets Manager:
+This limits the operator, not the installation. The chart installs the CRD in both modes, and a CRD is cluster-scoped. Whoever installs the chart therefore needs cluster-wide rights, and the CRD can belong to only one Helm release per cluster.
+
+!!! warning "Before switching from `true` to `false`"
+    Delete the LocustTests in all other namespaces while the operator still manages them, because afterwards nothing removes their finalizer `locust.io/cleanup`: deleting such a test hangs, and its Jobs can keep running.
+
+If the switch has already happened, set `k8s.clusterRole.enabled` back to `true`, and the operator finishes the deletions. Or delete the test and then remove its finalizer by hand:
+
+```bash
+kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'
+```
+
+## Find mistakes with the webhook { #admission-webhook-defense-in-depth }
+
+The admission webhook refuses LocustTests with mistakes that would otherwise only show when the test runs. See [what it checks](how_does_it_work.md#validation-webhooks).
+
+<div id="off-by-default"></div>
+
+It is off by default, because it needs a TLS certificate. With cert-manager in the cluster, two values turn it on:
+
+```yaml
+# values.yaml
+webhook:
+  enabled: true
+  certManager:
+    enabled: true   # cert-manager must be pre-installed cluster-wide
+```
+
+[Install with Helm](helm_deploy.md#webhook-configuration-optional) has the full set-up.
+
+## Handle Secrets { #secret-management }
+
+[Inject secrets](how-to-guides/security/inject-secrets.md) shows how to pass a Secret to a test, as environment variables or as files.
+
+Kafka credentials from the Helm values are in plain text in the pod spec, unless the tests [use a Secret in their own namespace](how-to-guides/configuration/configure-kafka.md#use-a-secret-in-the-namespace-of-the-test).
+
+### Rotate a Secret { #secret-rotation }
+
+A running test keeps the old values in its environment variables. To use new ones, update the Secret, then delete the test and create it again. This also runs the load again:
+
+```bash
+kubectl create secret generic api-credentials \
+  --from-literal=API_TOKEN=new-token-value \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl delete locusttest checkout
+kubectl apply -f checkout.yaml
+```
+
+### Sync Secrets from an external store { #external-secrets-integration }
+
+The operator doesn't care how Secrets are created. This example uses the [External Secrets Operator](https://external-secrets.io/) to copy one from AWS Secrets Manager:
 
 ```yaml
 # ExternalSecret syncs from AWS Secrets Manager to a K8s Secret
@@ -233,11 +209,11 @@ spec:
       - name: load-test-credentials
 ```
 
-## Pod Security
+## Pod security
 
-### Operator Pod Security
+<div id="operator-pod-security"></div>
 
-By default, the operator pods meet the **restricted** profile of the Kubernetes Pod Security Standards:
+The **operator pods** meet the restricted profile of the Kubernetes Pod Security Standards by default:
 
 ```yaml
 # From values.yaml (default configuration)
@@ -253,31 +229,36 @@ containerSecurityContext:
   readOnlyRootFilesystem: true
 ```
 
-The operator image (built on `cgr.dev/chainguard/static`) runs as UID 65532 by default via its image metadata. No explicit `runAsUser` is needed in the pod security context. On OpenShift, this allows the SCC to assign a UID from the namespace's allocated range.
+The operator image is built on `cgr.dev/chainguard/static` and runs as UID 65532. The chart sets no `runAsUser`, so that OpenShift can assign a UID from the range of the namespace.
 
-### Test Pod Security
+<div id="test-pod-security"></div>
 
-Test pods run the Locust image you provide, so their security depends on that image as well. The operator only sets the seccomp profile `RuntimeDefault`. To run them as non-root or to restrict them further, use the `spec.security` field of the LocustTest. See [Configure pod security settings](how-to-guides/security/configure-pod-security.md).
+The **test pods** run the image that the test names, so their security depends on that image too. The operator only sets the seccomp profile `RuntimeDefault`. To run them as non-root or to restrict them further, see [Harden the pods](how-to-guides/security/configure-pod-security.md).
 
-## Network Security
+## Network security
 
-The workers connect to the master on port 5557. The web UI of the master is on port 8089. **Do not expose port 8089 externally**. Use `kubectl port-forward` for temporary access.
+The workers connect to the master on port 5557. The web UI of the master is on port 8089. **Do not expose port 8089 externally.** Use `kubectl port-forward` for temporary access.
 
-To restrict the traffic of test pods, see the NetworkPolicy example in [Network isolation](how-to-guides/security/configure-pod-security.md#network-isolation).
+[Restrict the network](how-to-guides/security/configure-pod-security.md#network-isolation) has a NetworkPolicy for the test pods.
 
-## Image Security
+<div id="image-security"></div>
 
-### Verify the Operator Image and Chart
+## Verify the operator image and chart
 
-From version 2.4.0 on, you can check that the operator image and the Helm chart were built by this repository's release workflow for the tag of that version. Older versions have no attestations or signatures.
+From version 2.4.0 on, it is possible to check that the release workflow of this repository built the operator image, the Helm chart and the OLM bundle for the tag of that version. Older versions have no attestations or signatures. Each GitHub release also has SBOMs of the linux/amd64 image, in the SPDX and CycloneDX formats.
+
+The image, the chart package and the bundle have signed [SLSA](https://slsa.dev/) provenance and meet SLSA Build Level 2, by our own assessment.
 
 | Artifact | What to check | Tool |
 |----------|---------------|------|
 | Image on Docker Hub | Build provenance attestation | [GitHub CLI](https://cli.github.com/) |
 | Chart package (`.tgz`) | Build provenance attestation | GitHub CLI |
+| OLM bundle (`.tar.gz`) | Build provenance attestation | GitHub CLI |
 | Chart on `ghcr.io` | Signature | [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3.x |
 
-There is no public key to download. The certificate behind each signature names the workflow file and the tag it ran for, and the commands below check both. Set the version you want to check first:
+There is no public key to download. The certificate behind each signature names the workflow file and the tag it ran for, and the commands below check both. Each command exits with an error if the check fails.
+
+Set the version to check first:
 
 ```bash
 VERSION=2.4.0
@@ -285,7 +266,9 @@ IDENTITY="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/.github/workf
 ISSUER="https://token.actions.githubusercontent.com"
 ```
 
-**Image.** The GitHub CLI needs you to be logged in (`gh auth login`):
+### The image
+
+The GitHub CLI needs a login (`gh auth login`):
 
 ```bash
 gh attestation verify "oci://docker.io/lotest/locust-k8s-operator:${VERSION}" \
@@ -294,9 +277,9 @@ gh attestation verify "oci://docker.io/lotest/locust-k8s-operator:${VERSION}" \
   --cert-oidc-issuer "$ISSUER"
 ```
 
-The attestation covers the multi-architecture image index, which is what the tag points to. The attestation is also stored on Docker Hub next to the image; add `--bundle-from-oci` to read it from there.
+The attestation covers the multi-architecture image index, which is what the tag points to. It is also stored on Docker Hub next to the image. Add `--bundle-from-oci` to read it from there.
 
-A tag can be moved later, a digest can't. To run exactly the image you checked, pin the digest that the command prints. With the chart, add it to the tag:
+A tag can be moved later, a digest can't. To run exactly the image that was checked, pin the digest that the command prints. With the chart, add it to the tag:
 
 ```bash
 helm install locust-operator locust-k8s-operator/locust-k8s-operator \
@@ -304,7 +287,9 @@ helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --set image.tag='2.4.0@sha256:...'
 ```
 
-**Chart package.** This works for a package from the Helm repository or from `ghcr.io`, because it's the same file:
+### The chart package
+
+This works for a package from the Helm repository or from `ghcr.io`, because it is the same file:
 
 ```bash
 helm pull locust-k8s-operator/locust-k8s-operator --version "$VERSION"
@@ -314,7 +299,20 @@ gh attestation verify "locust-k8s-operator-${VERSION}.tgz" \
   --cert-oidc-issuer "$ISSUER"
 ```
 
-**Chart on `ghcr.io`:**
+### The OLM bundle
+
+The bundle is a file of the GitHub release:
+
+```bash
+gh release download "locust-k8s-operator-${VERSION}" --pattern '*olm-bundle*' \
+  --repo AbdelrhmanHamouda/locust-k8s-operator
+gh attestation verify "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz" \
+  --repo AbdelrhmanHamouda/locust-k8s-operator \
+  --cert-identity "$IDENTITY" \
+  --cert-oidc-issuer "$ISSUER"
+```
+
+### The chart on `ghcr.io`
 
 ```bash
 cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" \
@@ -323,5 +321,3 @@ cosign verify "ghcr.io/abdelrhmanhamouda/charts/locust-k8s-operator:${VERSION}" 
 ```
 
 cosign 2.x can't find this kind of signature and reports that there are no signatures.
-
-Each command exits with an error if the check fails.

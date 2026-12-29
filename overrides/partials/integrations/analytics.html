@@ -1,0 +1,4 @@
+{% if config.extra.analytics.property %}
+  {% include "partials/integrations/analytics/google.html" %}
+  <script>var consent=__md_get("__consent");consent&&consent.analytics&&__md_analytics()</script>
+{% endif %}
