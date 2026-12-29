@@ -188,6 +188,7 @@ jobs:
           image-ref: ${{ env.IMAGE }}
           format: spdx-json
           output: sbom-spdx.json
+          cache: 'false'
 
       - name: 📋 Generate SBOM (CycloneDX format)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -195,6 +196,7 @@ jobs:
           image-ref: ${{ env.IMAGE }}
           format: cyclonedx
           output: sbom-cyclonedx.json
+          cache: 'false'
 
       - name: 📤 Stash SBOMs for chart release job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -490,6 +492,8 @@ jobs:
     needs: [prepare, publish-image, helm-chart-release, olm-e2e]
     permissions:
       contents: write
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       CHANNEL: ${{ needs.prepare.outputs.olm_channel }}
@@ -507,15 +511,12 @@ jobs:
         run: make bundle VERSION="$VERSION" CHANNELS="$CHANNEL"
 
       - name: 📦 Package bundle
-        run: tar -czf "locust-k8s-operator-olm-bundle-${VERSION}.tar.gz" bundle bundle.Dockerfile
-
-      - name: 📤 Stash bundle for its attestation
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: olm-bundle
-          path: locust-k8s-operator-olm-bundle-*.tar.gz
-          if-no-files-found: error
-          retention-days: 30
+        id: package
+        run: |
+          file="locust-k8s-operator-olm-bundle-${VERSION}.tar.gz"
+          tar -czf "$file" bundle bundle.Dockerfile
+          sum="$(sha256sum "$file")"
+          echo "digest=sha256:${sum%% *}" >> "$GITHUB_OUTPUT"
 
       - name: 📤 Attach bundle to chart release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
@@ -530,21 +531,16 @@ jobs:
     name: 🔏 Attest OLM bundle
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [olm-bundle]
+    needs: [prepare, olm-bundle]
     permissions:
       id-token: write
       attestations: write
     steps:
-      - name: 📥 Fetch bundle
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: olm-bundle
-          path: dist
-
       - name: 🔏 Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/*.tar.gz
+          subject-name: locust-k8s-operator-olm-bundle-${{ needs.prepare.outputs.version }}.tar.gz
+          subject-digest: ${{ needs.olm-bundle.outputs.digest }}
 
   # ============================================
   # "latest" image tag
