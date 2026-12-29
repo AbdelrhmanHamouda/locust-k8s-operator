@@ -1,12 +1,4 @@
-## 2.4.0-rc.2 (2026-12-29)
-
-### Fix
-
-- **controller**: carry on when a LocustTest cannot be decoded (#482)
-- **chart**: give the OpenTelemetry collector more time to start (#477)
-- stop workers from connecting to the old master of a test that is created again (#474)
-
-## 2.4.0-rc.1 (2026-12-28)
+## 2.4.0 (2026-12-29)
 
 ### Feat
 
@@ -20,6 +12,9 @@
 
 ### Fix
 
+- **controller**: carry on when a LocustTest cannot be decoded (#482)
+- **chart**: give the OpenTelemetry collector more time to start (#477)
+- stop workers from connecting to the old master of a test that is created again (#474)
 - **otel**: report each test under its own name and namespace (#472)
 - make helper files importable, correct status texts and refuse unknown chart values (#470)
 - say that the master was disrupted when its pod is evicted (#459)
