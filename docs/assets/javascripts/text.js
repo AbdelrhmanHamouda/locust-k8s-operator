@@ -47,7 +47,7 @@
             first = false;
             return;
           }
-          if (m && /^["']?$/.test(word.slice(0, m.index))) {
+          if (m && /^["':]?$/.test(word.slice(0, m.index))) {
             out.append(word.slice(0, m.index), mark(m[0], m[1] ? "flag" : "num"), word.slice(m.index + m[0].length));
             return;
           }
@@ -58,6 +58,16 @@
       if (/\S/.test(text)) first = false;
       node.replaceWith(out);
     });
+  });
+
+  /* Room behind the first line of a block, where the copy button lies */
+  d.querySelectorAll(".md-typeset .highlight>pre>code").forEach(function (c) {
+    if (c.closest(".recording")) return;
+    var walk = d.createTreeWalker(c, NodeFilter.SHOW_TEXT), node = walk.nextNode();
+    while (node && node.data.indexOf("\n") < 0) node = walk.nextNode();
+    if (!node) return;
+    node.splitText(node.data.indexOf("\n"));
+    node.after(mark("", "room"));
   });
 
   /* Code breaks between words, or in a long name after a dot, a slash or an underscore, but not after a hyphen. */
@@ -86,7 +96,11 @@
      them tables for a screen reader. */
   d.querySelectorAll(".md-typeset table:not([class])").forEach(function (table) {
     var names = Array.from(table.querySelectorAll("thead th"), function (th) { return th.textContent });
-    if (names.length < 3) return;
+    if (names.length < 3) {
+      /* Two columns become a list only where they are too wide for the phone. */
+      if (innerWidth > 700 || table.offsetWidth <= table.parentNode.clientWidth) return;
+      table.dataset.two = "";
+    }
     table.setAttribute("role", "table");
     table.querySelectorAll("thead,tbody").forEach(function (g) { g.setAttribute("role", "rowgroup") });
     table.querySelectorAll("tr").forEach(function (r) { r.setAttribute("role", "row") });

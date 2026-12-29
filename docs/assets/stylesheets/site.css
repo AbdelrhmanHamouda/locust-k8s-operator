@@ -78,7 +78,7 @@ svg{flex:none}
 .ok{color:var(--green)} .bad{color:var(--red)}
 .md-skip{left:16px;top:0;margin:16px 0 0;background:var(--btn);color:var(--btn-text);padding:8px 16px;border-radius:20px;font-size:14px}
 .btn-quiet{height:32px;padding:0 14px;border-radius:16px;border:1px solid var(--line);background:var(--fill);color:var(--mid);font:inherit;font-size:14px;font-weight:510;transition:background .15s,color .15s}
-.btn-quiet:hover{background:var(--bar);color:var(--text)}
+.btn-quiet:hover:enabled{background:var(--bar);color:var(--text)}
 .btn-quiet:focus-visible{border-radius:16px}
 .btn-quiet:disabled{cursor:default;opacity:.6}
 
@@ -105,7 +105,7 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
 .md-search{display:block;margin-left:32px;padding:0}
 .find{position:relative;display:flex;align-items:center;gap:8px;width:192px;height:32px;padding:0 8px 0 10px;border-radius:16px;border:1px solid var(--line);background:var(--fill);color:var(--sec);font:inherit;letter-spacing:inherit;text-align:left;transition:background .15s}
 .find:hover{background:var(--bar)}
-.find:focus-visible{border-radius:16px;outline-offset:1px}
+.find:focus-visible{border-radius:16px}
 .find kbd{width:18px;height:18px;margin-left:auto;border-radius:5px;border:1px solid var(--line);font:450 11px/16px var(--md-text-font-family);text-align:center}
 .tools{display:flex;gap:4px;margin:0 -8px 0 12px}
 .tool{display:grid;place-items:center;width:32px;height:32px;border-radius:16px;color:var(--sec);cursor:pointer}
@@ -142,11 +142,11 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
 @media (max-width:1219px){
   [dir=ltr] .md-sidebar--primary{left:0;top:72px;bottom:0;width:100%;height:auto;align-self:stretch;padding:0;z-index:3;border-radius:0;background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;transition:none}
   [data-md-toggle=drawer]:checked~.md-container .md-sidebar--primary{transform:none;box-shadow:none;transition:none}
-  body:has([data-md-toggle=drawer]:checked){overflow:hidden}
+  html:has([data-md-toggle=drawer]:checked){overflow:hidden} /* on the body, it would take the header away */
   body:has([data-md-toggle=drawer]:checked) .menu{color:var(--text)}
   .md-sidebar--primary .md-sidebar__inner{padding:8px 78px 48px}
   .tree{font-size:17px;line-height:24px}
-  .tree a,.tree summary{padding:12px 0;color:var(--text);font-weight:450}
+  .tree>ul>li>a,.tree a,.tree summary{padding:12px 0;color:var(--text);font-weight:450}
   .tree details ul{font-size:16px}
   .tree details ul a{padding:10px 0;color:var(--sec)}
   .tree .find{width:100%;height:44px;margin:12px 0 8px;padding:0 16px;border-radius:22px;font-size:16px}
@@ -208,7 +208,8 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
 
 /* code */
 .md-typeset code{padding:2px 5px;border-radius:5px;background:var(--fill);color:var(--text);font-size:.875em;letter-spacing:0;word-break:normal;overflow-wrap:anywhere}
-.md-typeset .whole{white-space:nowrap}
+.md-typeset :not(pre)>code{white-space:normal} /* no space before the end of a line */
+.md-typeset :not(pre)>.whole{white-space:nowrap}
 .md-typeset :is(h1,h2,h3,h4,h5,h6) code{padding:0;background:none;font-size:.92em;letter-spacing:-.01em}
 .md-typeset pre{margin:0;line-height:22px}
 .md-typeset .highlight{position:relative;margin:20px 0 24px;border:1px solid var(--line);border-radius:12px;background:var(--code-bg)}
@@ -216,9 +217,10 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
 .md-typeset pre>code:focus-visible{outline-offset:-2px}
 .md-typeset li>.highlight:last-child{margin-bottom:8px}
 .md-typeset .highlight .filename{margin:0;padding:12px 18px 0;border:0;background:none;color:var(--mid);font-size:13px;line-height:20px;font-weight:510}
-/* The button lies on the end of the first line. With room at its end, the line can be scrolled out from below. */
-.md-typeset pre:has(.md-code__nav)>code{padding-right:48px}
-.md-code__nav,:hover>.md-code__nav{top:1px;right:0;padding:5px 6px 5px 20px;border-radius:0 12px 12px 0;background:linear-gradient(90deg,transparent,var(--code-bg) 16px)}
+/* The button lies on the end of the first line, and only that line fades. text.js adds the
+   room at its end, so that the line can be scrolled out from below. */
+.md-typeset .room{display:inline-block;width:40px}
+.md-code__nav,:hover>.md-code__nav{top:3px;right:0;padding:5px 6px 5px 20px;border-radius:0 12px 12px 0;background:linear-gradient(90deg,transparent,var(--code-bg) 16px) 0 0/100% 32px no-repeat}
 .md-code__button.md-code__button{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;color:var(--sec);transition:color .15s,background .15s}
 .md-code__button.md-code__button:hover{color:var(--text);background:var(--fill)}
 .md-code__button::after{width:16px;height:16px}
@@ -240,7 +242,7 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
 .md-typeset .recording .highlight{margin:0;border:0;background:none}
 .recording .md-code__nav{display:none}
 .md-typeset .recording pre>code{padding:12px 20px 18px}
-.js .recording:not(:has(>.rec-head)){padding-top:53px} /* the place of the bar, until the script adds it */
+.js .recording:not(.still,:has(>.rec-head)){padding-top:53px} /* the place of the bar, until the script adds it */
 .rec-head{display:flex;align-items:center;gap:16px;padding:12px 12px 12px 20px;border-bottom:1px solid var(--line);color:var(--mid);font-size:13px;line-height:20px;font-weight:510}
 .rec-head span{margin-left:auto;font-family:var(--md-code-font-family);font-weight:400;color:var(--code-num);font-variant-numeric:tabular-nums}
 .rec-head button{height:28px;min-width:80px;padding:0 12px;border-radius:14px;background:var(--fill);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:510;color:var(--text)}
@@ -251,7 +253,7 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
 .recording .ln.note,.recording .ln.note *{color:var(--code-dim)}
 .recording .caret{position:absolute;width:1ch;height:18px;margin:14px 0 0 20px;background:var(--code-key);opacity:.8}
 .recording .caret[hidden]{display:none}
-.recording .highlight :is(.gp){color:var(--code-key)}
+.recording .highlight .gp{color:var(--code-key)}
 
 /* tables: hairlines only */
 .md-typeset__scrollwrap.md-typeset__scrollwrap{margin:20px 0 28px;overflow-x:auto;scrollbar-color:var(--wire) transparent}
@@ -259,6 +261,7 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
 .md-typeset table:not([class]){max-width:none;overflow:visible;border:0;border-radius:0;background:none;font-size:14px;line-height:22px;letter-spacing:-.006em}
 .md-typeset table:not([class]) :is(th,td){min-width:0;padding:10px 24px 10px 0;border-top:1px solid var(--line);font-weight:inherit}
 .md-typeset table:not([class]) :is(th,td):last-child{padding-right:0}
+.md-typeset table:not([class]) td:last-child:has(code){padding-right:5px} /* the end of a line of code reaches into it */
 .md-typeset table:not([class]) th{padding-top:0;border-top:0;font-size:13px;font-weight:510;color:var(--sec);white-space:nowrap}
 .md-typeset table:not([class]) tbody tr:last-child td{border-bottom:1px solid var(--line)}
 .md-typeset table:not([class]) tbody tr:hover{background:none;box-shadow:none}
@@ -274,6 +277,12 @@ body:has(#__consent:not([hidden])) .foot{padding-bottom:240px}
   .md-typeset table:not([class]) tbody tr:nth-child(n) [data-column]:first-child{display:block;padding-bottom:4px;font-weight:510;color:var(--text)}
   .md-typeset table:not([class]) tbody tr:nth-child(n) .none{display:none}
   [data-column]:not(:first-child)::before{content:attr(data-column);color:var(--sec);font-size:13px}
+  /* With two columns, the names stay on top, one below the other like the cells */
+  table[data-two] thead{position:static;clip-path:none}
+  .md-typeset table[data-two]:not([class]) th{display:block;padding:0 0 4px}
+  .md-typeset table[data-two]:not([class]) th:last-child{padding-bottom:10px}
+  .md-typeset table[data-two]:not([class]) tbody tr:nth-child(n) [data-column]{display:block}
+  [data-two] [data-column]:not(:first-child)::before{content:none}
 }
 
 @media (max-width:360px){.md-typeset table .whole{white-space:normal}}
@@ -336,7 +345,9 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
 .md-typeset .footnote{font-size:14px;line-height:22px;color:var(--sec)}
 .md-typeset .footnote hr{margin:40px 0 20px}
 .md-typeset .footnote-ref{font-size:inherit;font-weight:450}
-.md-typeset .footnote-backref{opacity:1;transform:none}
+.md-typeset .footnote-backref{opacity:1;transform:none;line-height:0;vertical-align:-3px;color:var(--sec)}
+.md-typeset .footnote-backref:hover{color:var(--text)}
+.md-typeset .footnote-backref::before{display:block}
 
 /* the end of a page */
 .page-end{margin-top:56px;font-size:14px;line-height:20px}
@@ -394,6 +405,10 @@ html .md-typeset :is(.admonition,details)>:last-child{margin-bottom:0}
   .md-typeset :is(.highlight,.recording){margin-left:-12px;margin-right:-12px}
   .md-typeset pre>code{padding-left:12px;padding-right:12px;font-size:12px}
   .md-typeset .highlight .filename{padding-left:12px}
+  .md-typeset .room{width:46px}
+  .md-typeset .recording pre>code{padding-left:13px;padding-right:13px}
+  .rec-head{padding-left:13px}
+  .recording .caret{margin-left:13px}
   .md-typeset :is(li,.admonition,details,.tabbed-set) .highlight{margin-left:0;margin-right:0}
   .consent{right:12px;bottom:12px;width:min(400px,100% - 24px)}
   .foot{margin-top:64px}
