@@ -21,6 +21,7 @@ For AI agents: [how to run a test](https://abdelrhmanhamouda.github.io/locust-k8
 [![Latest release][release]][release-url]
 [![CI Pipeline][pipeline-status]][pipeline-status-url]
 [![Security scan][security-scan]][security-scan-url]
+[![OpenSSF Best Practices][best-practices]][best-practices-url]
 [![Test coverage][code-coverage]][code-coverage-url]
 [![Artifact Hub][artifact-hub]][artifact-hub-url]
 [![Image pulls][docker-pulls]][docker-url]
@@ -97,6 +98,10 @@ Open source licensed under Apache-2.0 license (see LICENSE file for details).
 [//]: # (Security scan badge)
 [security-scan]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/security-scan-scheduled.yaml/badge.svg?branch=master
 [security-scan-url]: https://github.com/AbdelrhmanHamouda/locust-k8s-operator/actions/workflows/security-scan-scheduled.yaml
+
+[//]: # (OpenSSF Best Practices badge)
+[best-practices]: https://www.bestpractices.dev/projects/18968/badge
+[best-practices-url]: https://www.bestpractices.dev/projects/18968
 
 [//]: # (Code coverage badge)
 [code-coverage]: https://app.codacy.com/project/badge/Coverage/70b76e69dbde4a9ebfd36ad5ccf6de78?branch=master
