@@ -452,7 +452,7 @@ kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> <
 <p>To make the test fail in these cases too, or sooner, set a limit in seconds with <code>--expect-workers-max-wait</code>. The operator does not set this flag, and passes it on as it is:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">master</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="s">"--locustfile</span><span class="nv"> </span><span class="s">/lotest/src/test.py</span><span class="nv"> </span><span class="s">--host</span><span class="nv"> </span><span class="s">https://api.example.com"</span>
+<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="s">"--locustfile</span><span class="nv"> </span><span class="s">/lotest/src/test.py</span><span class="nv"> </span><span class="s">--host</span><span class="nv"> </span><span class="s">https://api.example.com</span><span class="nv"> </span><span class="s">--users</span><span class="nv"> </span><span class="s">10</span><span class="nv"> </span><span class="s">--spawn-rate</span><span class="nv"> </span><span class="s">2</span><span class="nv"> </span><span class="s">--run-time</span><span class="nv"> </span><span class="s">5m"</span>
 <span class="w">    </span><span class="nt">extraArgs</span><span class="p">:</span>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"--expect-workers-max-wait=300"</span><span class="w">  </span><span class="c1"># 5 minutes</span>
 </code></pre></div>
@@ -489,7 +489,7 @@ kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> <
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 28, 2026 20:32:22 UTC">28 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:07:03 UTC">29 December 2026</span></p>
   
   
   

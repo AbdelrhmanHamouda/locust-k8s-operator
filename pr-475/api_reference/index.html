@@ -1301,6 +1301,7 @@
 <h3 id="metadata.name"><code>metadata.name</code><a class="headerlink" href="#metadata.name" title="Link to this section">#</a></h3>
 <p>String. Required. At most 56 characters.</p>
 <p>The Jobs, the pods and the Service of the test start with this name. The limit leaves room for <code>-worker</code>, because Kubernetes allows 63 characters.</p>
+<p>Start the name with a letter. Older versions of Kubernetes refuse a Service whose name starts with a digit, and the test then fails with <a href="../reference/status/#ResourceInvalid"><code>ResourceInvalid</code></a>.</p>
 <p>With <code>kubectl create</code>, <code>metadata.generateName</code> works instead. Kubernetes adds five characters to it, so at most 51 are allowed.</p>
 <p>Dots become dashes in these names, so <code>team.api</code> and <code>team-api</code> can't exist in the same namespace at the same time. The second one fails with <a href="../reference/status/#NameConflict"><code>NameConflict</code></a>.</p>
 <h3 id="spec.image"><code>spec.image</code><a class="headerlink" href="#spec.image" title="Link to this section">#</a></h3>
@@ -1348,13 +1349,13 @@
 
 <h3 id="spec.master.autoquit"><code>spec.master.autoquit</code><a class="headerlink" href="#spec.master.autoquit" title="Link to this section">#</a></h3>
 <p>Object. Optional, default <code>{enabled: true, timeout: 60}</code>.</p>
-<p>Ends Locust some time after the load has stopped, which ends the test. It is ignored if <code>autostart</code> is <code>false</code>, because Locust only accepts it together with <code>--autostart</code>. It still applies if <code>--autostart</code> is in <code>command</code> or <code>extraArgs</code>.</p>
+<p>Ends Locust some time after <code>--run-time</code> or the load shape is over, which ends the test. <strong>Stop</strong> in the web UI doesn't trigger it. It is ignored if <code>autostart</code> is <code>false</code>, because Locust only accepts it together with <code>--autostart</code>. It still applies if <code>--autostart</code> is in <code>command</code> or <code>extraArgs</code>.</p>
 <h3 id="spec.master.autoquit.enabled"><code>spec.master.autoquit.enabled</code><a class="headerlink" href="#spec.master.autoquit.enabled" title="Link to this section">#</a></h3>
 <p>Boolean. Optional, default <code>true</code>.</p>
 <p>With <code>false</code>, Locust keeps running after the load has stopped, and the test stays <code>Running</code>.</p>
 <h3 id="spec.master.autoquit.timeout"><code>spec.master.autoquit.timeout</code><a class="headerlink" href="#spec.master.autoquit.timeout" title="Link to this section">#</a></h3>
 <p>Integer. Optional, default <code>60</code>. At least 0.</p>
-<p>The number of seconds between the end of the load and the end of Locust. The web UI and the metrics stay available for that time, so keep it longer than the <a href="../metrics_and_dashboards/#known-limitations-of-the-exporter">scrape interval of Prometheus</a>. A pipeline that needs neither of them can use a small value.</p>
+<p>The number of seconds between the end of <code>--run-time</code> or of the load shape and the end of Locust. The web UI and the metrics stay available for that time, so keep it longer than the <a href="../metrics_and_dashboards/#known-limitations-of-the-exporter">scrape interval of Prometheus</a>. A pipeline that needs neither of them can use a small value.</p>
 <h3 id="spec.master.extraArgs"><code>spec.master.extraArgs</code><a class="headerlink" href="#spec.master.extraArgs" title="Link to this section">#</a></h3>
 <p>List of strings. Optional.</p>
 <p>More arguments for Locust. They are appended after <code>command</code> and the options of the operator, and each item is passed on as it is:</p>
@@ -1571,7 +1572,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:49:26 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:07:03 UTC">29 December 2026</span></p>
   
   
   

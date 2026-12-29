@@ -957,13 +957,13 @@ kubectl<span class="w"> </span>delete<span class="w"> </span>locusttests<span cl
 kubectl<span class="w"> </span>get<span class="w"> </span><span class="nb">jobs</span><span class="w"> </span>-A<span class="w"> </span>-l<span class="w"> </span>managed-by<span class="o">=</span>locust-k8s-operator
 
 <span class="c1"># 3. Remove the 2.x release and its CRD. The second command waits until the CRD is gone</span>
-helm<span class="w"> </span>uninstall<span class="w"> </span>locust-operator<span class="w"> </span>-n<span class="w"> </span>locust-system
+helm<span class="w"> </span>uninstall<span class="w"> </span>locust-operator<span class="w"> </span>-n<span class="w"> </span>&lt;namespace&gt;
 kubectl<span class="w"> </span>delete<span class="w"> </span>crd<span class="w"> </span>locusttests.locust.io<span class="w"> </span>--ignore-not-found
 
 <span class="c1"># 4. Install 1.x, which brings its own CRD</span>
 helm<span class="w"> </span>install<span class="w"> </span>locust-operator<span class="w"> </span>locust-k8s-operator/locust-k8s-operator<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--version<span class="w"> </span><span class="m">1</span>.1.1<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--namespace<span class="w"> </span>locust-system<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--namespace<span class="w"> </span>&lt;namespace&gt;<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-f<span class="w"> </span>values-backup.yaml
 
 <span class="c1"># 5. Create the tests that are still needed. Each one starts its load</span>
@@ -977,7 +977,7 @@ kubectl<span class="w"> </span>create<span class="w"> </span>-f<span class="w"> 
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 08:27:09 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:57:24 UTC">29 December 2026</span></p>
   
   
   

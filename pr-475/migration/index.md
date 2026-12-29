@@ -390,13 +390,13 @@ kubectl delete locusttests --all --all-namespaces
 kubectl get jobs -A -l managed-by=locust-k8s-operator
 
 # 3. Remove the 2.x release and its CRD. The second command waits until the CRD is gone
-helm uninstall locust-operator -n locust-system
+helm uninstall locust-operator -n <namespace>
 kubectl delete crd locusttests.locust.io --ignore-not-found
 
 # 4. Install 1.x, which brings its own CRD
 helm install locust-operator locust-k8s-operator/locust-k8s-operator \
   --version 1.1.1 \
-  --namespace locust-system \
+  --namespace <namespace> \
   -f values-backup.yaml
 
 # 5. Create the tests that are still needed. Each one starts its load

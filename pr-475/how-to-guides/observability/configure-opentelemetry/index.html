@@ -539,7 +539,7 @@
 <span class="w">  </span><span class="nt">testFiles</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">configMapRef</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">checkout-test</span>
 <span class="w">  </span><span class="nt">master</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="s">"--locustfile</span><span class="nv"> </span><span class="s">/lotest/src/checkout_test.py</span><span class="nv"> </span><span class="s">--host</span><span class="nv"> </span><span class="s">https://api.example.com"</span>
+<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="s">"--locustfile</span><span class="nv"> </span><span class="s">/lotest/src/checkout_test.py</span><span class="nv"> </span><span class="s">--host</span><span class="nv"> </span><span class="s">https://api.example.com</span><span class="nv"> </span><span class="s">--users</span><span class="nv"> </span><span class="s">10</span><span class="nv"> </span><span class="s">--spawn-rate</span><span class="nv"> </span><span class="s">2</span><span class="nv"> </span><span class="s">--run-time</span><span class="nv"> </span><span class="s">5m"</span>
 <span class="w">  </span><span class="nt">worker</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="s">"--locustfile</span><span class="nv"> </span><span class="s">/lotest/src/checkout_test.py"</span>
 <span class="w">    </span><span class="nt">replicas</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
@@ -763,7 +763,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:24:27 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:07:03 UTC">29 December 2026</span></p>
   
   
   

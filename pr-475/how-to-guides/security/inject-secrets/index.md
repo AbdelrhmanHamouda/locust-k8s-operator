@@ -32,7 +32,7 @@ spec:
   testFiles:
     configMapRef: checkout-test
   master:
-    command: "--locustfile /lotest/src/checkout_test.py --host https://example.com"
+    command: "--locustfile /lotest/src/checkout_test.py --host https://example.com --users 10 --spawn-rate 2 --run-time 5m"
   worker:
     command: "--locustfile /lotest/src/checkout_test.py"
     replicas: 3

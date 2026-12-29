@@ -27,7 +27,7 @@ spec:
   testFiles:
     configMapRef: checkout-test
   master:
-    command: "--locustfile /lotest/src/checkout_test.py --host https://api.example.com"
+    command: "--locustfile /lotest/src/checkout_test.py --host https://api.example.com --users 10 --spawn-rate 2 --run-time 5m"
     resources:
       requests:
         memory: "256Mi"

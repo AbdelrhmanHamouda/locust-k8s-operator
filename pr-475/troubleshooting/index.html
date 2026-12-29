@@ -638,7 +638,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>job/&lt;test-name&gt;
 <ul>
 <li><strong>Pods are missing or not ready.</strong> See <a href="#my-test-is-running-but-there-are-no-pods">no pods</a> and <a href="#configmap-not-found-error">The pods don't start</a>.</li>
 <li><strong>The pods are ready, but the master doesn't list them.</strong> They connect to port 5557 of the Service <code>&lt;test-name&gt;-master</code>. Check that it exists with <code>kubectl get svc &lt;test-name&gt;-master</code>, and that no <a href="../how-to-guides/security/configure-pod-security/#network-isolation">NetworkPolicy</a> blocks the port.</li>
-<li><strong>They connect late.</strong> Workers usually need 30 to 60 seconds after the start of the pod. Sometimes a worker needs between 30 seconds and more than 2 minutes longer, because its first attempt got lost while the cluster was still setting up the Service. The test then starts by itself. <a href="../how-to-guides/scaling/scale-workers/#start-workers-after-the-master">Start the workers after the master</a> to avoid this.</li>
+<li><strong>They connect late.</strong> Workers usually connect within seconds after the start of the pod. Sometimes a worker needs between 30 seconds and more than 2 minutes longer, because its first attempt got lost while the cluster was still setting up the Service. The test then starts by itself. <a href="../how-to-guides/scaling/scale-workers/#start-workers-after-the-master">Start the workers after the master</a> to avoid this.</li>
 </ul>
 <p>To let a test fail when workers are missing, <a href="../how-to-guides/scaling/scale-workers/#if-some-workers-never-join">set a limit for the wait</a>. A limit that is too short also stops a test whose workers only connect late.</p>
 <p>The workers log a successful connection only at debug level.</p>
@@ -663,7 +663,7 @@ kubectl<span class="w"> </span>delete<span class="w"> </span>locusttest<span cla
 </code></pre></div>
 <p>The exception is a test whose worker Job can never be created (<code>NameConflict</code>, <code>ResourceInvalid</code> or <code>SpecChanged</code>). The operator then deletes the waiting master Job itself.</p>
 <h2 id="how-do-i-control-a-test-from-the-web-ui">The load has stopped, but the test stays Running<a class="headerlink" href="#how-do-i-control-a-test-from-the-web-ui" title="Link to this section">#</a></h2>
-<p>This is how a test with <a href="../api_reference/#spec.master.autostart"><code>master.autostart: false</code></a> or <a href="../api_reference/#spec.master.autoquit.enabled"><code>master.autoquit.enabled: false</code></a> behaves. <strong>Stop</strong> in the web UI, or a run time that is over, only stops the load. The web UI can't quit Locust, so the pods keep their resources.</p>
+<p>This is how a test with <a href="../api_reference/#spec.master.autostart"><code>master.autostart: false</code></a> or <a href="../api_reference/#spec.master.autoquit.enabled"><code>master.autoquit.enabled: false</code></a> behaves. A test without <code>--run-time</code> that somebody stops in the web UI does the same. In these cases, <strong>Stop</strong> or a run time that is over only stops the load. The web UI can't quit Locust, so the pods keep their resources.</p>
 <p>There are two ways to end the test:</p>
 <ul>
 <li>Delete the LocustTest. Its pods and their logs go with it, so download the report from the web UI first if it is needed.</li>
@@ -761,7 +761,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 09:24:27 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:07:03 UTC">29 December 2026</span></p>
   
   
   

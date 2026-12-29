@@ -34,7 +34,7 @@ spec:
   testFiles:
     configMapRef: kafka-test-script
   master:
-    command: "--locustfile /lotest/src/kafka_test.py --host https://api.example.com"
+    command: "--locustfile /lotest/src/kafka_test.py --host https://api.example.com --users 10 --spawn-rate 2 --run-time 5m"
   worker:
     command: "--locustfile /lotest/src/kafka_test.py"
     replicas: 5

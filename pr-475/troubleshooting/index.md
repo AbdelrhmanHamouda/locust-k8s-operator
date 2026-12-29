@@ -114,7 +114,7 @@ kubectl logs job/<test-name>-master | grep "reported as ready"
 
 - **Pods are missing or not ready.** See [no pods](<#my-test-is-running-but-there-are-no-pods>) and [The pods don't start](<#configmap-not-found-error>).
 - **The pods are ready, but the master doesn't list them.** They connect to port 5557 of the Service `<test-name>-master`. Check that it exists with `kubectl get svc <test-name>-master`, and that no [NetworkPolicy](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/security/configure-pod-security/index.md#network-isolation>) blocks the port.
-- **They connect late.** Workers usually need 30 to 60 seconds after the start of the pod. Sometimes a worker needs between 30 seconds and more than 2 minutes longer, because its first attempt got lost while the cluster was still setting up the Service. The test then starts by itself. [Start the workers after the master](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/index.md#start-workers-after-the-master>) to avoid this.
+- **They connect late.** Workers usually connect within seconds after the start of the pod. Sometimes a worker needs between 30 seconds and more than 2 minutes longer, because its first attempt got lost while the cluster was still setting up the Service. The test then starts by itself. [Start the workers after the master](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/index.md#start-workers-after-the-master>) to avoid this.
 
 To let a test fail when workers are missing, [set a limit for the wait](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/scale-workers/index.md#if-some-workers-never-join>). A limit that is too short also stops a test whose workers only connect late.
 
@@ -151,7 +151,7 @@ The exception is a test whose worker Job can never be created (`NameConflict`, `
 
 ## The load has stopped, but the test stays Running
 
-This is how a test with [`master.autostart: false`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.master.autostart>) or [`master.autoquit.enabled: false`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.master.autoquit.enabled>) behaves. **Stop** in the web UI, or a run time that is over, only stops the load. The web UI can't quit Locust, so the pods keep their resources.
+This is how a test with [`master.autostart: false`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.master.autostart>) or [`master.autoquit.enabled: false`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.master.autoquit.enabled>) behaves. A test without `--run-time` that somebody stops in the web UI does the same. In these cases, **Stop** or a run time that is over only stops the load. The web UI can't quit Locust, so the pods keep their resources.
 
 There are two ways to end the test:
 
