@@ -50,7 +50,7 @@ const chart = repo + "/charts/locust-k8s-operator"
 // How examples start that this test cannot check. They belong to other projects, or
 // show a part of a pod.
 var notOurs = regexp.MustCompile(`^(#.*\n)*(apiVersion: (external-secrets\.io|(monitoring|operators)\.coreos\.com)/|` +
-	`(name|receivers|scrape_configs|securityContext):| *prometheus\.io/scrape:)`)
+	`(name|extensions|scrape_configs|securityContext):| *prometheus\.io/scrape:)`)
 
 var separator = regexp.MustCompile(`(?m)^---[ \t]*(#.*)?\n`)
 

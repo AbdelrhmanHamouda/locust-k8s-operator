@@ -61,7 +61,7 @@ func TestAgentsPage(t *testing.T) {
 	}, 20*time.Second, 500*time.Millisecond)
 
 	done := make(chan error, 1)
-	go func() { done <- failTest(t, client.ObjectKey{Namespace: "agents", Name: "checkout"}) }()
+	go func() { done <- failTest(t, client.ObjectKey{Namespace: "agents", Name: "checkout-load"}) }()
 	_, err := run(codeBlock(t, page, "kubectl wait"))
 	require.NoError(t, err)
 	require.NoError(t, <-done)

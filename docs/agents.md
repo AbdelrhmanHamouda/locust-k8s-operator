@@ -72,7 +72,7 @@ class Customer(HttpUser):
 apiVersion: locust.io/v2
 kind: LocustTest
 metadata:
-  name: checkout
+  name: checkout-load  # Not the name of the application, see Traps
 spec:
   image: locustio/locust:2.48.0
   testFiles:
@@ -96,14 +96,14 @@ The operator adds the options that connect the master and the workers, so leave 
 
 ## Run it
 
-The ConfigMap and the test belong in the same namespace. The dry run lets the API server check the manifest without starting anything:
+The ConfigMap and the test belong in the same namespace, so add `--namespace` to each `kubectl` command from here on. The dry run lets the API server check the manifest without starting anything:
 
 ```bash
 kubectl create configmap checkout-test --from-file=checkout_test.py \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl create --dry-run=server -f checkout.yaml
 kubectl create -f checkout.yaml
-kubectl wait locusttest/checkout --for=condition=TestCompleted --timeout=15m
+kubectl wait locusttest/checkout-load --for=condition=TestCompleted --timeout=15m
 ```
 
 `kubectl create` fails if the test exists already, where `kubectl apply` would succeed and change nothing. The timeout has to cover the start of the pods and the run time. If commands may not run that long, wait in shorter steps and repeat the last command.
@@ -111,16 +111,16 @@ kubectl wait locusttest/checkout --for=condition=TestCompleted --timeout=15m
 ## Read the result
 
 ```bash
-kubectl get locusttest checkout -o jsonpath='{.status.phase}{"\n"}{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}{.status.results}{"\n"}'
+kubectl get locusttest checkout-load -o jsonpath='{.status.phase}{"\n"}{.status.conditions[?(@.type=="TestCompleted")].message}{"\n"}{.status.results}{"\n"}'
 ```
 
 The test passed if the phase is `Succeeded`. Compare the number of requests with what the load should have produced, because a run that ended early can pass too. Report the phase, the message and the figures as they are.
 
-If the phase is `Failed`, the message has the reason, such as `p95 910ms is above 800ms`. That is a result and not an error of the set-up, so don't raise a limit to make a test pass. For all other reasons, look here:
+If the phase is `Failed`, the message has the reason, such as `p95 910ms is above 800ms`. That is a result and not an error of the set-up, so don't raise a limit to make a test pass. The limits apply to all requests together, and the table at the end of the master log shows which path was slow or failed. For all other reasons, start with the first command:
 
 ```bash
-kubectl describe locusttest checkout
-kubectl logs job/checkout-master
+kubectl describe locusttest checkout-load
+kubectl logs job/checkout-load-master
 ```
 
 [Status and conditions](reference/status.md) explains every reason, and [Troubleshooting](troubleshooting.md) starts from what is visible.
@@ -128,13 +128,14 @@ kubectl logs job/checkout-master
 Save the logs if they are needed, then delete the test. This also deletes its Jobs and pods, and stops any load:
 
 ```bash
-kubectl delete locusttest checkout
+kubectl delete locusttest checkout-load
 ```
 
 Then say what is still there: the ConfigMap, and the operator if it was installed for this.
 
 ## Traps
 
+- **A test needs another name than the application.** All its pods get the label `app: <test-name>`. If a Service in the namespace selects on that, it sends requests to the Locust pods, for the test and for everybody else, and they fail with `Connection refused`.
 - **`localhost` is the pod itself.** The target needs an address that the pods can reach, such as `http://<service>.<namespace>`.
 - **The spec is read once.** The operator ignores changes to a test that exists. To change it or to run it again, delete it and create it again.
 - **`TestCompleted` is true for failed tests too.** Always check the phase after `kubectl wait`.

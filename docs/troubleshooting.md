@@ -141,6 +141,7 @@ kubectl logs job/<test-name>-master
 
 - **`Locust exited with code 1`** has several causes. By default, Locust ends like this if a single request failed, for example because the target couldn't be reached. [Set thresholds](how-to-guides/configuration/set-thresholds.md) to allow some failures. A Python error in the test script or a missing file has the same code, and shows in the logs.
 - **`Locust exited with code 137 (OOMKilled, out of memory)`**: the master ran out of memory. Raise [its limit](how-to-guides/configuration/configure-resources.md). With `(SIGKILL)` instead, something else killed it.
+- **Some requests fail with `Connection refused`, although the application works**: the test probably has the same name as the application, so [the Service sends requests to the Locust pods](api_reference.md#reserved-labels).
 - **The message names a threshold**: a result was above its limit, and the reason is [`ThresholdsFailed`](reference/status.md#ThresholdsFailed).
 - **The message names pods**: they couldn't start or crashed. See [The pods don't start](#configmap-not-found-error).
 - **The message names a Job or Service**: the Job was [deleted](reference/status.md#JobDeleted), or the name of the Job or Service [is taken](reference/status.md#NameConflict). Tests such as `a.b` and `a-b` use the same names.
