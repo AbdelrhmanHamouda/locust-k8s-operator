@@ -32,46 +32,63 @@ const MasterPort = 5557
 
 // MasterSpec defines master node configuration.
 type MasterSpec struct {
-	// Command is the base command for the master node.
+	// Command has the options of Locust for the master, without the word locust, for
+	// example "-f /lotest/src/test.py --host https://example.com --run-time 10m".
+	// Without --run-time or a load shape, the test never ends.
 	// The operator appends: --master --master-port=5557 --expect-workers=N
 	// --enable-rebalancing --only-summary, and unless you turn them off
 	// --autostart --autoquit 60.
 	// +kubebuilder:validation:Required
 	Command string `json:"command"`
 
-	// Resources defines resource requests and limits for the master pod.
+	// Resources defines resource requests and limits for the Locust container of the
+	// master. If set, it replaces the defaults of the operator completely, so with only
+	// requests there are no limits.
 	// +optional
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
 
-	// Labels for the master pod.
+	// Labels for the master pod. The operator ignores other values for its own labels:
+	// performance-test-name, performance-test-pod-name, managed-by and
+	// locust.io/test-uid. The label app is the name of the test unless you set it.
 	// +optional
 	Labels map[string]string `json:"labels,omitempty"`
 
-	// Annotations for the master pod.
+	// Annotations for the master pod. A test with thresholds cannot use
+	// locust.io/thresholds and locust.io/thresholds-script.
 	// +optional
 	Annotations map[string]string `json:"annotations,omitempty"`
 
-	// Autostart enables the --autostart flag to start the test automatically.
+	// Autostart starts the load once all workers have connected. With false, somebody
+	// has to start it in the web UI, autoquit is ignored, and the test does not end by
+	// itself.
 	// +optional
 	// +kubebuilder:default=true
 	Autostart *bool `json:"autostart,omitempty"`
 
-	// Autoquit configuration for automatic test termination.
+	// Autoquit ends Locust, and with it the test, some time after --run-time or the load
+	// shape is over. It is on by default, with 60 seconds, and ignored if autostart is
+	// false. Stop in the web UI does not trigger it, except in a test with a load shape.
 	// +optional
 	Autoquit *AutoquitConfig `json:"autoquit,omitempty"`
 
-	// ExtraArgs are additional CLI arguments appended to the command.
+	// ExtraArgs are more arguments for Locust, after those of command and of the
+	// operator. Each item is passed on as it is, so an option and its value are two
+	// items or joined with "=". Do not repeat options that the operator adds, because
+	// the value here overrides them.
 	// +optional
 	ExtraArgs []string `json:"extraArgs,omitempty"`
 }
 
 // AutoquitConfig defines autoquit behavior for the master.
 type AutoquitConfig struct {
-	// Enabled enables the --autoquit flag.
+	// Enabled adds the --autoquit option. With false, Locust keeps running after the
+	// load has stopped, and the test stays Running.
 	// +kubebuilder:default=true
 	Enabled bool `json:"enabled"`
 
-	// Timeout in seconds after test completion before quitting.
+	// Timeout is the number of seconds between the end of --run-time or of the load
+	// shape and the end of Locust. The web UI and the metrics stay available for that
+	// time, so keep it longer than the scrape interval of Prometheus.
 	// +optional
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:default=60
@@ -80,23 +97,29 @@ type AutoquitConfig struct {
 
 // WorkerSpec defines worker node configuration.
 type WorkerSpec struct {
-	// Command is the base command for worker nodes.
-	// The operator appends: --worker --master-host=<service> --master-port=5557
+	// Command has the options of Locust for each worker, without the word locust,
+	// usually only "-f /lotest/src/test.py".
+	// The operator appends: --worker --master-port=5557 --master-host=SERVICE
 	// +kubebuilder:validation:Required
 	Command string `json:"command"`
 
-	// Replicas is the number of worker pods to create.
+	// Replicas is the number of worker pods to create, from 1 to 500. With autostart, the
+	// load starts when all of them have connected.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=500
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Worker Replicas",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:number"}
 	Replicas int32 `json:"replicas"`
 
-	// Resources defines resource requests and limits for worker pods.
+	// Resources defines resource requests and limits for the Locust container of each
+	// worker. If set, it replaces the defaults of the operator completely, so with only
+	// requests there are no limits.
 	// +optional
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
 
-	// Labels for worker pods.
+	// Labels for worker pods. The operator ignores other values for its own labels:
+	// performance-test-name, performance-test-pod-name, managed-by and
+	// locust.io/test-uid. The label app is the name of the test unless you set it.
 	// +optional
 	Labels map[string]string `json:"labels,omitempty"`
 
@@ -104,7 +127,10 @@ type WorkerSpec struct {
 	// +optional
 	Annotations map[string]string `json:"annotations,omitempty"`
 
-	// ExtraArgs are additional CLI arguments appended to the command.
+	// ExtraArgs are more arguments for Locust, after those of command and of the
+	// operator. Each item is passed on as it is, so an option and its value are two
+	// items or joined with "=". Do not repeat options that the operator adds, because
+	// the value here overrides them.
 	// +optional
 	ExtraArgs []string `json:"extraArgs,omitempty"`
 
@@ -158,7 +184,8 @@ func (w *WorkerSpec) WaitsForMaster() bool {
 
 // TestFilesConfig defines test file mounting configuration.
 type TestFilesConfig struct {
-	// ConfigMapRef is the name of the ConfigMap containing locustfile(s).
+	// ConfigMapRef is the name of the ConfigMap with the test script. Each key becomes a
+	// file in srcMountPath, so the key test.py is /lotest/src/test.py by default.
 	// +optional
 	ConfigMapRef string `json:"configMapRef,omitempty"`
 
@@ -168,7 +195,8 @@ type TestFilesConfig struct {
 	// +optional
 	LibConfigMapRef string `json:"libConfigMapRef,omitempty"`
 
-	// SrcMountPath is the mount path for test files.
+	// SrcMountPath is the directory for the files of configMapRef. The -f arguments of
+	// the master and the workers have to use the same path.
 	// +optional
 	// +kubebuilder:default="/lotest/src"
 	SrcMountPath string `json:"srcMountPath,omitempty"`
@@ -192,15 +220,19 @@ func (t *TestFilesConfig) MountPaths() (src, lib string) {
 
 // SchedulingConfig defines pod scheduling configuration.
 type SchedulingConfig struct {
-	// Affinity rules for pod scheduling.
+	// Affinity has the affinity rules for the master and worker pods. It has no effect if
+	// the operator does not allow it (Helm value locustPods.affinityInjection).
 	// +optional
 	Affinity *corev1.Affinity `json:"affinity,omitempty"`
 
-	// Tolerations for pod scheduling.
+	// Tolerations let the master and worker pods run on nodes with matching taints. They
+	// have no effect if the operator does not allow them (Helm value
+	// locustPods.tolerationsInjection).
 	// +optional
 	Tolerations []corev1.Toleration `json:"tolerations,omitempty"`
 
-	// NodeSelector for pod scheduling.
+	// NodeSelector has the labels that a node must have to run the master and worker
+	// pods.
 	// +optional
 	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
 
@@ -215,15 +247,21 @@ type SchedulingConfig struct {
 
 // EnvConfig defines environment variable injection configuration.
 type EnvConfig struct {
-	// ConfigMapRefs injects all keys from ConfigMaps as environment variables.
+	// ConfigMapRefs injects all keys from ConfigMaps as environment variables. They do not
+	// replace variables that the operator sets itself, such as KAFKA_USERNAME. Set
+	// those in env.variables.
 	// +optional
 	ConfigMapRefs []ConfigMapEnvSource `json:"configMapRefs,omitempty"`
 
-	// SecretRefs injects all keys from Secrets as environment variables.
+	// SecretRefs injects all keys from Secrets as environment variables. They do not
+	// replace variables that the operator sets itself, such as KAFKA_USERNAME. Set
+	// those in env.variables.
 	// +optional
 	SecretRefs []SecretEnvSource `json:"secretRefs,omitempty"`
 
-	// Variables defines specific environment variables.
+	// Variables defines single environment variables, with a value or a reference to a
+	// key of a ConfigMap or Secret. They win over variables with the same name from
+	// anywhere else.
 	// +optional
 	Variables []corev1.EnvVar `json:"variables,omitempty"`
 
@@ -260,7 +298,10 @@ type SecretMount struct {
 	// +kubebuilder:validation:Required
 	Name string `json:"name"`
 
-	// MountPath is the path where the secret should be mounted.
+	// MountPath is the directory for the files of the secret. It must not be the same as,
+	// above or below testFiles.srcMountPath, testFiles.libMountPath or, in a test with
+	// thresholds, /locust-operator. Without testFiles, the first two are /lotest/src and
+	// /opt/locust/lib.
 	// +kubebuilder:validation:Required
 	MountPath string `json:"mountPath"`
 
@@ -274,7 +315,7 @@ type SecretMount struct {
 type TargetedVolumeMount struct {
 	corev1.VolumeMount `json:",inline"`
 
-	// Target specifies which pods receive this mount.
+	// Target specifies which pods receive this mount: master, worker or both.
 	// +optional
 	// +kubebuilder:validation:Enum=master;worker;both
 	// +kubebuilder:default=both
@@ -290,23 +331,25 @@ type SecurityConfig struct {
 	// +optional
 	PodSecurityContext *corev1.PodSecurityContext `json:"podSecurityContext,omitempty"`
 
-	// ContainerSecurityContext applies to the Locust container.
-	// When set, this is applied to the main locust container in each pod.
+	// ContainerSecurityContext applies to the Locust container in each pod. The operator
+	// has no default for it.
 	// +optional
 	ContainerSecurityContext *corev1.SecurityContext `json:"containerSecurityContext,omitempty"`
 }
 
 // ObservabilityConfig defines observability settings.
 type ObservabilityConfig struct {
-	// OpenTelemetry configuration for native Locust OTel integration.
+	// OpenTelemetry lets Locust send metrics and traces to an OpenTelemetry Collector.
+	// If it is enabled, the master pod has no Prometheus metrics exporter.
 	// +optional
 	OpenTelemetry *OpenTelemetryConfig `json:"openTelemetry,omitempty"`
 }
 
 // OpenTelemetryConfig defines OpenTelemetry integration settings.
 type OpenTelemetryConfig struct {
-	// Enabled enables OpenTelemetry integration.
-	// When true, adds --otel flag to Locust command.
+	// Enabled adds the --otel option to the Locust commands. The image needs the
+	// OpenTelemetry packages, as in locustio/locust-otel. Without them there are no
+	// metrics at all.
 	// +kubebuilder:default=false
 	Enabled bool `json:"enabled"`
 
@@ -315,7 +358,8 @@ type OpenTelemetryConfig struct {
 	// +optional
 	Endpoint string `json:"endpoint,omitempty"`
 
-	// Protocol for OTel export.
+	// Protocol for OTel export. The port of the endpoint has to match it, usually 4317
+	// for grpc and 4318 for http/protobuf.
 	// +optional
 	// +kubebuilder:validation:Enum=grpc;http/protobuf
 	// +kubebuilder:default=grpc
@@ -327,7 +371,9 @@ type OpenTelemetryConfig struct {
 	// +kubebuilder:default=false
 	Insecure bool `json:"insecure,omitempty"`
 
-	// ExtraEnvVars for additional OTel SDK configuration.
+	// ExtraEnvVars are more environment variables for OpenTelemetry, for example
+	// OTEL_METRIC_EXPORT_INTERVAL. By default, OTEL_SERVICE_NAME is the name of the
+	// test.
 	// +optional
 	ExtraEnvVars map[string]string `json:"extraEnvVars,omitempty"`
 }
@@ -438,7 +484,8 @@ type TestResults struct {
 
 // LocustTestStatus defines the observed state of LocustTest.
 type LocustTestStatus struct {
-	// Phase is the current lifecycle phase of the test.
+	// Phase is the current lifecycle phase of the test. Succeeded and Failed are final.
+	// The pods of a failed test may keep running until the test is deleted.
 	// +kubebuilder:validation:Enum=Pending;Running;Succeeded;Failed
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Phase",xDescriptors={"urn:alm:descriptor:io.kubernetes.phase"}
@@ -461,12 +508,12 @@ type LocustTestStatus struct {
 	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Connected Workers",xDescriptors={"urn:alm:descriptor:text"}
 	ConnectedWorkers int32 `json:"connectedWorkers,omitempty"`
 
-	// StartTime is when the test started.
+	// StartTime is when the test became Running.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Start Time",xDescriptors={"urn:alm:descriptor:timestamp"}
 	StartTime *metav1.Time `json:"startTime,omitempty"`
 
-	// CompletionTime is when the test completed.
+	// CompletionTime is when the test became Succeeded or Failed.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=status,displayName="Completion Time",xDescriptors={"urn:alm:descriptor:timestamp"}
 	CompletionTime *metav1.Time `json:"completionTime,omitempty"`
@@ -476,7 +523,8 @@ type LocustTestStatus struct {
 	// +optional
 	Results *TestResults `json:"results,omitempty"`
 
-	// Conditions represent the latest available observations of the test's state.
+	// Conditions represent the latest available observations of the test's state, each
+	// with a reason and a message. TestCompleted is True for a failed test too.
 	// +optional
 	// +patchMergeKey=type
 	// +patchStrategy=merge
@@ -486,9 +534,12 @@ type LocustTestStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty" patchStrategy:"merge" patchMergeKey:"type"`
 }
 
-// LocustTestSpec defines the desired state of LocustTest.
+// LocustTestSpec describes the test. The operator reads it once, when it creates the
+// Jobs, and ignores later changes. To change a test, delete it and create it again.
 type LocustTestSpec struct {
-	// Image is the container image for Locust pods.
+	// Image is the container image for the master and worker pods, for example one from
+	// locustio/locust. Its entrypoint has to start Locust, because the operator only
+	// passes arguments.
 	// +kubebuilder:validation:Required
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Locust Image",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:text"}
 	Image string `json:"image"`
@@ -500,59 +551,70 @@ type LocustTestSpec struct {
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Image Pull Policy",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:imagePullPolicy"}
 	ImagePullPolicy corev1.PullPolicy `json:"imagePullPolicy,omitempty"`
 
-	// ImagePullSecrets for pulling from private registries.
+	// ImagePullSecrets are the Secrets with the login for a private registry. They have
+	// to be in the namespace of the test.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Image Pull Secrets",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 
-	// Master configuration for the master node.
+	// Master configures the master, a single pod that hands out the work and collects the
+	// results.
 	// +kubebuilder:validation:Required
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Master"
 	Master MasterSpec `json:"master"`
 
-	// Worker configuration for worker nodes.
+	// Worker configures the workers, the pods that send the requests.
 	// +kubebuilder:validation:Required
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Worker"
 	Worker WorkerSpec `json:"worker"`
 
-	// TestFiles configuration for locustfile and library mounting.
+	// TestFiles mounts the test script and its libraries from ConfigMaps. Leave it out if
+	// they are in the image.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Test Files"
 	TestFiles *TestFilesConfig `json:"testFiles,omitempty"`
 
-	// Scheduling configuration for pod placement.
+	// Scheduling decides on which nodes the master and worker pods run.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Scheduling",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Scheduling *SchedulingConfig `json:"scheduling,omitempty"`
 
-	// Env configuration for environment variable injection.
+	// Env has environment variables for the master and the workers, and files from
+	// Secrets.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Environment",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Env *EnvConfig `json:"env,omitempty"`
 
-	// Volumes to add to pods.
+	// Volumes to add to pods. A pod only gets the volumes that one of its volumeMounts
+	// names. Reserved names are the name of the test followed by -master or -worker,
+	// locust-lib, everything that starts with secret- and, in a test with thresholds,
+	// locust-operator.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Volumes",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Volumes []corev1.Volume `json:"volumes,omitempty"`
 
-	// VolumeMounts for the locust container with target selection.
+	// VolumeMounts says where volumes are mounted in the Locust container, and in which
+	// pods. The name must be that of a volume in spec.volumes. The mountPath must not be
+	// the same as, above or below testFiles.srcMountPath, testFiles.libMountPath or, in a
+	// test with thresholds, /locust-operator. Without testFiles, the first two are
+	// /lotest/src and /opt/locust/lib.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Volume Mounts",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	VolumeMounts []TargetedVolumeMount `json:"volumeMounts,omitempty"`
 
-	// Security configuration for pod and container security contexts.
+	// Security has the security contexts of the master and worker pods.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Security",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Security *SecurityConfig `json:"security,omitempty"`
 
-	// Observability configuration for metrics and tracing.
+	// Observability has the settings for metrics and traces with OpenTelemetry.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Observability",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Observability *ObservabilityConfig `json:"observability,omitempty"`
 
-	// Thresholds are limits for the results. The test fails if one is exceeded, if
-	// no request was made, if a task raised an exception, or if the master was
-	// stopped early. The master needs a -f or --locustfile argument and Locust
+	// Thresholds are limits for the results of all requests together. The test fails if
+	// one is exceeded, if no request was made, if a task raised an exception, or if the
+	// master was stopped early. The master needs a -f or --locustfile argument and Locust
 	// 2.11.0 or later.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Thresholds"
@@ -572,7 +634,8 @@ type LocustTestSpec struct {
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 // +operator-sdk:csv:customresourcedefinitions:displayName="Locust Test",resources={{Job,v1},{Service,v1},{Pod,v1}}
 
-// LocustTest is the Schema for the locusttests API.
+// LocustTest is a distributed load test with Locust. It runs once: to run it again,
+// delete it and create it again.
 type LocustTest struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

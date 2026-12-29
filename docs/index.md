@@ -1,7 +1,7 @@
 ---
 template: home.html
 title: Run Locust load tests on Kubernetes
-description: Run distributed Locust load tests on Kubernetes from a single custom resource. The operator evaluates each run against its limits, so a load test can serve as a quality gate.
+description: Run distributed Locust load tests on Kubernetes from a single custom resource. The operator evaluates each run against its limits, so a load test can serve as a gate in a pipeline.
 # The page is drawn by overrides/home.html, which takes the install commands,
 # checkout.yaml, the commands and the status of the failed test from the code blocks below.
 # The text below is the Markdown copy of the page.
@@ -34,7 +34,7 @@ failed:
 
 # Locust Kubernetes Operator
 
-Runs distributed Locust load tests on Kubernetes. A test and its limits are described in a `LocustTest` custom resource. The operator creates the Jobs for the master and the workers and the Service between them, follows the test until it's done, and fails it if a limit was exceeded. That way a load test can serve as a quality gate in a pipeline.
+Runs distributed Locust load tests on Kubernetes. A test and its limits are described in a `LocustTest` custom resource. The operator creates the Jobs for the master and the workers and the Service between them, follows the test until it's done, and fails it if a limit was exceeded. That way a load test can serve as a gate in a pipeline.
 
 ## Install
 
