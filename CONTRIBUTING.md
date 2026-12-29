@@ -44,7 +44,7 @@ Other workflows only run if you change files they depend on: `olm-e2e.yaml`, `up
 - `docs-preview.yml` links a preview of the docs in a comment. It doesn't run for forks.
 - `security-scan-scheduled.yaml` scans the operator image with Trivy if you change its dependencies or base image. It can fail because of a vulnerability that became known today and has nothing to do with your change, so it doesn't block a pull request.
 
-`weekly-e2e.yaml` runs every Monday and by hand, with `make test-e2e-weekly SCENARIO=<label>`: the upgrade from the last 1.x chart, the webhook with your own certificate, the Prometheus Operator, OpenTelemetry, Kafka settings, and tests that can't work. `upgrade-e2e.yaml` and `locust-versions.yaml` run every Monday too. If a scheduled run fails, GitHub sends a mail to the person who last changed its schedule.
+`weekly-e2e.yaml` runs every Monday, by hand, and if a PR changes its tests. Locally, use `make test-e2e-weekly SCENARIO=<label>`. It covers the upgrade from the last 1.x chart, the webhook with your own certificate, the Prometheus Operator, OpenTelemetry, Kafka settings, and tests that can't work. `upgrade-e2e.yaml` and `locust-versions.yaml` run every Monday too. If a scheduled run fails, GitHub sends a mail to the person who last changed its schedule.
 
 ## Versions of tools and images
 

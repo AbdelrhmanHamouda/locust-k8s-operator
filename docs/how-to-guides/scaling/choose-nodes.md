@@ -180,7 +180,7 @@ A test can have several tolerations:
 spec:
   scheduling:
     tolerations:
-      - key: cloud.google.com/gke-preemptible  # GKE
+      - key: cloud.google.com/gke-spot         # GKE
         operator: Exists
         effect: NoSchedule
       - key: eks.amazonaws.com/capacityType    # EKS

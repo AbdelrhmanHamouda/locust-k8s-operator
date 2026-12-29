@@ -8,7 +8,8 @@ description: Create a local Kubernetes cluster with Kind, install the Locust ope
 [Kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster in Docker, which is enough for a first test or for checking a change to the operator. This needs Docker, kubectl, Helm 3 and Kind. On macOS, this installs all of them but Docker:
 
 ```bash
-brew install kubectl helm kind
+brew install kubectl helm@3 kind
+export PATH="$(brew --prefix helm@3)/bin:$PATH"
 ```
 
 ## Create the cluster

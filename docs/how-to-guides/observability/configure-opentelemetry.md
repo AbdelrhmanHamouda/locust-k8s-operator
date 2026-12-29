@@ -138,7 +138,7 @@ By default, `service.name` is the name of the LocustTest and `service.namespace`
 ### Check the variables { #step-3-deploy-and-verify }
 
 ```bash
-kubectl get pod -l performance-test-name=checkout -o yaml | grep OTEL_
+kubectl get pod -l performance-test-name=checkout -o yaml | grep -A1 OTEL_
 ```
 
 | Variable | Value |
@@ -172,7 +172,7 @@ spec:
 
 | Metric | Name in Prometheus | Labels |
 |--------|--------------------|--------|
-| `locust.client.duration`, from Locust 2.45.0 on | `locust_client_duration_seconds` | `name` is the endpoint. Each pod reports at most 20 of them, the others together. `error_type` is only set for failed requests |
+| `locust.client.duration`, from Locust 2.44.2 on | `locust_client_duration_seconds` | `name` is the endpoint. Each pod reports at most 20 of them, the others together. `error_type` is only set for failed requests |
 | `locust.users.count`, from Locust 2.47.0 on | `locust_users_count` | `user_class` |
 
 Older versions only export `http.client.duration`, which has no endpoint.

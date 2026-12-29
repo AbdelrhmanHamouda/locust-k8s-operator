@@ -180,7 +180,7 @@ String. Required.
 
 The options of Locust, for example `--locustfile /lotest/src/test.py --host https://example.com`. The operator appends what a distributed test needs: `--master`, `--master-port=5557`, `--expect-workers` with the number of workers, `--enable-rebalancing` and `--only-summary`, and by default `--autostart` and `--autoquit 60`.
 
-The length of the test is set with `--run-time`, for example `--run-time 10m`. Without it, the load doesn't end on its own, and neither does the test.
+The length of the test is set with `--run-time`, for example `--run-time 10m`. Without it or a load shape, the load doesn't end on its own, and neither does the test.
 
 #### Quoting in `command`
 
@@ -231,7 +231,7 @@ Such a test doesn't end by itself. See [The load has stopped, but the test stays
 
 Object. Optional, default `{enabled: true, timeout: 60}`.
 
-Ends Locust some time after `--run-time` or the load shape is over, which ends the test. **Stop** in the web UI doesn't trigger it. It is ignored if `autostart` is `false`, because Locust only accepts it together with `--autostart`. It still applies if `--autostart` is in `command` or `extraArgs`.
+Ends Locust some time after `--run-time` or the load shape is over, which ends the test. **Stop** in the web UI doesn't trigger it, except in a test with a load shape. It is ignored if `autostart` is `false`, because Locust only accepts it together with `--autostart`. It still applies if `--autostart` is in `command` or `extraArgs`.
 
 ### `spec.master.autoquit.enabled` { #spec.master.autoquit.enabled data-toc-label="autoquit.enabled" }
 
