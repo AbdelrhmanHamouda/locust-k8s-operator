@@ -9,7 +9,7 @@ commitizen:
   prerelease_offset: 1
   tag_format: $version
   update_changelog_on_bump: true
-  version: 2.4.0-rc.1
+  version: 2.4.0-rc.2
   version_files:
   - charts/locust-k8s-operator/Chart.yaml:^appVersion
   version_scheme: semver2

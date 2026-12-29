@@ -1,3 +1,11 @@
+## 2.4.0-rc.2 (2026-12-29)
+
+### Fix
+
+- **controller**: carry on when a LocustTest cannot be decoded (#482)
+- **chart**: give the OpenTelemetry collector more time to start (#477)
+- stop workers from connecting to the old master of a test that is created again (#474)
+
 ## 2.4.0-rc.1 (2026-12-28)
 
 ### Feat
