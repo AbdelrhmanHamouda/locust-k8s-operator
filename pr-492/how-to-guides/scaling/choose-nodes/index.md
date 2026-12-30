@@ -208,7 +208,7 @@ spec:
       karpenter.sh/do-not-disrupt: "true"
 ```
 
-The node then stays as long as the test runs. The annotations don't protect against the loss of a spot instance. [Karpenter](<https://karpenter.sh/docs/concepts/disruption/#pod-level-controls>) and [GKE Autopilot](<https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods#limitations>) have more exceptions.
+The node then stays until the pods have ended. The annotations don't protect against the loss of a spot instance. [Karpenter](<https://karpenter.sh/docs/concepts/disruption/#pod-level-controls>) and [GKE Autopilot](<https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods#limitations>) have more exceptions.
 
 ## Nodes under maintenance
 
