@@ -591,9 +591,9 @@ kubectl<span class="w"> </span>label<span class="w"> </span>nodes<span class="w"
 <span class="w">      </span><span class="nt">cluster-autoscaler.kubernetes.io/safe-to-evict</span><span class="p">:</span><span class="w"> </span><span class="s">"false"</span>
 <span class="w">      </span><span class="nt">karpenter.sh/do-not-disrupt</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span>
 </code></pre></div>
-<p>They don't protect against the loss of a spot instance, or against upgrades and the expiry of nodes. The operator doesn't set them by itself, because they have a price:</p>
+<p>They don't protect against the loss of a spot instance, and not in every cluster against upgrades and the expiry of nodes. The operator doesn't set them by itself, because they have a price:</p>
 <ul>
-<li>The autoscaler doesn't remove the node to save costs while such a pod runs, so a test that never ends keeps its node.</li>
+<li>The autoscaler doesn't remove the node to save costs while such a pod runs, so a test that never ends keeps its node. With Karpenter, it can also hold up the upgrade and the expiry of the node, unless the NodePool has a <code>terminationGracePeriod</code>.</li>
 <li>On GKE Autopilot, <code>safe-to-evict: "false"</code> isn't possible for Spot pods and has <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods#limitations">other limits</a>.</li>
 </ul>
 <h2 id="noexecute-effect">Nodes under maintenance<a class="headerlink" href="#noexecute-effect" title="Link to this section">#</a></h2>
@@ -652,7 +652,7 @@ kubectl<span class="w"> </span>get<span class="w"> </span>pod<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 14:42:35 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 15:49:24 UTC">30 December 2026</span></p>
   
   
   

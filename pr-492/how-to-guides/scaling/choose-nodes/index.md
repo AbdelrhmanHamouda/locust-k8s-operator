@@ -208,9 +208,9 @@ spec:
       karpenter.sh/do-not-disrupt: "true"
 ```
 
-They don't protect against the loss of a spot instance, or against upgrades and the expiry of nodes. The operator doesn't set them by itself, because they have a price:
+They don't protect against the loss of a spot instance, and not in every cluster against upgrades and the expiry of nodes. The operator doesn't set them by itself, because they have a price:
 
-- The autoscaler doesn't remove the node to save costs while such a pod runs, so a test that never ends keeps its node.
+- The autoscaler doesn't remove the node to save costs while such a pod runs, so a test that never ends keeps its node. With Karpenter, it can also hold up the upgrade and the expiry of the node, unless the NodePool has a `terminationGracePeriod`.
 - On GKE Autopilot, `safe-to-evict: "false"` isn't possible for Spot pods and has [other limits](<https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods#limitations>).
 
 ## Nodes under maintenance

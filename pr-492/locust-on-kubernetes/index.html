@@ -582,12 +582,12 @@
 <h2 id="running-it-from-ci">Running it from CI<a class="headerlink" href="#running-it-from-ci" title="Link to this section">#</a></h2>
 <p>A finished test has the phase <code>Succeeded</code> or <code>Failed</code>, so a pipeline can apply the test, wait, and fail if the test failed. <a href="../tutorials/ci-cd-integration/">Run in CI</a> has a script for any pipeline and a workflow for GitHub Actions.</p>
 <h2 id="scaling-workers">Scaling workers<a class="headerlink" href="#scaling-workers" title="Link to this section">#</a></h2>
-<p>What limits a worker is its request rate, not its number of users. One process can run thousands of users if they send few requests, and a simple test can make more than a thousand requests per second per process. So start with one worker that has a full CPU core, and measure its requests per second. If its CPU gets close to 100% before the test reaches the load that is needed, add workers. The class <code>FastHttpUser</code> of Locust also gets noticeably more requests out of each core. It ignores <code>timeout=</code> in a request, so set <code>network_timeout</code> and <code>connection_timeout</code> in the class instead.</p>
+<p>What limits a worker is its request rate, not its number of users. One process can run thousands of users if they send few requests, and a simple test can make more than a thousand requests per second per process. So start with one worker that has a full CPU core, and measure its requests per second. If its CPU gets close to 100% before the test reaches the load that is needed, add workers. The class <code>FastHttpUser</code> of Locust also gets noticeably more requests out of each core. It has no <code>timeout=</code> and sends it to the server as a parameter, so remove it from the requests, and set <code>network_timeout</code> and <code>connection_timeout</code> in the class instead.</p>
 <p>With the operator, <code>spec.worker.replicas</code> sets the number of workers, from 1 to 500. <a href="../how-to-guides/scaling/scale-workers/">Scale workers</a> shows how to calculate it, and <a href="../how-to-guides/configuration/configure-resources/">Set CPU and memory</a> what each of them needs. To keep the workers away from the nodes of the application, <a href="../how-to-guides/scaling/choose-nodes/">choose the nodes</a>.</p>
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 14:42:35 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 15:49:24 UTC">30 December 2026</span></p>
   
   
   
