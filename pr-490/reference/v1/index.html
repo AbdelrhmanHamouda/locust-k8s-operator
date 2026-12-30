@@ -1,0 +1,644 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fields of the deprecated LocustTest version locust.io&#x2f;v1, how the operator converts them to v2, and how both versions work together.">
+      
+      
+        <meta name="author" content="Abdelrhman Hamouda">
+      
+      
+        <link rel="canonical" href="https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/v1/">
+      
+      
+      
+        <link rel="describedby" href="../../llms.txt">
+        
+          <link rel="alternate" type="text/markdown" href="./index.md">
+        
+      
+      
+        <link rel="prev" href="../status/">
+      
+      
+        <link rel="next" href="../helm-values/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.svg">
+      <meta name="generator" content="zensical-0.1.8">
+    
+    
+      
+        <title>LocustTest v1 - Locust Kubernetes Operator</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.537d608f.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+  
+      
+    
+  <script>try{localStorage.length;sessionStorage.length}catch(e){(function(){
+    var kept={getItem:function(k){return /__consent$/.test(k)?"{}":k in this?this[k]:null},setItem:function(k,v){this[k]=v}};
+    ["localStorage","sessionStorage"].forEach(function(n){Object.defineProperty(window,n,{value:kept})});
+  })()}</script>
+
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/site.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+    
+    
+  <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Locust Kubernetes Operator">
+  <meta property="og:title" content="LocustTest v1 - Locust Kubernetes Operator">
+  <meta property="og:description" content="Fields of the deprecated LocustTest version locust.io&#x2f;v1, how the operator converts them to v2, and how both versions work together.">
+  <meta property="og:url" content="https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/v1/">
+  <meta property="og:image" content="https://abdelrhmanhamouda.github.io/locust-k8s-operator/assets/images/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Locust Operator: run Locust load tests on Kubernetes">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="LocustTest v1 - Locust Kubernetes Operator">
+  <meta name="twitter:description" content="Fields of the deprecated LocustTest version locust.io&#x2f;v1, how the operator converts them to v2, and how both versions work together.">
+  <meta name="twitter:image" content="https://abdelrhmanhamouda.github.io/locust-k8s-operator/assets/images/og.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/images/favicon-32.png">
+  <link rel="preload" href="../../assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <script>(function(d){d.classList.replace("no-js","js");try{var p=__md_get("__palette");if(p&&p.color)d.dataset.scheme=p.color.scheme}catch(e){}})(document.documentElement)</script>
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <form data-md-component="palette" hidden>
+    
+      <input type="radio" name="__palette" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom">
+    
+      <input type="radio" name="__palette" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+    
+  </form>
+  <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+  <div class="top wrap">
+    <a class="word" href="../.." data-md-component="logo"><svg class="logo" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><path fill-rule="evenodd" d="M4 18a14 14 0 1 1 28 0a14 14 0 1 1 -28 0ZM12 18a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z"/><path fill-rule="evenodd" d="M33.5 6A27 27 0 0 1 60 33L60 39.02L36.2 25.27A19.6 19.6 0 0 0 33.5 6Z"/><path fill-rule="evenodd" d="M33.4 30.12L60 45.48V60H45.48L30.12 33.4A19.6 19.6 0 0 0 33.4 30.12Z"/><path fill-rule="evenodd" d="M6 33.5A27 27 0 0 0 33 60L39.02 60L25.27 36.2A19.6 19.6 0 0 1 6 33.5Z"/></svg>Locust Operator</a>
+    <nav class="nav" aria-label="Main">
+      
+        
+        <a href="../../getting_started/" >Get started</a>
+      
+        
+        <a href="../../how-to-guides/" >Guides</a>
+      
+        
+        <a href="../../tutorials/ci-cd-integration/" >Run in CI</a>
+      
+        
+        <a href="../../api_reference/" aria-current="true">Reference</a>
+      
+        
+        <a href="../../troubleshooting/" >Troubleshooting</a>
+      
+    </nav>
+    <div class="md-search" data-md-component="search">
+      <button class="find" type="button" aria-haspopup="dialog" aria-keyshortcuts="/"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/></svg>Search<kbd aria-hidden="true">/</kbd></button>
+    </div>
+    <div class="tools">
+      <button class="tool" id="scheme" type="button" aria-label="Switch between light and dark"><svg class="i moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.25A5.75 5.75 0 0 1 6.75 2.5a5.75 5.75 0 1 0 6.75 6.75z"/></svg><svg class="i sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1M8 13.5v1M1.5 8h1M13.5 8h1M3.4 3.4l.7.7M11.9 11.9l.7.7M3.4 12.6l.7-.7M11.9 4.1l.7-.7"/></svg></button>
+      <a class="tool" href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator" aria-label="GitHub">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.64 7.64 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <label class="tool menu" for="__drawer" aria-label="Menu"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h11M2.5 10.5h11"/></svg></label>
+    </div>
+  </div>
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+<nav class="tree" aria-label="Pages">
+  <button class="find" type="button" data-search><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/></svg>Search</button>
+  <ul>
+    
+      
+        <li><details >
+          <summary>Get started<svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.75 4.25 4.25L6 12.25"/></svg></summary>
+          <ul><li><a href="../../getting_started/" >Quick start</a></li><li><a href="../../helm_deploy/" >Install with Helm</a></li><li><a href="../../olm/" >Install with OLM</a></li><li><a href="../../how_does_it_work/" >How it works</a></li><li><a href="../../locust-on-kubernetes/" >Locust on Kubernetes</a></li></ul>
+        </details></li>
+      
+    
+      
+        <li><details >
+          <summary>Guides<svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.75 4.25 4.25L6 12.25"/></svg></summary>
+          <ul><li><a href="../../how-to-guides/" >Overview</a></li><li><a href="../../tutorials/first-load-test/" >Write a realistic test</a></li><li><a href="../../how-to-guides/configuration/set-thresholds/" >Set pass/fail thresholds</a></li><li><a href="../../how-to-guides/observability/monitor-test-status/" >Follow a running test</a></li><li><a href="../../how-to-guides/configuration/configure-resources/" >Set CPU and memory</a></li><li><a href="../../how-to-guides/scaling/scale-workers/" >Scale workers</a></li><li><a href="../../how-to-guides/scaling/choose-nodes/" >Choose the nodes</a></li><li><a href="../../how-to-guides/scaling/use-runtime-class/" >Use a runtime class</a></li><li><a href="../../how-to-guides/configuration/configure-ttl/" >Clean up finished tests</a></li><li><a href="../../how-to-guides/configuration/mount-volumes/" >Mount volumes</a></li><li><a href="../../how-to-guides/configuration/use-private-registry/" >Use a private registry</a></li><li><a href="../../how-to-guides/security/inject-secrets/" >Inject secrets</a></li><li><a href="../../how-to-guides/security/configure-pod-security/" >Harden the pods</a></li><li><a href="../../how-to-guides/configuration/configure-kafka/" >Test Kafka</a></li><li><a href="../../how-to-guides/observability/configure-opentelemetry/" >Send metrics with OpenTelemetry</a></li><li><a href="../../tutorials/production-deployment/" >Run large tests</a></li><li><a href="../../how-to-guides/validate-with-kind/" >Try it on a laptop with Kind</a></li></ul>
+        </details></li>
+      
+    
+      
+        <li><a href="../../tutorials/ci-cd-integration/" >Run in CI</a></li>
+      
+    
+      
+        <li><details open>
+          <summary>Reference<svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.75 4.25 4.25L6 12.25"/></svg></summary>
+          <ul><li><a href="../../api_reference/" >LocustTest</a></li><li><a href="../status/" >Status and conditions</a></li><li><a href="././" class="md-nav__link--active" aria-current="page">LocustTest v1</a></li><li><a href="../helm-values/" >Helm values</a></li><li><a href="../../metrics_and_dashboards/" >Metrics</a></li><li><a href="../../security/" >Security</a></li><li><a href="../../migration/" >Upgrade notes</a></li><li><a href="../../comparison/" >Comparison</a></li><li><a href="../../agents/" >For AI agents</a></li></ul>
+        </details></li>
+      
+    
+      
+        <li><a href="../../troubleshooting/" >Troubleshooting</a></li>
+      
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#v1-example" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Example
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spec-fields-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fields
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Fields">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#v1.masterCommandSeed" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        masterCommandSeed
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.workerCommandSeed" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        workerCommandSeed
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.workerReplicas" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        workerReplicas
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.image" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        image
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.imagePullPolicy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        imagePullPolicy
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.imagePullSecrets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        imagePullSecrets
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.configMap" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        configMap
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.libConfigMap" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        libConfigMap
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.labels" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        labels
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        annotations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.affinity" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        affinity
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v1.tolerations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        tolerations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#status-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Status
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#both-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Use v1 and v2 at the same time
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="md-content" data-md-component="content">
+    <div class="page-top">
+      <nav class="path" aria-label="Section">
+  <span>Reference</span>
+</nav>
+      
+
+  <div class="actions">
+    <button type="button" data-md-copy-url="./index.md"><svg class="i copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.75" y="5.75" width="7.5" height="7.5" rx="1.5"/><path d="M10.25 5.75v-1.5a1.5 1.5 0 0 0-1.5-1.5h-4.5a1.5 1.5 0 0 0-1.5 1.5v4.5a1.5 1.5 0 0 0 1.5 1.5h1.5"/></svg><svg class="i done" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+  </div>
+
+    </div>
+    <article class="md-content__inner md-typeset">
+      <a id="__skip" tabindex="-1"></a>
+      
+        
+
+
+
+
+  
+
+
+
+
+  <h1 id="locusttest-v1">LocustTest v1<a class="headerlink" href="#locusttest-v1" title="Link to this section">#</a></h1>
+  
+    <details class="contents">
+      <summary>On this page</summary>
+      <ul><li><a href="#v1-example">Example</a></li><li><a href="#spec-fields-v1">Fields</a></li><li><a href="#status-v1">Status</a></li><li><a href="#both-versions">Use v1 and v2 at the same time</a></li></ul>
+    </details>
+  
+
+<p><code>locust.io/v1</code> is the version from the 1.x operator. It is deprecated and will be removed in version 3.0 of the operator, so use <a href="../../api_reference/"><code>locust.io/v2</code></a> for new tests. The <a href="../../migration/#field-mapping-reference">field mapping</a> shows what each field became.</p>
+<p>v1 only works with the <a href="../helm-values/#webhook.enabled">conversion webhook</a>, which is off by default. Without it, the API server accepts a v1 manifest, but the operator doesn't see its commands and its number of workers.</p>
+<h2 id="v1-example">Example<a class="headerlink" href="#v1-example" title="Link to this section">#</a></h2>
+<div class="language-yaml highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">locust.io/v1</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">LocustTest</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">basic-test</span>
+<span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">locustio/locust:2.43.3</span>
+<span class="w">  </span><span class="nt">masterCommandSeed</span><span class="p">:</span><span class="w"> </span><span class="s">"--locustfile</span><span class="nv"> </span><span class="s">/lotest/src/test.py</span><span class="nv"> </span><span class="s">--host</span><span class="nv"> </span><span class="s">https://example.com"</span>
+<span class="w">  </span><span class="nt">workerCommandSeed</span><span class="p">:</span><span class="w"> </span><span class="s">"--locustfile</span><span class="nv"> </span><span class="s">/lotest/src/test.py"</span>
+<span class="w">  </span><span class="nt">workerReplicas</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+<span class="w">  </span><span class="nt">configMap</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">test-scripts</span>
+</code></pre></div>
+<h2 id="spec-fields-v1">Fields<a class="headerlink" href="#spec-fields-v1" title="Link to this section">#</a></h2>
+<h3 id="v1.masterCommandSeed"><code>spec.masterCommandSeed</code><a class="headerlink" href="#v1.masterCommandSeed" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The options of Locust for the master.</p>
+<h3 id="v1.workerCommandSeed"><code>spec.workerCommandSeed</code><a class="headerlink" href="#v1.workerCommandSeed" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The options of Locust for the workers.</p>
+<h3 id="v1.workerReplicas"><code>spec.workerReplicas</code><a class="headerlink" href="#v1.workerReplicas" title="Link to this section">#</a></h3>
+<p>Integer. Optional, default <code>1</code>. 1 to 500.</p>
+<p>The number of worker pods.</p>
+<h3 id="v1.image"><code>spec.image</code><a class="headerlink" href="#v1.image" title="Link to this section">#</a></h3>
+<p>String. Required.</p>
+<p>The container image for the master and the workers.</p>
+<h3 id="v1.imagePullPolicy"><code>spec.imagePullPolicy</code><a class="headerlink" href="#v1.imagePullPolicy" title="Link to this section">#</a></h3>
+<p>String. Optional, default <code>IfNotPresent</code>. One of <code>Always</code>, <code>IfNotPresent</code> and <code>Never</code>.</p>
+<h3 id="v1.imagePullSecrets"><code>spec.imagePullSecrets</code><a class="headerlink" href="#v1.imagePullSecrets" title="Link to this section">#</a></h3>
+<p>List of strings. Optional.</p>
+<p>The names of the Secrets with the login for a private registry. In v2, each item is an object with a <code>name</code>.</p>
+<h3 id="v1.configMap"><code>spec.configMap</code><a class="headerlink" href="#v1.configMap" title="Link to this section">#</a></h3>
+<p>String. Optional.</p>
+<p>The name of the ConfigMap with the test script.</p>
+<h3 id="v1.libConfigMap"><code>spec.libConfigMap</code><a class="headerlink" href="#v1.libConfigMap" title="Link to this section">#</a></h3>
+<p>String. Optional.</p>
+<p>The name of a ConfigMap with Python files that the test script can <code>import</code>.</p>
+<h3 id="v1.labels"><code>spec.labels</code><a class="headerlink" href="#v1.labels" title="Link to this section">#</a></h3>
+<p>Object with the maps <code>master</code> and <code>worker</code>. Optional.</p>
+<p>More labels for the pods.</p>
+<h3 id="v1.annotations"><code>spec.annotations</code><a class="headerlink" href="#v1.annotations" title="Link to this section">#</a></h3>
+<p>Object with the maps <code>master</code> and <code>worker</code>. Optional.</p>
+<p>More annotations for the pods.</p>
+<h3 id="v1.affinity"><code>spec.affinity</code><a class="headerlink" href="#v1.affinity" title="Link to this section">#</a></h3>
+<p>Object. Optional.</p>
+<p>Has only the field <code>nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution</code>, a map of the labels that a node must have.</p>
+<h3 id="v1.tolerations"><code>spec.tolerations</code><a class="headerlink" href="#v1.tolerations" title="Link to this section">#</a></h3>
+<p>List of objects. Optional.</p>
+<p>Each has a <code>key</code>, an <code>operator</code> (<code>Exists</code> or <code>Equal</code>), a <code>value</code> and an <code>effect</code> (<code>NoSchedule</code>, <code>PreferNoSchedule</code> or <code>NoExecute</code>). Only <code>value</code> is optional. There is no <code>tolerationSeconds</code>.</p>
+<h2 id="status-v1">Status<a class="headerlink" href="#status-v1" title="Link to this section">#</a></h2>
+<p>Since 2.4, a v1 object has the same <a href="../status/"><code>status</code></a> as the v2 object. Up to 2.3 it had none, and any write through <code>locust.io/v1</code> erased the status of the test.</p>
+<p><code>kubectl get locusttests.v1.locust.io</code> prints other columns than v2: the command of the master, the number of workers, the image and the age.</p>
+<h2 id="both-versions">Use v1 and v2 at the same time<a class="headerlink" href="#both-versions" title="Link to this section">#</a></h2>
+<p>With the conversion webhook, each test can be read and written in both versions. Kubernetes stores it as v2.</p>
+<p>A write through v1 deletes every field that v1 doesn't have, and <a href="../../migration/#lossy-conversion-details">simplifies the affinity</a>. So don't change a test through v1 that was created as v2.</p>
+
+<div class="page-end">
+  
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:25:47 UTC">29 December 2026</span></p>
+  
+  
+  
+    <nav class="turn" aria-label="Previous and next page">
+      
+        <a href="../status/" rel="prev"><span>Previous</span>Status and conditions</a>
+      
+      
+        <a class="next" href="../helm-values/" rel="next"><span>Next</span>Helm values</a>
+      
+    </nav>
+  
+</div>
+      
+    </article>
+  </div>
+
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <script src="../../assets/javascripts/text.js"></script>
+<footer class="foot">
+  <div class="wrap">
+    <a class="word" href="../..">Locust Operator</a>
+    <nav aria-labelledby="foot-docs">
+      <h2 id="foot-docs">Docs</h2>
+      <ul>
+        
+          
+          <li><a href="../../getting_started/">Get started</a></li>
+        
+          
+          <li><a href="../../how-to-guides/">Guides</a></li>
+        
+          
+          <li><a href="../../tutorials/ci-cd-integration/">Run in CI</a></li>
+        
+          
+          <li><a href="../../api_reference/">Reference</a></li>
+        
+          
+          <li><a href="../../troubleshooting/">Troubleshooting</a></li>
+        
+      </ul>
+    </nav>
+    <nav aria-labelledby="foot-project">
+      <h2 id="foot-project">Project</h2>
+      <ul>
+        <li><a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator">GitHub</a></li>
+        <li><a href="https://github.com/AbdelrhmanHamouda/locust-k8s-operator/releases">Releases</a></li>
+        <li><a href="../../roadmap/">Roadmap</a></li>
+        <li><a href="../../contribute/">Contributing</a></li>
+        <li><a href="../../comparison/">Comparison</a></li>
+        <li><a href="../../license/">Licence</a></li>
+        <li><a href="https://www.buymeacoffee.com/ahamouda">Buy me a coffee</a></li>
+        
+      </ul>
+    </nav>
+    <nav aria-labelledby="foot-agents">
+      <h2 id="foot-agents">For agents</h2>
+      <ul>
+        <li><a href="../../agents/">Run a test</a></li>
+        <li><a href="../../llms.txt">llms.txt</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+          
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.copy","content.code.copy","content.tabs.link","navigation.footer","navigation.indexes","navigation.path","navigation.tracking","search.highlight","toc.follow"],"redirect":"../../redirect.json","search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+      <script src="../../assets/javascripts/bundle.3509a7a6.min.js"></script>
+      
+      
+        <script src="../../assets/javascripts/site.js"></script>
+      
+    
+  <script>window.alert$||document.documentElement.classList.add("no-js")</script>
+  
+
+  </body>
+</html>
