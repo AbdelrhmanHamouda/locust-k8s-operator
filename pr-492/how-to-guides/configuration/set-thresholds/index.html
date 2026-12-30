@@ -612,7 +612,7 @@
 <ul>
 <li><strong>Locust rounds response times for percentiles.</strong> From 100 ms on, it keeps two digits, so 912 ms counts as 910 ms, and 1512 ms as 1500 ms. A percentile of 1049 ms can therefore pass a limit of <code>1s</code>.</li>
 <li><strong>The results cover what Locust has counted at the end.</strong> With <code>--reset-stats</code>, that is the time after all users were started. If somebody starts the test again in the web UI, it is the last run.</li>
-<li><strong>A request that still waits for an answer at the end is not counted</strong>, so a server that hangs does not show in the results. With <code>self.client.get("/", timeout=10)</code>, the request counts as failed after 10 seconds, and <code>failureRatio</code> can catch it. A <code>FastHttpUser</code> doesn't support <code>timeout=</code> and waits 60 seconds by default, so set <code>network_timeout = 10</code> in its class instead.</li>
+<li><strong>A request that still waits for an answer at the end is not counted</strong>, so a server that hangs does not show in the results. With <code>self.client.get("/", timeout=10)</code>, the request counts as failed after 10 seconds, and <code>failureRatio</code> can catch it. A <code>FastHttpUser</code> ignores <code>timeout=</code> and waits 60 seconds by default, so set <code>network_timeout = 10</code> and <code>connection_timeout = 10</code> in its class instead.</li>
 <li><strong>Custom clients should report a response time.</strong> If no request has one, a test with a limit for a percentile fails with <code>ThresholdsNotEvaluated</code>. Requests with <code>response_time=None</code> don't count for the percentiles. HTTP users always report a time.</li>
 </ul>
 <h3 id="tests-that-are-stopped-or-started-by-hand">Tests that are stopped or started by hand<a class="headerlink" href="#tests-that-are-stopped-or-started-by-hand" title="Link to this section">#</a></h3>
@@ -632,7 +632,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 13:47:42 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 14:42:35 UTC">30 December 2026</span></p>
   
   
   
