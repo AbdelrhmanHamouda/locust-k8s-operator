@@ -224,6 +224,37 @@ func TestReconcile_DeletedJobOfEarlierTestStillInCache(t *testing.T) {
 	assert.Len(t, jobUIDsByName(t, r), 2)
 }
 
+// A test that is Pending, for example because a quota refused its Jobs, waits until
+// another test of its namespace has its own. It is deleted before that, but the cache
+// still has it.
+func TestReconcile_DeletedWhileWaitingForAnotherTest(t *testing.T) {
+	lt := testInPhase(locustv2.PhasePending)
+	r, recorder := newTestReconciler(lt)
+	r.Client = &laggingCache{Client: r.Client, oldTest: testInPhase(locustv2.PhasePending)}
+	request := ctrl.Request{NamespacedName: keyOf(lt)}
+
+	unlock := r.lockNamespace(lt.Namespace)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.Reconcile(context.Background(), request)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the test did not wait for the other one, error: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	require.NoError(t, r.Delete(context.Background(), lt))
+	unlock()
+
+	require.NoError(t, <-done)
+	services := &corev1.ServiceList{}
+	require.NoError(t, r.List(context.Background(), services))
+	assert.Empty(t, services.Items)
+	assert.Empty(t, jobUIDsByName(t, r))
+	assert.Empty(t, collectEvents(recorder))
+}
+
 func TestReconcile_AfterCrashDuringCreation(t *testing.T) {
 	tests := []struct {
 		name   string
