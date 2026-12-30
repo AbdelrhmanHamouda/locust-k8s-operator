@@ -615,7 +615,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 <ul>
 <li><strong><code>ImagePullBackOff</code></strong>: the name of the image is wrong, or the registry needs a login. See <a href="../how-to-guides/configuration/use-private-registry/#troubleshoot-imagepullbackoff">If the image can't be pulled</a>.</li>
 <li><strong><code>InvalidImageName</code></strong>: the name of the image has a typing error, such as a second <code>:</code>.</li>
-<li><strong><code>ErrImageNeverPull</code></strong>: the test has <code>imagePullPolicy: Never</code>, and the image isn't on the node. From Kubernetes 1.35 on, also if it was pulled there with a login that the test doesn't have.</li>
+<li><strong><code>ErrImageNeverPull</code></strong>: the test has <code>imagePullPolicy: Never</code>, or the Helm value <code>locustPods.metricsExporter.pullPolicy</code> is <code>Never</code>, and the image isn't on the node. From Kubernetes 1.35 on, also if it was pulled there with a login that the test doesn't have.</li>
 <li><strong><code>FailedScheduling</code></strong>: no node has room for the pod or matches its rules. See <a href="../how-to-guides/scaling/choose-nodes/#troubleshoot-scheduling-failures">Choose the nodes</a>.</li>
 <li><strong><code>CreateContainerConfigError</code></strong>: a ConfigMap, a Secret or a key for an environment variable (<code>env.configMapRefs</code>, <code>env.secretRefs</code>, <code>env.variables</code>) is missing.</li>
 <li><strong><code>FailedMount</code></strong>: a ConfigMap or Secret that is mounted as files (<code>testFiles</code>, <code>env.secretMounts</code>, <code>volumes</code>) is missing.</li>
@@ -763,7 +763,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 14:42:35 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 15:49:24 UTC">30 December 2026</span></p>
   
   
   
