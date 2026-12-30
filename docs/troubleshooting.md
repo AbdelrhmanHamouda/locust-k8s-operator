@@ -52,7 +52,7 @@ A test whose pods can't start is `Running`, not `Pending`, unless its workers wa
 
 ## The test has no status { #no-status }
 
-No operator has handled the test. Check whether it runs, and what it logs:
+No operator has handled the test yet. Check whether it runs, and what it logs:
 
 ```bash
 kubectl get pods -A -l app.kubernetes.io/name=locust-k8s-operator
@@ -61,6 +61,7 @@ kubectl logs -n locust-system -l app.kubernetes.io/name=locust-k8s-operator
 
 - **There are no pods, or they aren't ready.** See [The operator doesn't start](#operator-does-not-start).
 - **The operator only watches its own namespace.** With [`k8s.clusterRole.enabled: false`](security.md#namespace-scoped-vs-cluster-scoped) it ignores tests in others.
+- **Other tests are starting.** In a namespace, the operator creates the resources of one test after the other, and it works on at most 10 tests at once. A slow admission webhook therefore delays the next ones.
 - **The operator may not write the status.** This only happens if its permissions were granted by hand. The command prints `yes` if they are right:
 
     ```bash

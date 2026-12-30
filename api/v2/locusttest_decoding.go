@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -46,6 +47,10 @@ const (
 	entrySize   = 200
 )
 
+// decodingLarge is held while a large test is decoded. That takes about 40 times the
+// memory of its JSON, so several at once could need more than the operator has.
+var decodingLarge sync.Mutex
+
 // UnmarshalJSON also accepts a test whose spec is too large, or whose spec or status
 // cannot be decoded, and keeps the reason in DecodeError. The schema of the CRD lets
 // such tests through, for example with the CPU limit "1e1.5". An error here would fail
@@ -55,6 +60,8 @@ func (lt *LocustTest) UnmarshalJSON(data []byte) error {
 
 	var err error
 	if hasCostlyNumber(data) || mayBeTooLarge(data) {
+		decodingLarge.Lock()
+		defer decodingLarge.Unlock()
 		// Decode only what was checked: a key can be there twice
 		data, err = checkedJSON(data)
 	}

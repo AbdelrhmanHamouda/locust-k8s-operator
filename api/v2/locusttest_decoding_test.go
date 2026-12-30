@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,6 +165,33 @@ func TestUnmarshal_DuplicateKeys(t *testing.T) {
 			assert.Equal(t, want, got)
 		})
 	}
+}
+
+func TestUnmarshal_OneLargeTestAtATime(t *testing.T) {
+	large := testJSON("", `,"scheduling":{"tolerations":[{}`+strings.Repeat(",{}", 1300)+`]}`, "{}")
+
+	decodingLarge.Lock()
+	unlock := sync.OnceFunc(decodingLarge.Unlock)
+	defer unlock()
+	decoded := make(chan *LocustTest, 1)
+	go func() {
+		lt := &LocustTest{}
+		assert.NoError(t, utiljson.Unmarshal([]byte(large), lt))
+		decoded <- lt
+	}()
+
+	// Hangs if small tests wait too
+	small := &LocustTest{}
+	require.NoError(t, utiljson.Unmarshal([]byte(testJSON("", "", "{}")), small))
+	assert.Equal(t, "locust", small.Spec.Image)
+	select {
+	case <-decoded:
+		t.Fatal("the large test did not wait for the other one")
+	case <-time.After(200 * time.Millisecond): // it takes a few milliseconds if it does not wait
+	}
+
+	unlock()
+	assert.Contains(t, (<-decoded).DecodeError, "the spec is too large")
 }
 
 func TestUnmarshal_WithoutMetadata(t *testing.T) {

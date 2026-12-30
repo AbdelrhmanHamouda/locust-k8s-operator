@@ -1261,7 +1261,11 @@ var _ = Describe("LocustTest Lifecycle", func() {
 				}
 			})
 			Expect(k8sClient.Create(ctx, newTest("normal"))).To(Succeed())
-			expectPhase("normal", locustv2.PhaseRunning)
+			// It waits until all of them are refused, which is slow with the race detector.
+			// If they got to the API server, each would take the 34 seconds that it gives a request.
+			Eventually(func(g Gomega) {
+				g.Expect(getTest(g, "normal").Status.Phase).To(Equal(locustv2.PhaseRunning))
+			}, 2*time.Minute, interval).Should(Succeed())
 			for _, name := range names {
 				lt := expectPhase(name, locustv2.PhaseFailed)
 				expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourceInvalid, "the spec is too large", msgRunAgain)
