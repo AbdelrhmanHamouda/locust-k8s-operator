@@ -226,13 +226,13 @@ If the operator won't come back, the wait is too long, or the test comes from th
 kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'
 ```
 
-If this fails with `failed calling webhook`, the webhooks are on and the operator is down. Start the operator, or first delete the configuration of the webhook, which has this name with Helm:
+If this fails with `failed calling webhook`, the webhooks are on and the operator is down. Start the operator, or first delete the configuration of the webhook, which has this name with Helm, unless `fullnameOverride` is set:
 
 ```bash
 kubectl delete validatingwebhookconfiguration locust-operator-validating
 ```
 
-The next `helm upgrade` creates it again. With OLM, the name starts with `vlocusttest-v2.kb.io` instead, and OLM soon creates it again, so remove the finalizers right after that.
+The next `helm upgrade` creates it again. If the certificate doesn't come from cert-manager, [add its CA](helm_deploy.md#webhook-configuration-optional) again after that. With OLM, the name starts with `vlocusttest-v2.kb.io` instead, and OLM soon creates it again, so remove the finalizers right after that.
 
 A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too.
 
