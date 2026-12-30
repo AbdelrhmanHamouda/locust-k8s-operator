@@ -165,7 +165,7 @@ The limits are fixed once the test exists, like the rest of the spec. To change 
 
 - **Locust rounds response times for percentiles.** From 100 ms on, it keeps two digits, so 912 ms counts as 910 ms, and 1512 ms as 1500 ms. A percentile of 1049 ms can therefore pass a limit of `1s`.
 - **The results cover what Locust has counted at the end.** With `--reset-stats`, that is the time after all users were started. If somebody starts the test again in the web UI, it is the last run.
-- **A request that still waits for an answer at the end is not counted**, so a server that hangs does not show in the results. With `self.client.get("/", timeout=10)`, the request counts as failed after 10 seconds, and `failureRatio` can catch it.
+- **A request that still waits for an answer at the end is not counted**, so a server that hangs does not show in the results. With `self.client.get("/", timeout=10)`, the request counts as failed after 10 seconds, and `failureRatio` can catch it. A `FastHttpUser` doesn't support `timeout=` and waits 60 seconds by default, so set `network_timeout = 10` in its class instead.
 - **Custom clients should report a response time.** If no request has one, a test with a limit for a percentile fails with `ThresholdsNotEvaluated`. Requests with `response_time=None` don't count for the percentiles. HTTP users always report a time.
 
 ### Tests that are stopped or started by hand
