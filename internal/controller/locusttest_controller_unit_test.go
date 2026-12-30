@@ -37,6 +37,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	locustv2 "github.com/AbdelrhmanHamouda/locust-k8s-operator/api/v2"
 	"github.com/AbdelrhmanHamouda/locust-k8s-operator/internal/config"
@@ -383,6 +384,23 @@ func TestReconcile_FinalizerDeletion(t *testing.T) {
 		assert.True(t, apierrors.IsNotFound(reconciler.Get(t.Context(), serviceKey, service)))
 		assert.Empty(t, collectEvents(recorder))
 	}
+}
+
+// In a foreground deletion, Kubernetes deletes the Jobs before the test. That is not a
+// failure of the test.
+func TestReconcile_ForegroundDeletionDoesNotFailTheTest(t *testing.T) {
+	lt := testInPhase(locustv2.PhaseRunning)
+	lt.Finalizers = []string{metav1.FinalizerDeleteDependents}
+	r, recorder := newTestReconciler(lt)
+	require.NoError(t, r.Delete(t.Context(), lt.DeepCopy()))
+	for _, obj := range ownedResources(t, lt)[1:] {
+		r.deletedJobs.record(event.DeleteEvent{Object: obj})
+	}
+
+	current, _, err := reconcileOnce(t, r, lt)
+	require.NoError(t, err)
+	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+	assert.Empty(t, collectEvents(recorder))
 }
 
 func TestReconcile_FinalizerPatchKeepsConcurrentFinalizer(t *testing.T) {

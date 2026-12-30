@@ -235,6 +235,22 @@ func assertNoServiceOrEvent(t *testing.T, r *LocustTestReconciler, recorder *rec
 	assert.Empty(t, collectEvents(recorder))
 }
 
+func TestReconcile_TestCannotBeRead(t *testing.T) {
+	for _, phase := range []locustv2.Phase{"", locustv2.PhasePending} {
+		t.Run(fmt.Sprintf("phase %q", phase), func(t *testing.T) {
+			lt := testInPhase(phase)
+			r, recorder := newTestReconciler(lt)
+			lost := errors.New("connection lost")
+			r.APIReader = &getErrorForTypeClient{Client: r.Client, failOn: &locustv2.LocustTest{}, err: lost}
+
+			_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
+			require.ErrorIs(t, err, lost, "without an error, nothing tries again")
+			assert.Empty(t, jobUIDsByName(t, r))
+			assertNoServiceOrEvent(t, r, recorder)
+		})
+	}
+}
+
 // The test is deleted right after the operator has read it from the API server.
 func TestReconcile_DeletedBeforeFirstStatus(t *testing.T) {
 	for name, finalizers := range map[string][]string{
