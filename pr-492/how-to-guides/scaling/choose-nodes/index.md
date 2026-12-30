@@ -194,7 +194,7 @@ They only have an effect if the spot nodes have these taints. EKS doesn't add on
 
 ## Clusters with an autoscaler
 
-An autoscaler can evict the pods of a test to remove a node that isn't full. If it was the master pod, the test fails with [`MasterDisrupted`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md#MasterDisrupted>). If it was a worker pod, the test fails with [`TestFailed`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md#TestFailed>) or goes on without it, and can then pass with less load than planned. These annotations prevent it:
+An autoscaler can evict the pods of a test to remove a node that isn't full. If it was the master pod, the test fails with [`MasterDisrupted`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md#MasterDisrupted>). Without a worker pod, it fails with [`TestFailed`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md#TestFailed>), or goes on with less load than planned. These annotations prevent it:
 
 ```yaml
 spec:
@@ -208,10 +208,7 @@ spec:
       karpenter.sh/do-not-disrupt: "true"
 ```
 
-They don't protect against the loss of a spot instance, and not in every cluster against upgrades and the expiry of nodes. The operator doesn't set them by itself, because they have a price:
-
-- The autoscaler doesn't remove the node to save costs while such a pod runs, so a test that never ends keeps its node. With Karpenter, it can also hold up the upgrade and the expiry of the node, unless the NodePool has a `terminationGracePeriod`.
-- On GKE Autopilot, `safe-to-evict: "false"` isn't possible for Spot pods and has [other limits](<https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods#limitations>).
+The node then stays as long as the test runs. The annotations don't protect against the loss of a spot instance. [Karpenter](<https://karpenter.sh/docs/concepts/disruption/#pod-level-controls>) and [GKE Autopilot](<https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods#limitations>) have more exceptions.
 
 ## Nodes under maintenance
 

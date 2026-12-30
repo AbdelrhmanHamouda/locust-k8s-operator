@@ -1134,7 +1134,7 @@
 <p>The message has the reason of the pod, or of its <code>DisruptionTarget</code> condition:</p>
 <ul>
 <li><code>Test failed. The pod failed with reason OutOfcpu: ...</code>: Kubernetes refused or ended the master pod, and there is no exit code.</li>
-<li><code>Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...</code>: the master pod was evicted or preempted, or its node was drained, while Locust ran.</li>
+<li><code>Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...</code>: the master pod was evicted or preempted, or its node was drained, while Locust ran. If that was an autoscaler, <a href="../../how-to-guides/scaling/choose-nodes/#autoscaler">annotations</a> prevent it.</li>
 <li><code>... The pod was deleted before Locust ended</code>: somebody deleted the master pod.</li>
 </ul>
 <p>If a node is lost, the test fails 1 minute after the grace period of the pod. Kubernetes only deletes such a pod after 5 minutes by default.</p>
@@ -1291,7 +1291,7 @@ kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class=
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 13:31:56 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 19:40:04 UTC">30 December 2026</span></p>
   
   
   
