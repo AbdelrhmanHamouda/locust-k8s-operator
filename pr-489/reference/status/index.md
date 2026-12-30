@@ -219,7 +219,9 @@ If a node is lost, the test fails 1 minute after the grace period of the pod. Ku
 
 `PodsHealthy` is `False`. A pod can't get its image. Check the name in [`spec.image`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.image>), and the [login for a private registry](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/use-private-registry/index.md>).
 
-With the [pull policy](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.imagePullPolicy>) `Never`, the image has to be on the node before the test is created. If the test has already failed, delete it before you load the image, or its pods still start and send load.
+With the [pull policy](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.imagePullPolicy>) `Never`, the image has to be on the node before the test is created.
+
+Delete the failed test before you add the image or the login, or its pods still start and send load.
 
 ### `ConfigurationError`
 
