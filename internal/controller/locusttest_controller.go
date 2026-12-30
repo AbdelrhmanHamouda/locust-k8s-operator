@@ -115,14 +115,6 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return ctrl.Result{}, nil
 	}
 
-	// Initialize status on first reconcile
-	if locustTest.Status.Phase == "" {
-		if err := r.updateStatus(ctx, locustTest, observation{now: metav1.Now()}); err != nil {
-			log.Error(err, "Failed to initialize status")
-			return ctrl.Result{}, fmt.Errorf("failed to initialize status: %w", err)
-		}
-	}
-
 	// A finished test never changes again, whatever happens to its resources
 	if isTerminal(locustTest.Status.Phase) {
 		r.deletedJobs.forget(req.NamespacedName)
@@ -130,9 +122,9 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	}
 
 	// A cached LocustTest may be older than the Jobs this operator created for
-	// it. Read the current one before deciding that a Job still has to be created,
-	// or that waiting workers still have to be started.
-	if locustTest.Status.Phase == locustv2.PhasePending {
+	// it, or already deleted. Read the current one before deciding that a Job still
+	// has to be created, or that waiting workers still have to be started.
+	if locustTest.Status.Phase != locustv2.PhaseRunning {
 		current := &locustv2.LocustTest{}
 		if err := r.APIReader.Get(ctx, req.NamespacedName, current); err != nil {
 			return ctrl.Result{}, client.IgnoreNotFound(err)
@@ -142,6 +134,18 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			return ctrl.Result{}, nil
 		}
 		locustTest = current
+	}
+
+	// Initialize status on first reconcile
+	if locustTest.Status.Phase == "" {
+		if err := r.updateStatus(ctx, locustTest, observation{now: metav1.Now()}); err != nil {
+			log.Error(err, "Failed to initialize status")
+			return ctrl.Result{}, fmt.Errorf("failed to initialize status: %w", err)
+		}
+		if locustTest.Status.Phase == "" {
+			// Nothing was written, because the test has just been deleted
+			return ctrl.Result{}, nil
+		}
 	}
 
 	return r.reconcileTest(ctx, locustTest)
