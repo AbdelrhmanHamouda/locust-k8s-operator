@@ -85,6 +85,11 @@ func TestAnalyzePodFailure(t *testing.T) {
 				`Container image "example/locust:dev" is not present with pull policy of Never`))},
 			wantReason:  locustv2.ReasonPodImagePullError,
 			wantMessage: `Container image "example/locust:dev" is not present with pull policy of Never`},
+		// The kubelet tries these again, and they can end by themselves
+		{name: "image that can't be inspected", status: corev1.PodStatus{
+			ContainerStatuses: container("locust", containerWaiting("ImageInspectError", "Failed to inspect image"))}},
+		{name: "container that can't be created", status: corev1.PodStatus{
+			ContainerStatuses: container("locust", containerWaiting("CreateContainerError", "context deadline exceeded"))}},
 		{name: "CrashLoopBackOff",
 			status:     corev1.PodStatus{ContainerStatuses: container("locust", containerWaiting("CrashLoopBackOff", "back-off 5m0s"))},
 			wantReason: locustv2.ReasonPodCrashLoop, wantMessage: "back-off 5m0s"},

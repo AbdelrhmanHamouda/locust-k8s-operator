@@ -93,7 +93,7 @@ kubectl describe pods -l performance-test-name=<test-name>
 
 - **`ImagePullBackOff`**: the name of the image is wrong, or the registry needs a login. See [If the image can't be pulled](how-to-guides/configuration/use-private-registry.md#troubleshoot-imagepullbackoff).
 - **`InvalidImageName`**: the name of the image has a typing error, such as a second `:`.
-- **`ErrImageNeverPull`**: the test has `imagePullPolicy: Never`, and the image isn't on the node.
+- **`ErrImageNeverPull`**: the test has `imagePullPolicy: Never`, and the image isn't on the node. From Kubernetes 1.35 on, also if it was pulled there with a login that the test doesn't have.
 - **`FailedScheduling`**: no node has room for the pod or matches its rules. See [Choose the nodes](how-to-guides/scaling/choose-nodes.md#troubleshoot-scheduling-failures).
 - **`CreateContainerConfigError`**: a ConfigMap, a Secret or a key for an environment variable (`env.configMapRefs`, `env.secretRefs`, `env.variables`) is missing.
 - **`FailedMount`**: a ConfigMap or Secret that is mounted as files (`testFiles`, `env.secretMounts`, `volumes`) is missing.
