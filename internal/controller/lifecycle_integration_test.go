@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -215,6 +216,35 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		quota.Status.Used = corev1.ResourceList{jobCount: resource.MustParse(used)}
 		Expect(k8sClient.Status().Update(ctx, quota)).To(Succeed())
 	}
+	// hangCreates holds the operator's requests to create an object whose name ends with
+	// the suffix, until the returned function is called or the spec ends.
+	hangCreates := func(namespace, suffix string) (release func()) {
+		GinkgoHelper()
+		setLabel := func(value string) {
+			GinkgoHelper()
+			patch := fmt.Appendf(nil, `{"metadata":{"labels":{%q:%s}}}`, createsHangLabel, value)
+			Expect(k8sClient.Patch(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: namespace}},
+				client.RawPatch(types.MergePatchType, patch))).To(Succeed())
+		}
+		release = func() { setLabel("null") }
+		DeferCleanup(release)
+		setLabel(strconv.Quote(suffix))
+		return release
+	}
+	// waitUntilTaken waits until the operator works on all tests of a namespace. It then
+	// creates their resources, or waits for another test.
+	waitUntilTaken := func(namespace string) {
+		GinkgoHelper()
+		Eventually(func(g Gomega) {
+			tests := &locustv2.LocustTestList{}
+			g.Expect(k8sClient.List(ctx, tests, client.InNamespace(namespace))).To(Succeed())
+			g.Expect(tests.Items).NotTo(BeEmpty())
+			for i := range tests.Items {
+				_, read := readTests.Load(client.ObjectKeyFromObject(&tests.Items[i]))
+				g.Expect(read).To(BeTrue(), tests.Items[i].Name)
+			}
+		}, timeout, interval).Should(Succeed())
+	}
 	// createProbe asks the API server whether it would accept a Job.
 	createProbe := func() error {
 		return k8sClient.Create(ctx, &batchv1.Job{
@@ -314,40 +344,32 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		Entry("worker Job", "worker", "master"),
 	)
 
-	It("starts a test while the resources of another one can't be created", func() {
-		slow := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
-			Name: namespace + "-slow", Labels: map[string]string{createsHangLabel: ""}}}
-		Expect(k8sClient.Create(ctx, slow)).To(Succeed())
-		release := func() {
-			original := slow.DeepCopy()
-			delete(slow.Labels, createsHangLabel)
-			Expect(k8sClient.Patch(ctx, slow, client.MergeFrom(original))).To(Succeed())
+	It("starts a test while the resources of 9 others can't be created", func() {
+		slow := namespace + "-slow"
+		Expect(k8sClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: slow}})).To(Succeed())
+		release := hangCreates(slow, "")
+		// Not derived from maxConcurrentReconciles, because the docs promise 10 at once
+		for i := range 9 {
+			stuck := newTest(fmt.Sprintf("stuck-%d", i))
+			stuck.Namespace = slow
+			Expect(k8sClient.Create(ctx, stuck)).To(Succeed())
 		}
-		DeferCleanup(release) // also if this spec fails
-
-		stuck := newTest("stuck")
-		stuck.Namespace = slow.Name
-		Expect(k8sClient.Create(ctx, stuck)).To(Succeed())
-		expectStuckPhase := func(phase locustv2.Phase) {
-			GinkgoHelper()
-			Eventually(func(g Gomega) {
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(stuck), stuck)).To(Succeed())
-				g.Expect(stuck.Status.Phase).To(Equal(phase))
-			}, timeout, interval).Should(Succeed())
-		}
-		// The operator creates the resources right after it has written this phase
-		expectStuckPhase(locustv2.PhasePending)
+		waitUntilTaken(slow)
 
 		Expect(k8sClient.Create(ctx, newTest("free"))).To(Succeed())
 		expectPhase("free", locustv2.PhaseRunning)
 		getJob(Default, "free-master")
 		getJob(Default, "free-worker")
 		services := &corev1.ServiceList{}
-		Expect(k8sClient.List(ctx, services, client.InNamespace(slow.Name))).To(Succeed())
+		Expect(k8sClient.List(ctx, services, client.InNamespace(slow))).To(Succeed())
 		Expect(services.Items).To(BeEmpty())
 
 		release()
-		expectStuckPhase(locustv2.PhaseRunning)
+		Eventually(func(g Gomega) {
+			tests := &locustv2.LocustTestList{}
+			g.Expect(k8sClient.List(ctx, tests, client.InNamespace(slow))).To(Succeed())
+			g.Expect(tests.Items).To(HaveEach(HaveField("Status.Phase", locustv2.PhaseRunning)))
+		}, timeout, interval).Should(Succeed())
 	})
 
 	It("does not run a finished test again when its Jobs are cleaned up", func() {
@@ -917,6 +939,52 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		Eventually(eventCount("quota", locustv2.ReasonResourceForbidden), timeout, interval).Should(BeEquivalentTo(1))
 	})
 
+	It("does not split a quota between two tests", func() {
+		setQuota("0", "0")
+		Eventually(createProbe, timeout, interval).Should(MatchError(apierrors.IsForbidden, "IsForbidden"))
+		setQuota("2", "0")
+		Eventually(createProbe, timeout, interval).Should(Succeed())
+
+		release := hangCreates(namespace, "worker")
+		Expect(k8sClient.Create(ctx, newTest("a"))).To(Succeed())
+		Expect(k8sClient.Create(ctx, newTest("b"))).To(Succeed())
+		waitUntilTaken(namespace)
+		Eventually(func() bool { return jobExists("a-master") || jobExists("b-master") }, timeout, interval).Should(BeTrue())
+		Consistently(func() bool { return jobExists("a-master") && jobExists("b-master") }, settle, interval).Should(BeFalse())
+		first, second := "a", "b"
+		if jobExists("b-master") {
+			first, second = second, first
+		}
+
+		release()
+		expectPhase(first, locustv2.PhaseRunning)
+		getJob(Default, first+"-master")
+		getJob(Default, first+"-worker")
+		lt := waitForReason(second, locustv2.ReasonResourceForbidden, "exceeded quota")
+		Expect(lt.Status.Phase).To(Equal(locustv2.PhasePending))
+	})
+
+	It("creates nothing for a test that is deleted while it waits for another one", func() {
+		release := hangCreates(namespace, "worker")
+		Expect(k8sClient.Create(ctx, newTest("slow"))).To(Succeed())
+		Eventually(func() bool { return jobExists("slow-master") }, timeout, interval).Should(BeTrue())
+
+		Expect(k8sClient.Create(ctx, newTest("waiting"))).To(Succeed())
+		waitUntilTaken(namespace)
+		getWaitingService := func() error { return k8sClient.Get(ctx, key("waiting-master"), &corev1.Service{}) }
+		Consistently(getWaitingService, settle, interval).Should(MatchError(apierrors.IsNotFound, "IsNotFound"))
+		deleteNow(&locustv2.LocustTest{}, "waiting")
+		release()
+
+		expectPhase("slow", locustv2.PhaseRunning)
+		Eventually(func() error {
+			return k8sClient.Get(ctx, key("waiting"), &locustv2.LocustTest{})
+		}, timeout, interval).Should(MatchError(apierrors.IsNotFound, "IsNotFound"))
+		Expect(getWaitingService()).To(MatchError(apierrors.IsNotFound, "IsNotFound"))
+		Expect(jobExists("waiting-master")).To(BeFalse())
+		Expect(jobExists("waiting-worker")).To(BeFalse())
+	})
+
 	It("keeps the result of a finished test when it is written through v1", func() {
 		v1Test := func() *locustv1.LocustTest {
 			GinkgoHelper()
@@ -1172,14 +1240,29 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		It("does not let huge tests hold up the others", func() {
 			lt := newTest("")
 			lt.Spec.Scheduling = &locustv2.SchedulingConfig{Tolerations: make([]corev1.Toleration, 25_000)}
-			for _, name := range []string{"huge-1", "huge-2", "huge-3"} {
+			names := make([]string, maxConcurrentReconciles) // enough to keep the whole operator busy
+			for i := range names {
+				names[i] = fmt.Sprintf("huge-%d", i)
 				huge := lt.DeepCopy()
-				huge.Name = name
+				huge.Name = names[i]
 				Expect(k8sClient.Create(ctx, huge)).To(Succeed())
 			}
+			DeferCleanup(func() {
+				if !CurrentSpecReport().Failed() {
+					return
+				}
+				// The other specs need an operator that isn't busy with these tests
+				stopOperator()
+				defer startOperator()
+				for _, name := range names {
+					Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, newTest(name)))).To(Succeed())
+					Expect(client.IgnoreNotFound(k8sClient.Patch(ctx, newTest(name),
+						client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`))))).To(Succeed())
+				}
+			})
 			Expect(k8sClient.Create(ctx, newTest("normal"))).To(Succeed())
 			expectPhase("normal", locustv2.PhaseRunning)
-			for _, name := range []string{"huge-1", "huge-2", "huge-3"} {
+			for _, name := range names {
 				lt := expectPhase(name, locustv2.PhaseFailed)
 				expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourceInvalid, "the spec is too large", msgRunAgain)
 				deleteTest(name)

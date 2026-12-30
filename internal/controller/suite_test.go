@@ -19,6 +19,8 @@ package controller
 import (
 	"context"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,18 +72,30 @@ const (
 	// podsLagLabel marks namespaces whose pods the operator sees without a status, as
 	// if the cache had not received it yet.
 	podsLagLabel = "test.locust.io/pods-lag"
-	// createsHangLabel marks namespaces in which the operator can't create anything
-	// until the label is gone, as if an admission webhook did not answer.
+	// createsHangLabel marks namespaces in which the operator can't create objects whose
+	// names end with its value until the label is gone, as if an admission webhook did
+	// not answer.
 	createsHangLabel = "test.locust.io/creates-hang"
 )
 
-// laggingClient is the manager's client with these delays.
+// laggingClient is the manager's client with these delays. It also records which tests
+// the operator has read.
 type laggingClient struct{ client.Client }
+
+var readTests sync.Map // with a client.ObjectKey for each
+
+func (c *laggingClient) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	err := c.Client.Get(ctx, key, obj, opts...)
+	if _, ok := obj.(*locustv2.LocustTest); ok && err == nil {
+		readTests.Store(key, true)
+	}
+	return err
+}
 
 func (c *laggingClient) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
 	err := wait.PollUntilContextCancel(ctx, interval, true, func(ctx context.Context) (bool, error) {
-		hangs, err := hasLabel(ctx, obj.GetNamespace(), createsHangLabel)
-		return !hangs, err
+		suffix, hangs, err := getLabel(ctx, obj.GetNamespace(), createsHangLabel)
+		return !hangs || !strings.HasSuffix(obj.GetName(), suffix), err
 	})
 	if err != nil {
 		return err
@@ -97,7 +111,7 @@ func (c *laggingClient) List(ctx context.Context, list client.ObjectList, opts .
 	if !ok || len(pods.Items) == 0 {
 		return nil
 	}
-	lags, err := hasLabel(ctx, pods.Items[0].Namespace, podsLagLabel)
+	_, lags, err := getLabel(ctx, pods.Items[0].Namespace, podsLagLabel)
 	if err != nil {
 		return err
 	}
@@ -109,13 +123,11 @@ func (c *laggingClient) List(ctx context.Context, list client.ObjectList, opts .
 	return nil
 }
 
-func hasLabel(ctx context.Context, name, label string) (bool, error) {
+func getLabel(ctx context.Context, name, label string) (value string, found bool, err error) {
 	namespace := &corev1.Namespace{}
-	if err := k8sClient.Get(ctx, client.ObjectKey{Name: name}, namespace); err != nil {
-		return false, err
-	}
-	_, found := namespace.Labels[label]
-	return found, nil
+	err = k8sClient.Get(ctx, client.ObjectKey{Name: name}, namespace)
+	value, found = namespace.Labels[label]
+	return value, found, err
 }
 
 func TestControllers(t *testing.T) {

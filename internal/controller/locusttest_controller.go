@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -55,9 +56,10 @@ const (
 	// test that is being deleted. Its deletion event normally comes first.
 	waitForDeletionInterval = 5 * time.Second
 
-	// maxConcurrentReconciles is how many tests the operator handles at once. A
+	// maxConcurrentReconciles is how many tests the operator works on at once. A
 	// request that the API server answers slowly, for example because of an admission
-	// webhook, then holds up only its own test.
+	// webhook, then holds up only the tests that start in the same namespace, unless
+	// they are so many that the operator works on nothing else.
 	maxConcurrentReconciles = 10
 )
 
@@ -73,6 +75,10 @@ type LocustTestReconciler struct {
 
 	// deletedJobs is filled by the Job and pod watches. Its zero value is ready to use.
 	deletedJobs deletedJobs
+
+	// starting has a *sync.Mutex for each namespace, see lockNamespace. Its zero value
+	// is ready to use.
+	starting sync.Map
 }
 
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests,verbs=get;list;watch;update;patch
@@ -150,6 +156,9 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	// it. Read the current one before deciding that a Job still has to be created,
 	// or that waiting workers still have to be started.
 	if locustTest.Status.Phase == locustv2.PhasePending {
+		// Before the check, because the test can be deleted while it waits here
+		defer r.lockNamespace(req.Namespace)()
+
 		current := &locustv2.LocustTest{}
 		if err := r.APIReader.Get(ctx, req.NamespacedName, current); err != nil {
 			return ctrl.Result{}, client.IgnoreNotFound(err)
@@ -162,6 +171,19 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	}
 
 	return r.reconcileTest(ctx, locustTest)
+}
+
+// lockNamespace waits until no other test of the namespace is getting its Service and
+// its Jobs, and returns the function that lets the next one in. Two tests that share a
+// quota could otherwise get only a master Job each, and wait for workers forever.
+//
+// It blocks, because a reconcile that ends without an error resets the backoff. A test
+// that a quota refuses would then ask the API server again and again.
+func (r *LocustTestReconciler) lockNamespace(namespace string) (unlock func()) {
+	lock, _ := r.starting.LoadOrStore(namespace, &sync.Mutex{})
+	mutex := lock.(*sync.Mutex)
+	mutex.Lock()
+	return mutex.Unlock
 }
 
 // reconcileTest moves an unfinished test forward: observe, create, record.
