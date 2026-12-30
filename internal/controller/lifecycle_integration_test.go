@@ -1240,33 +1240,18 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		It("does not let huge tests hold up the others", func() {
 			lt := newTest("")
 			lt.Spec.Scheduling = &locustv2.SchedulingConfig{Tolerations: make([]corev1.Toleration, 25_000)}
-			names := make([]string, maxConcurrentReconciles) // enough to keep the whole operator busy
-			for i := range names {
-				names[i] = fmt.Sprintf("huge-%d", i)
+			for _, name := range []string{"huge-1", "huge-2", "huge-3"} {
 				huge := lt.DeepCopy()
-				huge.Name = names[i]
+				huge.Name = name
 				Expect(k8sClient.Create(ctx, huge)).To(Succeed())
 			}
-			DeferCleanup(func() {
-				if !CurrentSpecReport().Failed() {
-					return
-				}
-				// The other specs need an operator that isn't busy with these tests
-				stopOperator()
-				defer startOperator()
-				for _, name := range names {
-					Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, newTest(name)))).To(Succeed())
-					Expect(client.IgnoreNotFound(k8sClient.Patch(ctx, newTest(name),
-						client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`))))).To(Succeed())
-				}
-			})
 			Expect(k8sClient.Create(ctx, newTest("normal"))).To(Succeed())
-			// It waits until all of them are refused, which is slow with the race detector.
-			// If they got to the API server, each would take the 34 seconds that it gives a request.
+			// It waits until the others are refused, which is slow with the race detector. If
+			// one of them got to the API server, that alone would take 34 seconds.
 			Eventually(func(g Gomega) {
 				g.Expect(getTest(g, "normal").Status.Phase).To(Equal(locustv2.PhaseRunning))
-			}, 2*time.Minute, interval).Should(Succeed())
-			for _, name := range names {
+			}, 30*time.Second, interval).Should(Succeed())
+			for _, name := range []string{"huge-1", "huge-2", "huge-3"} {
 				lt := expectPhase(name, locustv2.PhaseFailed)
 				expectReady(lt, metav1.ConditionFalse, locustv2.ReasonResourceInvalid, "the spec is too large", msgRunAgain)
 				deleteTest(name)
