@@ -27,6 +27,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/utils/ptr"
@@ -65,14 +66,30 @@ const (
 	interval = time.Millisecond * 250
 )
 
-// podsLagLabel marks namespaces whose pods the operator sees without a status, as
-// if the cache had not received it yet.
-const podsLagLabel = "test.locust.io/pods-lag"
+const (
+	// podsLagLabel marks namespaces whose pods the operator sees without a status, as
+	// if the cache had not received it yet.
+	podsLagLabel = "test.locust.io/pods-lag"
+	// createsHangLabel marks namespaces in which the operator can't create anything
+	// until the label is gone, as if an admission webhook did not answer.
+	createsHangLabel = "test.locust.io/creates-hang"
+)
 
-// laggingPods is the manager's client with that delay.
-type laggingPods struct{ client.Client }
+// laggingClient is the manager's client with these delays.
+type laggingClient struct{ client.Client }
 
-func (c *laggingPods) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+func (c *laggingClient) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	err := wait.PollUntilContextCancel(ctx, interval, true, func(ctx context.Context) (bool, error) {
+		hangs, err := hasLabel(ctx, obj.GetNamespace(), createsHangLabel)
+		return !hangs, err
+	})
+	if err != nil {
+		return err
+	}
+	return c.Client.Create(ctx, obj, opts...)
+}
+
+func (c *laggingClient) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
 	if err := c.Client.List(ctx, list, opts...); err != nil {
 		return err
 	}
@@ -80,16 +97,25 @@ func (c *laggingPods) List(ctx context.Context, list client.ObjectList, opts ...
 	if !ok || len(pods.Items) == 0 {
 		return nil
 	}
-	namespace := &corev1.Namespace{}
-	if err := k8sClient.Get(ctx, client.ObjectKey{Name: pods.Items[0].Namespace}, namespace); err != nil {
+	lags, err := hasLabel(ctx, pods.Items[0].Namespace, podsLagLabel)
+	if err != nil {
 		return err
 	}
-	if _, lags := namespace.Labels[podsLagLabel]; lags {
+	if lags {
 		for i := range pods.Items {
 			pods.Items[i].Status = corev1.PodStatus{}
 		}
 	}
 	return nil
+}
+
+func hasLabel(ctx context.Context, name, label string) (bool, error) {
+	namespace := &corev1.Namespace{}
+	if err := k8sClient.Get(ctx, client.ObjectKey{Name: name}, namespace); err != nil {
+		return false, err
+	}
+	_, found := namespace.Labels[label]
+	return found, nil
 }
 
 func TestControllers(t *testing.T) {
@@ -167,7 +193,7 @@ func startOperator() {
 	operatorConfig, err := config.LoadConfig()
 	Expect(err).NotTo(HaveOccurred())
 	err = (&LocustTestReconciler{
-		Client:    &laggingPods{Client: k8sManager.GetClient()},
+		Client:    &laggingClient{Client: k8sManager.GetClient()},
 		APIReader: k8sManager.GetAPIReader(),
 		Scheme:    k8sManager.GetScheme(),
 		Config:    operatorConfig,

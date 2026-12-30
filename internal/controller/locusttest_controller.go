@@ -31,6 +31,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -53,6 +54,11 @@ const (
 	// waitForDeletionInterval is how often to look for an object of an earlier
 	// test that is being deleted. Its deletion event normally comes first.
 	waitForDeletionInterval = 5 * time.Second
+
+	// maxConcurrentReconciles is how many tests the operator handles at once. A
+	// request that the API server answers slowly, for example because of an admission
+	// webhook, then holds up only its own test.
+	maxConcurrentReconciles = 10
 )
 
 // LocustTestReconciler reconciles a LocustTest object
@@ -333,5 +339,6 @@ func (r *LocustTestReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			}),
 		).
 		Named("locusttest").
+		WithOptions(controller.Options{MaxConcurrentReconciles: maxConcurrentReconciles}).
 		Complete(r)
 }

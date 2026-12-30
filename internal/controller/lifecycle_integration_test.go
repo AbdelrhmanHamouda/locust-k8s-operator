@@ -314,6 +314,42 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		Entry("worker Job", "worker", "master"),
 	)
 
+	It("starts a test while the resources of another one can't be created", func() {
+		slow := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
+			Name: namespace + "-slow", Labels: map[string]string{createsHangLabel: ""}}}
+		Expect(k8sClient.Create(ctx, slow)).To(Succeed())
+		release := func() {
+			original := slow.DeepCopy()
+			delete(slow.Labels, createsHangLabel)
+			Expect(k8sClient.Patch(ctx, slow, client.MergeFrom(original))).To(Succeed())
+		}
+		DeferCleanup(release) // also if this spec fails
+
+		stuck := newTest("stuck")
+		stuck.Namespace = slow.Name
+		Expect(k8sClient.Create(ctx, stuck)).To(Succeed())
+		expectStuckPhase := func(phase locustv2.Phase) {
+			GinkgoHelper()
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(stuck), stuck)).To(Succeed())
+				g.Expect(stuck.Status.Phase).To(Equal(phase))
+			}, timeout, interval).Should(Succeed())
+		}
+		// The operator creates the resources right after it has written this phase
+		expectStuckPhase(locustv2.PhasePending)
+
+		Expect(k8sClient.Create(ctx, newTest("free"))).To(Succeed())
+		expectPhase("free", locustv2.PhaseRunning)
+		getJob(Default, "free-master")
+		getJob(Default, "free-worker")
+		services := &corev1.ServiceList{}
+		Expect(k8sClient.List(ctx, services, client.InNamespace(slow.Name))).To(Succeed())
+		Expect(services.Items).To(BeEmpty())
+
+		release()
+		expectStuckPhase(locustv2.PhaseRunning)
+	})
+
 	It("does not run a finished test again when its Jobs are cleaned up", func() {
 		Expect(k8sClient.Create(ctx, newTest("cleanup"))).To(Succeed())
 		complete("cleanup-master")
