@@ -480,6 +480,23 @@ func TestReconcile_ServiceIsCreatedAgainWithoutItsIP(t *testing.T) {
 	}
 }
 
+// In a foreground deletion, Kubernetes deletes the Jobs before the test. That is not a
+// failure of the test.
+func TestReconcile_ForegroundDeletionDoesNotFailTheTest(t *testing.T) {
+	lt := testInPhase(locustv2.PhaseRunning)
+	lt.Finalizers = []string{metav1.FinalizerDeleteDependents}
+	r, recorder := newTestReconciler(lt)
+	require.NoError(t, r.Delete(t.Context(), lt.DeepCopy()))
+	for _, obj := range ownedResources(t, lt)[1:] {
+		r.deletedJobs.record(event.DeleteEvent{Object: obj})
+	}
+
+	current, _, err := reconcileOnce(t, r, lt)
+	require.NoError(t, err)
+	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+	assert.Empty(t, collectEvents(recorder))
+}
+
 // The cache still has the LocustTest from before its deletion, and garbage
 // collection has already removed the Jobs.
 func TestReconcile_DeletedTestDoesNotReportJobDeleted(t *testing.T) {
