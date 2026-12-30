@@ -706,10 +706,10 @@ kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> <
 <p>If the operator won't come back, the wait is too long, or the test comes from the 1.x operator, remove the finalizers by hand:</p>
 <div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>patch<span class="w"> </span>locusttest<span class="w"> </span>&lt;test-name&gt;<span class="w"> </span>-n<span class="w"> </span>&lt;namespace&gt;<span class="w"> </span>--type<span class="o">=</span>merge<span class="w"> </span>-p<span class="w"> </span><span class="s1">'{"metadata":{"finalizers":null}}'</span>
 </code></pre></div>
-<p>If this fails with <code>failed calling webhook</code>, the webhooks are on and the operator is down. Start the operator, or first delete the configuration of the webhook, which has this name with Helm:</p>
+<p>If this fails with <code>failed calling webhook</code>, the webhooks are on and the operator is down. Start the operator, or first delete the configuration of the webhook, which has this name with Helm, unless <code>fullnameOverride</code> is set:</p>
 <div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>delete<span class="w"> </span>validatingwebhookconfiguration<span class="w"> </span>locust-operator-validating
 </code></pre></div>
-<p>The next <code>helm upgrade</code> creates it again. With OLM, the name starts with <code>vlocusttest-v2.kb.io</code> instead, and OLM soon creates it again, so remove the finalizers right after that.</p>
+<p>The next <code>helm upgrade</code> creates it again. If the certificate doesn't come from cert-manager, <a href="../helm_deploy/#webhook-configuration-optional">add its CA</a> again after that. With OLM, the name starts with <code>vlocusttest-v2.kb.io</code> instead, and OLM soon creates it again, so remove the finalizers right after that.</p>
 <p>A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too.</p>
 <h2 id="metrics-are-missing">Metrics are missing<a class="headerlink" href="#metrics-are-missing" title="Link to this section">#</a></h2>
 <p>First check whether the exporter has metrics while the test runs. Open <a href="http://localhost:9646/metrics">http://localhost:9646/metrics</a> after this command:</p>
@@ -767,7 +767,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 14:59:38 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 15:49:24 UTC">30 December 2026</span></p>
   
   
   
