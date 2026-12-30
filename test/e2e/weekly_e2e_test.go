@@ -278,6 +278,7 @@ var _ = Describe("Settings of the chart and of tests", Label(labelWeekly, "setti
 			},
 			Entry("if a Secret is missing", "e2e-no-secret", "ConfigurationError", `secret "e2e-missing" not found`),
 			Entry("if the image is missing", "e2e-no-image", "ImagePullError", "locustio/locust:does-not-exist"),
+			Entry("if the image name is malformed", "e2e-bad-image-name", "ImagePullError", "invalid reference format"),
 			Entry("if a worker needs too much memory", "e2e-out-of-memory", "CrashLoopBackOff",
 				"Container e2e-out-of-memory-worker exited with code 137 (OOMKilled, out of memory)"),
 		)

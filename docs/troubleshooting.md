@@ -92,12 +92,14 @@ kubectl describe pods -l performance-test-name=<test-name>
 ```
 
 - **`ImagePullBackOff`**: the name of the image is wrong, or the registry needs a login. See [If the image can't be pulled](how-to-guides/configuration/use-private-registry.md#troubleshoot-imagepullbackoff).
+- **`InvalidImageName`**: the name of the image has a typing error, such as a second `:`.
+- **`ErrImageNeverPull`**: the test has `imagePullPolicy: Never`, and the image isn't on the node.
 - **`FailedScheduling`**: no node has room for the pod or matches its rules. See [Choose the nodes](how-to-guides/scaling/choose-nodes.md#troubleshoot-scheduling-failures).
 - **`CreateContainerConfigError`**: a ConfigMap, a Secret or a key for an environment variable (`env.configMapRefs`, `env.secretRefs`, `env.variables`) is missing.
 - **`FailedMount`**: a ConfigMap or Secret that is mounted as files (`testFiles`, `env.secretMounts`, `volumes`) is missing.
 - **`FailedCreatePodSandBox`**: no runtime for the [RuntimeClass](how-to-guides/scaling/use-runtime-class.md) is installed on the node.
 
-The operator waits 2 minutes after the creation of the pods, then the test fails and `PodsHealthy` names the cause. With `FailedMount`, `FailedCreatePodSandBox` and `InvalidImageName`, a typing error in the name of the image, it doesn't, and the test stays `Running`.
+The operator waits 2 minutes after the creation of the pods, then the test fails and `PodsHealthy` names the cause. With `FailedMount` and `FailedCreatePodSandBox`, it doesn't, and the test stays `Running`.
 
 A missing object therefore needs a different fix in each case:
 

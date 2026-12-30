@@ -110,6 +110,8 @@ After that, these problems fail the test:
 
 - **CrashLoopBackOff:** A container exited with an error. Locust itself is never restarted. If Locust ends with an error on the master, that is the result of the test and not a pod failure.
 - **ImagePullBackOff:** The image can't be pulled.
+- **InvalidImageName:** The name of the image is malformed.
+- **ErrImageNeverPull:** The pull policy is `Never`, and the image isn't on the node.
 - **CreateContainerConfigError:** An environment variable refers to a ConfigMap, a Secret or a key that doesn't exist.
 - **Scheduling errors:** No node is available, or none has enough resources.
 
