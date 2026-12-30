@@ -146,3 +146,6 @@ jobs=$(jobs_of finished)
 [ -z "$jobs" ] || fail "The finished test has new Jobs"
 
 kubectl get locusttests
+
+step "Delete the tests of $from"
+kubectl delete locusttest finished long --timeout=1m

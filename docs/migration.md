@@ -393,7 +393,7 @@ kubectl get locusttests.v1.locust.io -A -o json \
 Check that the tests in this file have their commands, because the next step deletes them from the cluster. Then run these commands one by one:
 
 ```bash
-# 1. Delete the tests while the 2.x operator still runs, or the deletion hangs
+# 1. Delete the tests while the 2.x operator still runs, or the deletion can hang
 kubectl delete locusttests --all --all-namespaces
 
 # 2. Repeat this until it finds no Jobs

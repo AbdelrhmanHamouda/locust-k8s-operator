@@ -102,7 +102,6 @@ func ownedResources(t *testing.T, lt *locustv2.LocustTest) []client.Object {
 // testInPhase returns a LocustTest as an operator left it.
 func testInPhase(phase locustv2.Phase) *locustv2.LocustTest {
 	lt := newTestLocustTestCR("my-test", "default")
-	lt.Finalizers = []string{finalizerName}
 	lt.Status.Phase = phase
 	lt.Status.ExpectedWorkers = lt.Spec.Worker.Replicas
 	if phase == locustv2.PhaseRunning {
@@ -183,9 +182,11 @@ func TestReconcile_OldTestInCacheDoesNotCreateJobsAgain(t *testing.T) {
 // The cache still shows a test that has not started, but that test is over.
 func TestReconcile_OldTestInCacheIsOver(t *testing.T) {
 	for name, change := range map[string]func(*locustv2.LocustTest){
-		"finished":      func(lt *locustv2.LocustTest) { lt.Status.Phase = locustv2.PhaseSucceeded },
-		"replaced":      func(lt *locustv2.LocustTest) { lt.UID = "later-uid" },
-		"being deleted": func(lt *locustv2.LocustTest) { lt.DeletionTimestamp = &metav1.Time{Time: time.Now()} },
+		"finished": func(lt *locustv2.LocustTest) { lt.Status.Phase = locustv2.PhaseSucceeded },
+		"replaced": func(lt *locustv2.LocustTest) { lt.UID = "later-uid" },
+		"being deleted": func(lt *locustv2.LocustTest) {
+			lt.DeletionTimestamp, lt.Finalizers = &metav1.Time{Time: time.Now()}, []string{metav1.FinalizerDeleteDependents}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lt := testInPhase(locustv2.PhasePending)
@@ -355,21 +356,36 @@ func TestReconcile_ServiceIsCreatedAgainWithoutItsIP(t *testing.T) {
 // The cache still has the LocustTest from before its deletion, and garbage
 // collection has already removed the Jobs.
 func TestReconcile_DeletedTestDoesNotReportJobDeleted(t *testing.T) {
-	lt := testInPhase(locustv2.PhaseRunning)
-	r, recorder := newTestReconciler(lt)
-	old := &locustv2.LocustTest{}
-	require.NoError(t, r.Get(context.Background(), keyOf(lt), old))
-	require.NoError(t, r.Delete(context.Background(), lt.DeepCopy()))
-	for _, obj := range ownedResources(t, lt)[1:] {
-		r.deletedJobs.record(event.DeleteEvent{Object: obj})
-	}
-	r.Client = &laggingCache{Client: r.Client, oldTest: old}
+	for name, finalizers := range map[string][]string{
+		"gone":          nil,
+		"being deleted": {metav1.FinalizerDeleteDependents},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lt := testInPhase(locustv2.PhaseRunning)
+			lt.Finalizers = finalizers
+			r, recorder := newTestReconciler(lt)
+			old := &locustv2.LocustTest{}
+			require.NoError(t, r.Get(t.Context(), keyOf(lt), old))
+			require.NoError(t, r.Delete(t.Context(), lt.DeepCopy()))
+			for _, obj := range ownedResources(t, lt)[1:] {
+				r.deletedJobs.record(event.DeleteEvent{Object: obj})
+			}
+			r.Client = &laggingCache{Client: r.Client, oldTest: old}
 
-	current, _, err := reconcileOnce(t, r, lt)
-	require.NoError(t, err)
-	assert.False(t, current.DeletionTimestamp.IsZero())
-	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
-	assert.Empty(t, recorder.Events)
+			_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
+			require.NoError(t, err)
+			assert.Empty(t, recorder.Events)
+			current := &locustv2.LocustTest{}
+			err = r.APIReader.Get(t.Context(), keyOf(lt), current)
+			if finalizers == nil {
+				assert.True(t, apierrors.IsNotFound(err))
+				return
+			}
+			require.NoError(t, err)
+			assert.False(t, current.DeletionTimestamp.IsZero())
+			assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+		})
+	}
 }
 
 func TestReplacedPredicate(t *testing.T) {

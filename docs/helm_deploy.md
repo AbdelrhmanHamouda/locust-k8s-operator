@@ -125,7 +125,7 @@ helm upgrade locust-operator locust-k8s-operator/locust-k8s-operator \
 !!! danger "This also deletes every LocustTest in the cluster"
     The CRD is part of the chart. Uninstalling it deletes all tests in all namespaces, together with their Jobs, pods and logs.
 
-Save what is still needed, then delete the tests while the operator still runs. Otherwise the deletion can hang, because nothing is left to remove the operator's finalizer.
+Save what is still needed, then delete the tests while the operator still runs. Without it, the deletion of tests that were created with 2.4.0 or older [hangs](troubleshooting.md#deleting-hangs).
 
 ```bash
 kubectl delete locusttests --all --all-namespaces

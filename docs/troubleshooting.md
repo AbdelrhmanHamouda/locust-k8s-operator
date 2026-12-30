@@ -210,7 +210,7 @@ If a Job is deleted before it has finished, the test becomes `Failed` with the r
 
 ## Deleting a test hangs { #deleting-hangs }
 
-The operator has to remove a finalizer from each test before Kubernetes can delete it. If it isn't running or no longer handles the namespace, nothing does that. This command shows the finalizer:
+Tests that were created with 2.4.0 or older have a finalizer. The operator has to remove it before Kubernetes can delete such a test. If it isn't running or no longer handles the namespace, nothing does that. This command shows the finalizer:
 
 ```bash
 kubectl get locusttest <test-name> -o jsonpath='{.metadata.finalizers}'
@@ -219,7 +219,7 @@ kubectl get locusttest <test-name> -o jsonpath='{.metadata.finalizers}'
 - **`locust.io/cleanup`**: start the operator again. If it was [limited to its own namespace](security.md#namespace-scoped-vs-cluster-scoped), set `k8s.clusterRole.enabled` back to `true`.
 - **`locusttests.locust.io/finalizer`**: the test comes from the 1.x operator, and version 2 never removes this one. The conversion webhook has to be on to change such a test.
 
-If the operator won't come back, or for a test of the 1.x operator, remove the finalizer by hand. A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too:
+If the operator can't do that, or for a test of the 1.x operator, remove the finalizer by hand. A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too:
 
 ```bash
 kubectl patch locusttest <test-name> --type=merge -p '{"metadata":{"finalizers":null}}'

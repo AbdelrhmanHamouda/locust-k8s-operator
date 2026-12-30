@@ -100,7 +100,7 @@ rules:
 |----------|-------|---------|
 | `locusttests` | get, list, watch, update, patch | Find the tests and work on them |
 | `locusttests/status` | get, update, patch | Report the state of a test |
-| `locusttests/finalizers` | update | Manage the deletion of a test |
+| `locusttests/finalizers` | update | Make the test the owner of its Jobs and its Service. Only some clusters, such as OpenShift, ask for it |
 | `services` | get, list, watch, create | The Service of the master, to which the workers connect |
 | `pods` | get, list, watch | Report problems with the pods |
 | `events` | create, patch | Report changes and errors |
@@ -129,13 +129,7 @@ k8s:
 This limits the operator, not the installation. The chart installs the CRD in both modes, and a CRD is cluster-scoped. Whoever installs the chart therefore needs cluster-wide rights, and the CRD can belong to only one Helm release per cluster.
 
 !!! warning "Before switching from `true` to `false`"
-    Delete the LocustTests in all other namespaces while the operator still manages them, because afterwards nothing removes their finalizer `locust.io/cleanup`: deleting such a test hangs, and its Jobs can keep running.
-
-If the switch has already happened, set `k8s.clusterRole.enabled` back to `true`, and the operator finishes the deletions. Or delete the test and then remove its finalizer by hand:
-
-```bash
-kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'
-```
+    Wait for the LocustTests in all other namespaces, or delete them, because afterwards the operator doesn't report their results. The deletion of tests that were created with 2.4.0 or older then also [hangs](troubleshooting.md#deleting-hangs), and their Jobs can keep running.
 
 ## Find mistakes with the webhook { #admission-webhook-defense-in-depth }
 

@@ -155,7 +155,7 @@ If the operator comes from a permanent catalogue, don't run this command, becaus
 !!! danger "This deletes every LocustTest in the cluster"
     The tests go together with their Jobs, pods and logs. Save what is still needed first.
 
-1. Delete the tests while the operator still runs, because it has to remove its finalizer from them:
+1. Delete the tests while the operator still runs. Without it, the deletion of tests that were created with 2.4.0 or older [hangs](troubleshooting.md#deleting-hangs):
 
     ```bash
     kubectl delete locusttests --all --all-namespaces
