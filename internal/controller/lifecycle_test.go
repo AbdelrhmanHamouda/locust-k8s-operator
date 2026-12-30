@@ -375,52 +375,15 @@ func TestReconcile_ServiceIsCreatedAgain(t *testing.T) {
 	r, recorder := newTestReconciler(append(ownedResources(t, lt)[1:], lt)...)
 	before := jobUIDsByName(t, r)
 
-	// Whether the test still exists must be known first
-	working, lost := r.APIReader, errors.New("connection lost")
-	broken := &getErrorForTypeClient{Client: r.Client, failOn: &locustv2.LocustTest{}, err: lost}
-	r.APIReader = broken
-	_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
-	require.ErrorIs(t, err, lost)
-	service := &corev1.Service{}
-	require.True(t, apierrors.IsNotFound(r.Get(t.Context(), types.NamespacedName{Namespace: "default", Name: "my-test-master"}, service)))
-
-	r.APIReader = working
 	current, _, err := reconcileOnce(t, r, lt)
 	require.NoError(t, err)
 	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
 	assert.Equal(t, before, jobUIDsByName(t, r))
+	service := &corev1.Service{}
 	require.NoError(t, r.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "my-test-master"}, service))
 	assert.True(t, metav1.IsControlledBy(service, lt))
 	assert.Contains(t, collectEvents(recorder),
 		"Warning ResourceDeleted Service my-test-master was deleted and has been created again")
-
-	r.APIReader = broken // with the Service, nothing has to be asked
-	_, err = r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
-	require.NoError(t, err)
-}
-
-// The cache still has a deleted test, but no longer its Service.
-func TestReconcile_ServiceOfDeletedTestIsNotCreatedAgain(t *testing.T) {
-	for name, change := range map[string]func(*locustv2.LocustTest){
-		"gone":          nil,
-		"replaced":      func(lt *locustv2.LocustTest) { lt.UID = "later-uid" },
-		"being deleted": deletedWith(metav1.FinalizerDeleteDependents),
-	} {
-		t.Run(name, func(t *testing.T) {
-			lt := testInPhase(locustv2.PhaseRunning)
-			r, recorder := newTestReconciler(append(storedTest(locustv2.PhaseRunning, change), ownedResources(t, lt)[1:]...)...)
-			lt.ResourceVersion = "1"
-			r.Client = &laggingCache{Client: r.Client, oldTest: lt}
-
-			_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
-			if name == "replaced" {
-				require.ErrorContains(t, err, "was replaced by a new one")
-			} else {
-				require.NoError(t, err)
-			}
-			assertNoServiceOrEvent(t, r, recorder)
-		})
-	}
 }
 
 // Operators before 2.4 neither labelled the master pod with the UID of the test nor

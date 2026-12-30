@@ -238,8 +238,7 @@ func invalidTest(reason string, err error) *problem {
 // ensureMasterService creates the master Service unless the test has one, and returns
 // it. The only state of the Service is its cluster IP, which the workers know. So it is
 // also created again when it was deleted, if possible with the same IP. The test is
-// then already running, and no problem with the Service can fail it. If the test was
-// deleted too, nothing is created and nil is returned.
+// then already running, and no problem with the Service can fail it.
 func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locustv2.LocustTest, desired *corev1.Service, recreate bool) (*corev1.Service, *problem, error) {
 	existing := &corev1.Service{}
 	err := r.Get(ctx, client.ObjectKeyFromObject(desired), existing)
@@ -248,18 +247,6 @@ func (r *LocustTestReconciler) ensureMasterService(ctx context.Context, lt *locu
 	}
 	if err == nil && metav1.IsControlledBy(existing, lt) {
 		return existing, nil, nil
-	}
-
-	if recreate {
-		// The deletion of the Service can be seen before that of its test
-		current := &locustv2.LocustTest{}
-		err = r.APIReader.Get(ctx, client.ObjectKeyFromObject(lt), current)
-		if client.IgnoreNotFound(err) != nil {
-			return nil, createFailed(kindService, desired.Name, err), fmt.Errorf("failed to get LocustTest %s: %w", lt.Name, err)
-		}
-		if err != nil || current.UID != lt.UID || !current.DeletionTimestamp.IsZero() {
-			return nil, nil, nil
-		}
 	}
 
 	service, blocked, err := createOwned(ctx, r, lt, kindService, desired, &corev1.Service{})
