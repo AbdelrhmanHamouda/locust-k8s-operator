@@ -468,7 +468,7 @@ helm<span class="w"> </span>upgrade<span class="w"> </span>locust-operator<span 
 <p class="admonition-title">This also deletes every LocustTest in the cluster</p>
 <p>The CRD is part of the chart. Uninstalling it deletes all tests in all namespaces, together with their Jobs, pods and logs.</p>
 </div>
-<p>Save what is still needed, then delete the tests while the operator still runs. Without it, the deletion of tests that were created with 2.4.0 or older <a href="../troubleshooting/#deleting-hangs">hangs</a>.</p>
+<p>Save what is still needed, then delete the tests while the operator still runs. Without it, the deletion of tests that 2.4.0 or older has handled <a href="../troubleshooting/#deleting-hangs">hangs</a>.</p>
 <div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>delete<span class="w"> </span>locusttests<span class="w"> </span>--all<span class="w"> </span>--all-namespaces
 helm<span class="w"> </span>uninstall<span class="w"> </span>locust-operator<span class="w"> </span>--namespace<span class="w"> </span>locust-system
 </code></pre></div>
@@ -478,7 +478,7 @@ helm<span class="w"> </span>uninstall<span class="w"> </span>locust-operator<spa
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 13:47:42 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 14:59:38 UTC">30 December 2026</span></p>
   
   
   

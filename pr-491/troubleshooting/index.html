@@ -695,16 +695,22 @@ kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> <
 <p>The operator starts the load of a test once. A second run could surprise the target, and its results would be mixed with those of the first.</p>
 <p>If a Job is deleted before it has finished, the test becomes <code>Failed</code> with the reason <a href="../reference/status/#JobDeleted"><code>JobDeleted</code></a>. If the operator doesn't know how the Job ended, for example because its TTL expired while the operator was down, the reason is <a href="../reference/status/#ResultUnknown"><code>ResultUnknown</code></a>. To run the test again, delete the LocustTest and create it again.</p>
 <h2 id="deleting-hangs">Deleting a test hangs<a class="headerlink" href="#deleting-hangs" title="Link to this section">#</a></h2>
-<p>Tests that were created with 2.4.0 or older have a finalizer. The operator has to remove it before Kubernetes can delete such a test. If it isn't running or no longer handles the namespace, nothing does that. This command shows the finalizer:</p>
-<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class="w"> </span>&lt;test-name&gt;<span class="w"> </span>-o<span class="w"> </span><span class="nv">jsonpath</span><span class="o">=</span><span class="s1">'{.metadata.finalizers}'</span>
+<p>Kubernetes keeps a test until all its finalizers are removed. This command shows them:</p>
+<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class="w"> </span>&lt;test-name&gt;<span class="w"> </span>-n<span class="w"> </span>&lt;namespace&gt;<span class="w"> </span>-o<span class="w"> </span><span class="nv">jsonpath</span><span class="o">=</span><span class="s1">'{.metadata.finalizers}'</span>
 </code></pre></div>
 <ul>
-<li><strong><code>locust.io/cleanup</code></strong>: start the operator again. If it was <a href="../security/#namespace-scoped-vs-cluster-scoped">limited to its own namespace</a>, set <code>k8s.clusterRole.enabled</code> back to <code>true</code>.</li>
+<li><strong><code>locust.io/cleanup</code></strong>: tests that 2.4.0 or older has handled have this one, and the operator has to remove it. Start the operator again. If it was <a href="../security/#namespace-scoped-vs-cluster-scoped">limited to its own namespace</a>, set <code>k8s.clusterRole.enabled</code> back to <code>true</code>.</li>
+<li><strong><code>foregroundDeletion</code></strong>: Kubernetes removes this one itself after the Jobs and the Service are gone, but with the <a href="../how_does_it_work/#validation-webhooks">webhooks</a> on, it can't while the operator is down. Start the operator again. Kubernetes can then take up to 17 minutes to retry.</li>
 <li><strong><code>locusttests.locust.io/finalizer</code></strong>: the test comes from the 1.x operator, and version 2 never removes this one. The conversion webhook has to be on to change such a test.</li>
 </ul>
-<p>If the operator can't do that, or for a test of the 1.x operator, remove the finalizer by hand. A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too:</p>
-<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>patch<span class="w"> </span>locusttest<span class="w"> </span>&lt;test-name&gt;<span class="w"> </span>--type<span class="o">=</span>merge<span class="w"> </span>-p<span class="w"> </span><span class="s1">'{"metadata":{"finalizers":null}}'</span>
+<p>If the operator won't come back, the wait is too long, or the test comes from the 1.x operator, remove the finalizers by hand:</p>
+<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>patch<span class="w"> </span>locusttest<span class="w"> </span>&lt;test-name&gt;<span class="w"> </span>-n<span class="w"> </span>&lt;namespace&gt;<span class="w"> </span>--type<span class="o">=</span>merge<span class="w"> </span>-p<span class="w"> </span><span class="s1">'{"metadata":{"finalizers":null}}'</span>
 </code></pre></div>
+<p>If this fails with <code>failed calling webhook</code>, the webhooks are on and the operator is down. Start the operator, or first delete the configuration of the webhook, which has this name with Helm:</p>
+<div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>delete<span class="w"> </span>validatingwebhookconfiguration<span class="w"> </span>locust-operator-validating
+</code></pre></div>
+<p>The next <code>helm upgrade</code> creates it again. With OLM, the name starts with <code>vlocusttest-v2.kb.io</code> instead, and OLM soon creates it again, so remove the finalizers right after that.</p>
+<p>A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too.</p>
 <h2 id="metrics-are-missing">Metrics are missing<a class="headerlink" href="#metrics-are-missing" title="Link to this section">#</a></h2>
 <p>First check whether the exporter has metrics while the test runs. Open <a href="http://localhost:9646/metrics">http://localhost:9646/metrics</a> after this command:</p>
 <div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>port-forward<span class="w"> </span>job/&lt;test-name&gt;-master<span class="w"> </span><span class="m">9646</span>:9646
@@ -761,7 +767,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 13:47:42 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 14:59:38 UTC">30 December 2026</span></p>
   
   
   

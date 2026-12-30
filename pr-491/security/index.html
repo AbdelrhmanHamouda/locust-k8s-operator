@@ -635,7 +635,7 @@
 <p>This limits the operator, not the installation. The chart installs the CRD in both modes, and a CRD is cluster-scoped. Whoever installs the chart therefore needs cluster-wide rights, and the CRD can belong to only one Helm release per cluster.</p>
 <div class="admonition warning">
 <p class="admonition-title">Before switching from <code>true</code> to <code>false</code></p>
-<p>Wait for the LocustTests in all other namespaces, or delete them, because afterwards the operator doesn't report their results. The deletion of tests that were created with 2.4.0 or older then also <a href="../troubleshooting/#deleting-hangs">hangs</a>, and their Jobs can keep running.</p>
+<p>In all other namespaces, wait for the running LocustTests to finish, because the operator doesn't report their results after the switch. Then delete all tests that 2.4.0 or older has handled, because their deletion <a href="../troubleshooting/#deleting-hangs">hangs</a> afterwards.</p>
 </div>
 <h2 id="admission-webhook-defense-in-depth">Find mistakes with the webhook<a class="headerlink" href="#admission-webhook-defense-in-depth" title="Link to this section">#</a></h2>
 <p>The admission webhook refuses LocustTests with mistakes that would otherwise only show when the test runs. See <a href="../how_does_it_work/#validation-webhooks">what it checks</a>.</p>
@@ -793,7 +793,7 @@ gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 13:47:42 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 14:59:38 UTC">30 December 2026</span></p>
   
   
   

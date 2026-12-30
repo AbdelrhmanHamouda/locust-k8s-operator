@@ -130,7 +130,7 @@ This limits the operator, not the installation. The chart installs the CRD in bo
 >
 > **Before switching from `true` to `false`**
 >
-> Wait for the LocustTests in all other namespaces, or delete them, because afterwards the operator doesn't report their results. The deletion of tests that were created with 2.4.0 or older then also [hangs](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/troubleshooting/index.md#deleting-hangs>), and their Jobs can keep running.
+> In all other namespaces, wait for the running LocustTests to finish, because the operator doesn't report their results after the switch. Then delete all tests that 2.4.0 or older has handled, because their deletion [hangs](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/troubleshooting/index.md#deleting-hangs>) afterwards.
 
 ## Find mistakes with the webhook
 

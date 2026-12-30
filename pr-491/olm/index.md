@@ -153,7 +153,7 @@ If the operator comes from a permanent catalogue, don't run this command, becaus
 >
 > The tests go together with their Jobs, pods and logs. Save what is still needed first.
 
-1. Delete the tests while the operator still runs. Without it, the deletion of tests that were created with 2.4.0 or older [hangs](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/troubleshooting/index.md#deleting-hangs>):
+1. Delete the tests while the operator still runs. Without it, the deletion of tests that 2.4.0 or older has handled [hangs](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/troubleshooting/index.md#deleting-hangs>):
 
    ```bash
    kubectl delete locusttests --all --all-namespaces
