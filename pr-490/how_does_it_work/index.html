@@ -614,12 +614,12 @@
 <p>The chart, the OLM bundle and the manifests in <code>config/</code> set the flag <code>--leader-elect</code>. If the operator is started in another way, set it before running more than one replica, or they work against each other.</p>
 <h2 id="inside-the-operator">Inside the operator<a class="headerlink" href="#inside-the-operator" title="Link to this section">#</a></h2>
 <p>The operator is written in Go with <a href="https://github.com/kubernetes-sigs/controller-runtime">controller-runtime</a>. It looks at a test again when the <code>LocustTest</code> is created, changed or deleted, when one of its Jobs completes or fails, and when a container exits or a pod can't be scheduled or started. The pods belong to the Jobs and not to the <code>LocustTest</code>, so the operator finds the test of a pod by the label <code>performance-test-name</code>.</p>
-<p>Any number of tests can run at the same time. The operator works on up to 10 of them at once, so a slow answer of the API server in one namespace doesn't hold up the tests in others, unless 10 tests wait for it. In one namespace, it creates the resources of one test after the other, so that two tests created together don't each get half of what a quota allows.</p>
+<p>Any number of tests can run at the same time. The operator works on up to 10 of them at once, so a slow answer of the API server in one namespace doesn't hold up the tests in others, unless 10 tests wait for it. In one namespace, it creates the resources of one test after the other, so that two tests created together don't each get half of what a quota allows. A quota over several namespaces, such as a <code>ClusterResourceQuota</code> of OpenShift, can still be split like that. Both tests then stay <code>Pending</code> until one is deleted or the quota grows.</p>
 <p>Two events for a test can follow each other so quickly that the operator still has an old copy of it. If the API server refuses the new status for that reason, the operator reads the stored test again and derives the status from it, so a finished test stays finished.</p>
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 15:17:10 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 16:13:30 UTC">30 December 2026</span></p>
   
   
   

@@ -583,13 +583,14 @@
 <div id="status-not-updating"></div>
 
 <h2 id="no-status">The test has no status<a class="headerlink" href="#no-status" title="Link to this section">#</a></h2>
-<p>No operator has handled the test. Check whether it runs, and what it logs:</p>
+<p>No operator has handled the test yet. Check whether it runs, and what it logs:</p>
 <div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>get<span class="w"> </span>pods<span class="w"> </span>-A<span class="w"> </span>-l<span class="w"> </span>app.kubernetes.io/name<span class="o">=</span>locust-k8s-operator
 kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </span>locust-system<span class="w"> </span>-l<span class="w"> </span>app.kubernetes.io/name<span class="o">=</span>locust-k8s-operator
 </code></pre></div>
 <ul>
 <li><strong>There are no pods, or they aren't ready.</strong> See <a href="#operator-does-not-start">The operator doesn't start</a>.</li>
 <li><strong>The operator only watches its own namespace.</strong> With <a href="../security/#namespace-scoped-vs-cluster-scoped"><code>k8s.clusterRole.enabled: false</code></a> it ignores tests in others.</li>
+<li><strong>Other tests are starting.</strong> In a namespace, the operator creates the resources of one test after the other, and it works on at most 10 tests at once. A slow admission webhook therefore delays the next ones.</li>
 <li>
 <p><strong>The operator may not write the status.</strong> This only happens if its permissions were granted by hand. The command prints <code>yes</code> if they are right:</p>
 <div class="language-bash highlight"><pre><span></span><code>kubectl<span class="w"> </span>auth<span class="w"> </span>can-i<span class="w"> </span>update<span class="w"> </span>locusttests<span class="w"> </span>--subresource<span class="o">=</span>status<span class="w"> </span>-n<span class="w"> </span>locust-system<span class="w"> </span><span class="se">\</span>
@@ -761,7 +762,7 @@ kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:25:47 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 16:48:53 UTC">30 December 2026</span></p>
   
   
   
