@@ -305,13 +305,16 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 	})
 
 	// The last one, because the other tests need the operator
-	It("should finish a test after the operator was gone", func() {
-		const name = "e2e-operator-gone"
+	It("should finish one test and delete another while the operator is gone", func() {
+		const name, deleted = "e2e-operator-gone", "e2e-deleted"
 		_, err := kubectl("apply", "-n", testNamespace, "-f", testdata+"locusttest-operator-gone.yaml")
 		Expect(err).NotTo(HaveOccurred())
 		waitForLoad(name)
 		jobs := jobFields(name, "{.items[*].metadata.uid}")
 		Expect(strings.Fields(jobs)).To(HaveLen(2))
+		// Then both Jobs exist and no workers wait, so the load starts without the operator
+		Eventually(func() string { return testField(deleted, ".status.phase") }, time.Minute, time.Second).
+			Should(Equal("Running"))
 
 		By("deleting the leader")
 		old := leader()
@@ -326,9 +329,9 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 			return kubectl("get", "pods", "-n", operatorNamespace, "-o", "name")
 		}, time.Minute, time.Second).Should(BeEmpty(), "the operator still runs")
 
-		By("deleting another test without the operator")
-		const deleted = "e2e-requests-fail" // its Jobs and pods are still there
-		Expect(strings.Fields(jobFields(deleted, "{.items[*].metadata.uid}"))).To(HaveLen(2))
+		By("deleting a running test without the operator")
+		waitForLoad(deleted)
+		Expect(jobFields(deleted, "{.items[*].status.active}")).To(Equal("1 1"), "the load has already stopped")
 		_, err = kubectl("delete", "locusttest", deleted, "-n", testNamespace, "--timeout=1m")
 		Expect(err).NotTo(HaveOccurred())
 		expectResourcesGone(deleted)
@@ -567,7 +570,8 @@ func expectJobsGone(names ...string) {
 	Consistently(jobs, 12*time.Second, time.Second).Should(BeEmpty(), "a Job was created again")
 }
 
-// expectResourcesGone waits until the Jobs, the Service and the pods of a deleted test are gone.
+// expectResourcesGone waits until the Jobs, the Service and the pods of a deleted test are
+// gone. Pods that still run can need their grace period of 30 seconds.
 func expectResourcesGone(name string) {
 	GinkgoHelper()
 	Eventually(func(g Gomega) {
@@ -578,7 +582,7 @@ func expectResourcesGone(name string) {
 			g.Expect(kubectl(append([]string{"get", "-n", testNamespace, "--ignore-not-found", "-o", "name"},
 				args...)...)).To(BeEmpty())
 		}
-	}, time.Minute, time.Second).Should(Succeed(), "the resources of the deleted test are still there")
+	}, 2*time.Minute, time.Second).Should(Succeed(), "the resources of the deleted test are still there")
 }
 
 // jobFields returns a field of both Jobs of a test.

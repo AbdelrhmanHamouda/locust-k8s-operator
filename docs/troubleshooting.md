@@ -210,20 +210,31 @@ If a Job is deleted before it has finished, the test becomes `Failed` with the r
 
 ## Deleting a test hangs { #deleting-hangs }
 
-Tests that were created with 2.4.0 or older have a finalizer. The operator has to remove it before Kubernetes can delete such a test. If it isn't running or no longer handles the namespace, nothing does that. This command shows the finalizer:
+Kubernetes keeps a test until all its finalizers are removed. This command shows them:
 
 ```bash
-kubectl get locusttest <test-name> -o jsonpath='{.metadata.finalizers}'
+kubectl get locusttest <test-name> -n <namespace> -o jsonpath='{.metadata.finalizers}'
 ```
 
-- **`locust.io/cleanup`**: start the operator again. If it was [limited to its own namespace](security.md#namespace-scoped-vs-cluster-scoped), set `k8s.clusterRole.enabled` back to `true`.
+- **`locust.io/cleanup`**: tests that 2.4.0 or older has handled have this one, and the operator has to remove it. Start the operator again. If it was [limited to its own namespace](security.md#namespace-scoped-vs-cluster-scoped), set `k8s.clusterRole.enabled` back to `true`.
+- **`foregroundDeletion`**: Kubernetes removes this one itself after the Jobs and the Service are gone, but with the [webhooks](how_does_it_work.md#validation-webhooks) on, it can't while the operator is down. Start the operator again. Kubernetes can then take up to 17 minutes to retry.
 - **`locusttests.locust.io/finalizer`**: the test comes from the 1.x operator, and version 2 never removes this one. The conversion webhook has to be on to change such a test.
 
-If the operator can't do that, or for a test of the 1.x operator, remove the finalizer by hand. A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too:
+If the operator won't come back, the wait is too long, or the test comes from the 1.x operator, remove the finalizers by hand:
 
 ```bash
-kubectl patch locusttest <test-name> --type=merge -p '{"metadata":{"finalizers":null}}'
+kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'
 ```
+
+If this fails with `failed calling webhook`, the webhooks are on and the operator is down. Start the operator, or first delete the configuration of the webhook, which has this name with Helm:
+
+```bash
+kubectl delete validatingwebhookconfiguration locust-operator-validating
+```
+
+The next `helm upgrade` creates it again. With OLM, the name starts with `vlocusttest-v2.kb.io` instead, and OLM soon creates it again, so remove the finalizers right after that.
+
+A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too.
 
 ## Metrics are missing { #metrics-are-missing }
 

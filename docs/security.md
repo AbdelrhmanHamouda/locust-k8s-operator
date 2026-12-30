@@ -129,7 +129,7 @@ k8s:
 This limits the operator, not the installation. The chart installs the CRD in both modes, and a CRD is cluster-scoped. Whoever installs the chart therefore needs cluster-wide rights, and the CRD can belong to only one Helm release per cluster.
 
 !!! warning "Before switching from `true` to `false`"
-    Wait for the LocustTests in all other namespaces, or delete them, because afterwards the operator doesn't report their results. The deletion of tests that were created with 2.4.0 or older then also [hangs](troubleshooting.md#deleting-hangs), and their Jobs can keep running.
+    In all other namespaces, wait for the running LocustTests to finish, because the operator doesn't report their results after the switch. Then delete all tests that 2.4.0 or older has handled, because their deletion [hangs](troubleshooting.md#deleting-hangs) afterwards.
 
 ## Find mistakes with the webhook { #admission-webhook-defense-in-depth }
 

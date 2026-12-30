@@ -148,4 +148,7 @@ jobs=$(jobs_of finished)
 kubectl get locusttests
 
 step "Delete the tests of $from"
+# Releases up to 2.4.0 add this finalizer, and it must not block the deletion. $from can be
+# a later one, which doesn't add it.
+kubectl patch locusttest long --type=merge -p '{"metadata":{"finalizers":["locust.io/cleanup"]}}'
 kubectl delete locusttest finished long --timeout=1m
