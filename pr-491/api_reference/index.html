@@ -1301,7 +1301,7 @@
 <h3 id="metadata.name"><code>metadata.name</code><a class="headerlink" href="#metadata.name" title="Link to this section">#</a></h3>
 <p>String. Required. At most 56 characters.</p>
 <p>The Jobs, the pods and the Service of the test start with this name. The limit leaves room for <code>-worker</code>, because Kubernetes allows 63 characters.</p>
-<p>Start the name with a letter. Older versions of Kubernetes refuse a Service whose name starts with a digit, and the test then fails with <a href="../reference/status/#ResourceInvalid"><code>ResourceInvalid</code></a>.</p>
+<p>Start the name with a letter. Kubernetes up to 1.35 refuses a Service whose name starts with a digit, and the test then fails with <a href="../reference/status/#ResourceInvalid"><code>ResourceInvalid</code></a>.</p>
 <p>With <code>kubectl create</code>, <code>metadata.generateName</code> works instead. Kubernetes adds five characters to it, so at most 51 are allowed.</p>
 <p>Dots become dashes in these names, so <code>team.api</code> and <code>team-api</code> can't exist in the same namespace at the same time. The second one fails with <a href="../reference/status/#NameConflict"><code>NameConflict</code></a>.</p>
 <h3 id="spec.image"><code>spec.image</code><a class="headerlink" href="#spec.image" title="Link to this section">#</a></h3>
@@ -1572,7 +1572,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 12:18:52 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 31, 2026 09:46:41 UTC">31 December 2026</span></p>
   
   
   

@@ -310,6 +310,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#autoscaler" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Clusters with an autoscaler
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#noexecute-effect" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -381,7 +392,7 @@
   
     <details class="contents">
       <summary>On this page</summary>
-      <ul><li><a href="#node-selector">Node selector</a></li><li><a href="#node-affinity">Node affinity</a></li><li><a href="#tolerations">Tolerations</a></li><li><a href="#example-dedicated-node-pool">A pool reserved for load tests</a></li><li><a href="#example-spot-instances">Spot instances</a></li><li><a href="#noexecute-effect">Nodes under maintenance</a></li><li><a href="#verify-node-placement">Check where the pods run</a></li><li><a href="#troubleshoot-scheduling-failures">If pods stay <code>Pending</code></a></li></ul>
+      <ul><li><a href="#node-selector">Node selector</a></li><li><a href="#node-affinity">Node affinity</a></li><li><a href="#tolerations">Tolerations</a></li><li><a href="#example-dedicated-node-pool">A pool reserved for load tests</a></li><li><a href="#example-spot-instances">Spot instances</a></li><li><a href="#autoscaler">Clusters with an autoscaler</a></li><li><a href="#noexecute-effect">Nodes under maintenance</a></li><li><a href="#verify-node-placement">Check where the pods run</a></li><li><a href="#troubleshoot-scheduling-failures">If pods stay <code>Pending</code></a></li></ul>
     </details>
   
 
@@ -568,6 +579,19 @@ kubectl<span class="w"> </span>label<span class="w"> </span>nodes<span class="w"
 <span class="w">        </span><span class="nt">effect</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">NoSchedule</span>
 </code></pre></div>
 <p>They only have an effect if the spot nodes have these taints. EKS doesn't add one by default, so configure it on the node group.</p>
+<h2 id="autoscaler">Clusters with an autoscaler<a class="headerlink" href="#autoscaler" title="Link to this section">#</a></h2>
+<p>An autoscaler can evict the pods of a test to remove a node that isn't full. If it was the master pod, the test fails with <a href="../../../reference/status/#MasterDisrupted"><code>MasterDisrupted</code></a>. Without a worker pod, it fails with <a href="../../../reference/status/#TestFailed"><code>TestFailed</code></a>, or goes on with less load than planned. These annotations prevent it:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">master</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">annotations</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">cluster-autoscaler.kubernetes.io/safe-to-evict</span><span class="p">:</span><span class="w"> </span><span class="s">"false"</span><span class="w">  </span><span class="c1"># Cluster Autoscaler and GKE</span>
+<span class="w">      </span><span class="nt">karpenter.sh/do-not-disrupt</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span><span class="w">                      </span><span class="c1"># Karpenter</span>
+<span class="w">  </span><span class="nt">worker</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">annotations</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">cluster-autoscaler.kubernetes.io/safe-to-evict</span><span class="p">:</span><span class="w"> </span><span class="s">"false"</span>
+<span class="w">      </span><span class="nt">karpenter.sh/do-not-disrupt</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span>
+</code></pre></div>
+<p>The node then stays until the pods have ended. The annotations don't protect against the loss of a spot instance. <a href="https://karpenter.sh/docs/concepts/disruption/#pod-level-controls">Karpenter</a> and <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods#limitations">GKE Autopilot</a> have more exceptions.</p>
 <h2 id="noexecute-effect">Nodes under maintenance<a class="headerlink" href="#noexecute-effect" title="Link to this section">#</a></h2>
 <p><code>NoExecute</code> also evicts pods that already run on the node, for example before maintenance. With <code>tolerationSeconds</code>, a pod may stay for a while:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
@@ -624,7 +648,7 @@ kubectl<span class="w"> </span>get<span class="w"> </span>pod<span class="w"> </
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:25:47 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 31, 2026 09:46:41 UTC">31 December 2026</span></p>
   
   
   

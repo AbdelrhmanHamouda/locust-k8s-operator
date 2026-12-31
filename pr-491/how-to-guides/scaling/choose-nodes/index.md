@@ -192,6 +192,24 @@ spec:
 
 They only have an effect if the spot nodes have these taints. EKS doesn't add one by default, so configure it on the node group.
 
+## Clusters with an autoscaler
+
+An autoscaler can evict the pods of a test to remove a node that isn't full. If it was the master pod, the test fails with [`MasterDisrupted`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md#MasterDisrupted>). Without a worker pod, it fails with [`TestFailed`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md#TestFailed>), or goes on with less load than planned. These annotations prevent it:
+
+```yaml
+spec:
+  master:
+    annotations:
+      cluster-autoscaler.kubernetes.io/safe-to-evict: "false"  # Cluster Autoscaler and GKE
+      karpenter.sh/do-not-disrupt: "true"                      # Karpenter
+  worker:
+    annotations:
+      cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      karpenter.sh/do-not-disrupt: "true"
+```
+
+The node then stays until the pods have ended. The annotations don't protect against the loss of a spot instance. [Karpenter](<https://karpenter.sh/docs/concepts/disruption/#pod-level-controls>) and [GKE Autopilot](<https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods#limitations>) have more exceptions.
+
 ## Nodes under maintenance
 
 `NoExecute` also evicts pods that already run on the node, for example before maintenance. With `tolerationSeconds`, a pod may stay for a while:

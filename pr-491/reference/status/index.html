@@ -1134,12 +1134,14 @@
 <p>The message has the reason of the pod, or of its <code>DisruptionTarget</code> condition:</p>
 <ul>
 <li><code>Test failed. The pod failed with reason OutOfcpu: ...</code>: Kubernetes refused or ended the master pod, and there is no exit code.</li>
-<li><code>Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...</code>: the master pod was evicted or preempted, or its node was drained, while Locust ran.</li>
+<li><code>Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...</code>: the master pod was evicted or preempted, or its node was drained, while Locust ran. If that was an autoscaler, <a href="../../how-to-guides/scaling/choose-nodes/#autoscaler">annotations</a> prevent it.</li>
 <li><code>... The pod was deleted before Locust ended</code>: somebody deleted the master pod.</li>
 </ul>
 <p>If a node is lost, the test fails 1 minute after the grace period of the pod. Kubernetes only deletes such a pod after 5 minutes by default.</p>
 <h3 id="ImagePullError"><code>ImagePullError</code><a class="headerlink" href="#ImagePullError" title="Link to this section">#</a></h3>
-<p><code>PodsHealthy</code> is <code>False</code>. A pod can't pull its image. Check the name in <a href="../../api_reference/#spec.image"><code>spec.image</code></a>, and the <a href="../../how-to-guides/configuration/use-private-registry/">login for a private registry</a>.</p>
+<p><code>PodsHealthy</code> is <code>False</code>. A pod can't get its image. Check the name in <a href="../../api_reference/#spec.image"><code>spec.image</code></a>, and the <a href="../../how-to-guides/configuration/use-private-registry/">login for a private registry</a>.</p>
+<p>With the <a href="../../api_reference/#spec.imagePullPolicy">pull policy</a> <code>Never</code>, the image has to be on the node before the test is created.</p>
+<p>Delete the failed test before you add the image or the login, or its pods still start and send load.</p>
 <h3 id="ConfigurationError"><code>ConfigurationError</code><a class="headerlink" href="#ConfigurationError" title="Link to this section">#</a></h3>
 <p><code>PodsHealthy</code> is <code>False</code>. A ConfigMap, a Secret or a key for an environment variable doesn't exist. The message names it. Delete the LocustTest, create what is missing, then create the LocustTest again. See <a href="../../troubleshooting/#configmap-not-found-error">why in this order</a>.</p>
 <h3 id="SchedulingError"><code>SchedulingError</code><a class="headerlink" href="#SchedulingError" title="Link to this section">#</a></h3>
@@ -1287,7 +1289,7 @@ kubectl<span class="w"> </span>get<span class="w"> </span>locusttest<span class=
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 30, 2026 13:47:42 UTC">30 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 31, 2026 09:46:41 UTC">31 December 2026</span></p>
   
   
   

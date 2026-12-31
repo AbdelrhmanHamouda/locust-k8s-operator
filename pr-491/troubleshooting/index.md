@@ -82,17 +82,19 @@ kubectl describe pods -l performance-test-name=<test-name>
 ```
 
 - **`ImagePullBackOff`**: the name of the image is wrong, or the registry needs a login. See [If the image can't be pulled](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/use-private-registry/index.md#troubleshoot-imagepullbackoff>).
+- **`InvalidImageName`**: the name of the image has a typing error, such as a second `:`.
+- **`ErrImageNeverPull`**: the pull policy is `Never`, and the image isn't on the node.
 - **`FailedScheduling`**: no node has room for the pod or matches its rules. See [Choose the nodes](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/choose-nodes/index.md#troubleshoot-scheduling-failures>).
 - **`CreateContainerConfigError`**: a ConfigMap, a Secret or a key for an environment variable (`env.configMapRefs`, `env.secretRefs`, `env.variables`) is missing.
 - **`FailedMount`**: a ConfigMap or Secret that is mounted as files (`testFiles`, `env.secretMounts`, `volumes`) is missing.
 - **`FailedCreatePodSandBox`**: no runtime for the [RuntimeClass](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/use-runtime-class/index.md>) is installed on the node.
 
-The operator waits 2 minutes after the creation of the pods, then the test fails and `PodsHealthy` names the cause. With `FailedMount`, `FailedCreatePodSandBox` and `InvalidImageName`, a typing error in the name of the image, it doesn't, and the test stays `Running`.
+The operator waits 2 minutes after the creation of the pods, then the test fails and `PodsHealthy` names the cause. With `FailedMount` and `FailedCreatePodSandBox`, it doesn't, and the test stays `Running`.
 
-A missing object therefore needs a different fix in each case:
+What is missing therefore needs a different fix in each case:
 
 - **For a mounted file**, create the object. The pods start soon after.
-- **For an environment variable**, delete the LocustTest, create the object, then create the LocustTest again. If the object is created while the failed test still exists, the pods start and send load, but the test stays `Failed`.
+- **For an environment variable or an image**, delete the LocustTest, add what is missing, then create the LocustTest again. If you do that while the failed test still exists, the pods start and send load, but the test stays `Failed`.
 
 To avoid both, create ConfigMaps and Secrets before the LocustTest:
 

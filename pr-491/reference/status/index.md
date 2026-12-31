@@ -210,14 +210,18 @@ The metrics of the test may still show the result. A [TTL](<https://abdelrhmanha
 The message has the reason of the pod, or of its `DisruptionTarget` condition:
 
 - `Test failed. The pod failed with reason OutOfcpu: ...`: Kubernetes refused or ended the master pod, and there is no exit code.
-- `Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...`: the master pod was evicted or preempted, or its node was drained, while Locust ran.
+- `Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...`: the master pod was evicted or preempted, or its node was drained, while Locust ran. If that was an autoscaler, [annotations](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/scaling/choose-nodes/index.md#autoscaler>) prevent it.
 - `... The pod was deleted before Locust ended`: somebody deleted the master pod.
 
 If a node is lost, the test fails 1 minute after the grace period of the pod. Kubernetes only deletes such a pod after 5 minutes by default.
 
 ### `ImagePullError`
 
-`PodsHealthy` is `False`. A pod can't pull its image. Check the name in [`spec.image`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.image>), and the [login for a private registry](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/use-private-registry/index.md>).
+`PodsHealthy` is `False`. A pod can't get its image. Check the name in [`spec.image`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.image>), and the [login for a private registry](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/how-to-guides/configuration/use-private-registry/index.md>).
+
+With the [pull policy](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/api_reference/index.md#spec.imagePullPolicy>) `Never`, the image has to be on the node before the test is created.
+
+Delete the failed test before you add the image or the login, or its pods still start and send load.
 
 ### `ConfigurationError`
 

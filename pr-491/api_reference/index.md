@@ -132,7 +132,7 @@ String. Required. At most 56 characters.
 
 The Jobs, the pods and the Service of the test start with this name. The limit leaves room for `-worker`, because Kubernetes allows 63 characters.
 
-Start the name with a letter. Older versions of Kubernetes refuse a Service whose name starts with a digit, and the test then fails with [`ResourceInvalid`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md#ResourceInvalid>).
+Start the name with a letter. Kubernetes up to 1.35 refuses a Service whose name starts with a digit, and the test then fails with [`ResourceInvalid`](<https://abdelrhmanhamouda.github.io/locust-k8s-operator/reference/status/index.md#ResourceInvalid>).
 
 With `kubectl create`, `metadata.generateName` works instead. Kubernetes adds five characters to it, so at most 51 are allowed.
 

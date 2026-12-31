@@ -70,13 +70,12 @@ kubectl apply -f checkout.yaml
 
 The operator starts the master with `--expect-workers` set to `worker.replicas`. Locust starts the load when that many workers have connected, never with fewer. Until then it waits without a limit.
 
-The operator fails the test when it sees that a worker cannot start: the pod is unschedulable, its image cannot be pulled, a ConfigMap or Secret for an environment variable is missing, or the worker crashes. It waits 2 minutes from the creation of the first pod before it does so. If the [workers wait for the master](<#start-workers-after-the-master>), the 2 minutes count from the creation of the first worker pod. A failed worker Job, for instance after a crash, ends this wait at once.
+The operator fails the test when it sees that a worker cannot start: the pod is unschedulable, its image cannot be pulled or has a malformed name, a ConfigMap or Secret for an environment variable is missing, or the worker crashes. It waits 2 minutes from the creation of the first pod before it does so. If the [workers wait for the master](<#start-workers-after-the-master>), the 2 minutes count from the creation of the first worker pod. A failed worker Job, for instance after a crash, ends this wait at once.
 
 The operator does not see these problems, and the test stays `Running`:
 
 - The pods are never created, for instance because of a quota on CPU, memory or pods.
 - The pods wait in `ContainerCreating`, for instance because a mounted ConfigMap or Secret is missing.
-- The image name is malformed (`InvalidImageName`).
 - The workers run but cannot reach the master. Each worker gives up after about 5 minutes, and only then does the test fail.
 
 To make the test fail in these cases too, or sooner, set a limit in seconds with `--expect-workers-max-wait`. The operator does not set this flag, and passes it on as it is:
