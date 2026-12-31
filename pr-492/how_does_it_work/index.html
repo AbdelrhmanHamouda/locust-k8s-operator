@@ -542,6 +542,8 @@
 <ul>
 <li><strong>CrashLoopBackOff:</strong> A container exited with an error. Locust itself is never restarted. If Locust ends with an error on the master, that is the result of the test and not a pod failure.</li>
 <li><strong>ImagePullBackOff:</strong> The image can't be pulled.</li>
+<li><strong>InvalidImageName:</strong> The name of the image is malformed.</li>
+<li><strong>ErrImageNeverPull:</strong> The pull policy is <code>Never</code>, and the image isn't on the node.</li>
 <li><strong>CreateContainerConfigError:</strong> An environment variable refers to a ConfigMap, a Secret or a key that doesn't exist.</li>
 <li><strong>Scheduling errors:</strong> No node is available, or none has enough resources.</li>
 </ul>
@@ -618,7 +620,7 @@
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 13:31:56 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 31, 2026 09:39:41 UTC">31 December 2026</span></p>
   
   
   

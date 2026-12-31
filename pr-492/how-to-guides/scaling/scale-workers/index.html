@@ -441,12 +441,11 @@ kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> <
 </ul>
 <h2 id="if-some-workers-never-join">If some workers never join<a class="headerlink" href="#if-some-workers-never-join" title="Link to this section">#</a></h2>
 <p>The operator starts the master with <code>--expect-workers</code> set to <code>worker.replicas</code>. Locust starts the load when that many workers have connected, never with fewer. Until then it waits without a limit.</p>
-<p>The operator fails the test when it sees that a worker cannot start: the pod is unschedulable, its image cannot be pulled, a ConfigMap or Secret for an environment variable is missing, or the worker crashes. It waits 2 minutes from the creation of the first pod before it does so. If the <a href="#start-workers-after-the-master">workers wait for the master</a>, the 2 minutes count from the creation of the first worker pod. A failed worker Job, for instance after a crash, ends this wait at once.</p>
+<p>The operator fails the test when it sees that a worker cannot start: the pod is unschedulable, its image cannot be pulled or has a malformed name, a ConfigMap or Secret for an environment variable is missing, or the worker crashes. It waits 2 minutes from the creation of the first pod before it does so. If the <a href="#start-workers-after-the-master">workers wait for the master</a>, the 2 minutes count from the creation of the first worker pod. A failed worker Job, for instance after a crash, ends this wait at once.</p>
 <p>The operator does not see these problems, and the test stays <code>Running</code>:</p>
 <ul>
 <li>The pods are never created, for instance because of a quota on CPU, memory or pods.</li>
 <li>The pods wait in <code>ContainerCreating</code>, for instance because a mounted ConfigMap or Secret is missing.</li>
-<li>The image name is malformed (<code>InvalidImageName</code>).</li>
 <li>The workers run but cannot reach the master. Each worker gives up after about 5 minutes, and only then does the test fail.</li>
 </ul>
 <p>To make the test fail in these cases too, or sooner, set a limit in seconds with <code>--expect-workers-max-wait</code>. The operator does not set this flag, and passes it on as it is:</p>
@@ -489,7 +488,7 @@ kubectl<span class="w"> </span>apply<span class="w"> </span>-f<span class="w"> <
 
 <div class="page-end">
   
-    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 29, 2026 10:25:47 UTC">29 December 2026</span></p>
+    <p class="changed">Last changed on <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-custom" title="December 31, 2026 09:39:41 UTC">31 December 2026</span></p>
   
   
   
