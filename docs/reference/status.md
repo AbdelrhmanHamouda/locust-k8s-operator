@@ -219,7 +219,11 @@ If a node is lost, the test fails 1 minute after the grace period of the pod. Ku
 
 ### `ImagePullError` { #ImagePullError }
 
-`PodsHealthy` is `False`. A pod can't pull its image. Check the name in [`spec.image`](../api_reference.md#spec.image), and the [login for a private registry](../how-to-guides/configuration/use-private-registry.md).
+`PodsHealthy` is `False`. A pod can't get its image. Check the name in [`spec.image`](../api_reference.md#spec.image), and the [login for a private registry](../how-to-guides/configuration/use-private-registry.md).
+
+With the [pull policy](../api_reference.md#spec.imagePullPolicy) `Never`, the image has to be on the node before the test is created.
+
+Delete the failed test before you add the image or the login, or its pods still start and send load.
 
 ### `ConfigurationError` { #ConfigurationError }
 

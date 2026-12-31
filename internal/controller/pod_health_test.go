@@ -75,6 +75,21 @@ func TestAnalyzePodFailure(t *testing.T) {
 		{name: "ErrImagePull",
 			status:     corev1.PodStatus{ContainerStatuses: container("locust", containerWaiting("ErrImagePull", "Failed to pull image"))},
 			wantReason: locustv2.ReasonPodImagePullError, wantMessage: "Failed to pull image"},
+		{name: "malformed image name",
+			status: corev1.PodStatus{ContainerStatuses: container("locust", containerWaiting("InvalidImageName",
+				`Failed to apply default image tag "locustio/locust:2.43.3:typo": couldn't parse image name "locustio/locust:2.43.3:typo": invalid reference format`))},
+			wantReason:  locustv2.ReasonPodImagePullError,
+			wantMessage: `Failed to apply default image tag "locustio/locust:2.43.3:typo": couldn't parse image name "locustio/locust:2.43.3:typo": invalid reference format`},
+		{name: "image that is never pulled",
+			status: corev1.PodStatus{ContainerStatuses: container("locust", containerWaiting("ErrImageNeverPull",
+				`Container image "example/locust:dev" is not present with pull policy of Never`))},
+			wantReason:  locustv2.ReasonPodImagePullError,
+			wantMessage: `Container image "example/locust:dev" is not present with pull policy of Never`},
+		// The kubelet tries these again, and they can end by themselves
+		{name: "image that can't be inspected", status: corev1.PodStatus{
+			ContainerStatuses: container("locust", containerWaiting("ImageInspectError", "Failed to inspect image"))}},
+		{name: "container that can't be created", status: corev1.PodStatus{
+			ContainerStatuses: container("locust", containerWaiting("CreateContainerError", "context deadline exceeded"))}},
 		{name: "CrashLoopBackOff",
 			status:     corev1.PodStatus{ContainerStatuses: container("locust", containerWaiting("CrashLoopBackOff", "back-off 5m0s"))},
 			wantReason: locustv2.ReasonPodCrashLoop, wantMessage: "back-off 5m0s"},

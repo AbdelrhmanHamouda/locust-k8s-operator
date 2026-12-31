@@ -39,6 +39,25 @@ spec:
   testFiles:
     configMapRef: e2e-load
 ---
+# The image name has two tags
+apiVersion: locust.io/v2
+kind: LocustTest
+metadata:
+  name: e2e-bad-image-name
+spec:
+  image: locustio/locust:2.48.0:typo
+  master:
+    command: "-f /lotest/src/locustfile.py --users 1"
+    resources: &resources
+      requests:
+        cpu: 50m
+  worker:
+    command: "-f /lotest/src/locustfile.py"
+    replicas: 1
+    resources: *resources
+  testFiles:
+    configMapRef: e2e-load
+---
 # The worker needs more memory than it may have
 apiVersion: locust.io/v2
 kind: LocustTest

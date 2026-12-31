@@ -44,6 +44,8 @@ const podStartupGracePeriod = 2 * time.Minute
 const (
 	reasonCreateContainerConfigError = "CreateContainerConfigError"
 	reasonCrashLoopBackOff           = "CrashLoopBackOff"
+	reasonInvalidImageName           = "InvalidImageName"
+	reasonErrImageNeverPull          = "ErrImageNeverPull"
 	msgAllPodsHealthy                = "All pods are healthy"
 	msgLocustFailed                  = "Locust ended with an error, see TestCompleted"
 )
@@ -196,7 +198,7 @@ func analyzePodFailure(pod *corev1.Pod, lt *locustv2.LocustTest) *PodFailureInfo
 // isNativeSidecar=true means the container's RestartPolicy is Always (KEP-753 native sidecar).
 // Native sidecars have their Terminated state ignored because kubelet SIGTERMs them at
 // pod end-of-life; genuine failures still surface via the Waiting checks (CrashLoopBackOff,
-// ImagePullBackOff, CreateContainerConfigError), which run for all containers.
+// CreateContainerConfigError and image errors), which run for all containers.
 func analyzeContainerStatus(pod *corev1.Pod, status corev1.ContainerStatus, isInitContainer bool, isNativeSidecar bool, lt *locustv2.LocustTest) *PodFailureInfo {
 	failure := func(failureType, message string) *PodFailureInfo {
 		return &PodFailureInfo{Name: pod.Name, FailureType: failureType, ErrorMessage: message}
@@ -207,7 +209,8 @@ func analyzeContainerStatus(pod *corev1.Pod, status corev1.ContainerStatus, isIn
 		switch {
 		case waiting.Reason == reasonCreateContainerConfigError:
 			return failure(locustv2.ReasonPodConfigError, extractConfigMapError(message, lt))
-		case strings.Contains(waiting.Reason, "ImagePull"):
+		case strings.Contains(waiting.Reason, "ImagePull"),
+			waiting.Reason == reasonInvalidImageName, waiting.Reason == reasonErrImageNeverPull:
 			return failure(locustv2.ReasonPodImagePullError, message)
 		case waiting.Reason == reasonCrashLoopBackOff:
 			if last := status.LastTerminationState.Terminated; last != nil {
