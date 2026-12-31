@@ -50,7 +50,7 @@ jobs:
           hack/operatorhub_test.sh
 
       - name: 🔍 Run linter
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: ${{ steps.versions.outputs.golangci-lint }}
 
