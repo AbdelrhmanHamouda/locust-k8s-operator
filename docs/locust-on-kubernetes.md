@@ -113,6 +113,6 @@ A finished test has the phase `Succeeded` or `Failed`, so a pipeline can apply t
 
 ## Scaling workers
 
-What limits a worker is its request rate, not its number of users. One process can run thousands of users if they send few requests, and a simple test can make more than a thousand requests per second per process. So start with one worker that has a full CPU core, and measure its requests per second. If its CPU gets close to 100% before the test reaches the load that is needed, add workers. The class `FastHttpUser` of Locust also gets noticeably more requests out of each core.
+What limits a worker is its request rate, not its number of users. One process can run thousands of users if they send few requests, and a simple test can make more than a thousand requests per second per process. So start with one worker that has a full CPU core, and measure its requests per second. If its CPU gets close to 100% before the test reaches the load that is needed, add workers. The class `FastHttpUser` of Locust also gets noticeably more requests out of each core. It needs [other settings for timeouts](how-to-guides/configuration/set-thresholds.md#good-to-know).
 
 With the operator, `spec.worker.replicas` sets the number of workers, from 1 to 500. [Scale workers](how-to-guides/scaling/scale-workers.md) shows how to calculate it, and [Set CPU and memory](how-to-guides/configuration/configure-resources.md) what each of them needs. To keep the workers away from the nodes of the application, [choose the nodes](how-to-guides/scaling/choose-nodes.md).
