@@ -212,20 +212,25 @@ If a Job is deleted before it has finished, the test becomes `Failed` with the r
 
 ## Deleting a test hangs { #deleting-hangs }
 
-The operator has to remove a finalizer from each test before Kubernetes can delete it. If it isn't running or no longer handles the namespace, nothing does that. This command shows the finalizer:
+Kubernetes keeps a test until all its finalizers are removed. This command shows them:
 
 ```bash
-kubectl get locusttest <test-name> -o jsonpath='{.metadata.finalizers}'
+kubectl get locusttest <test-name> -n <namespace> -o jsonpath='{.metadata.finalizers}'
 ```
 
-- **`locust.io/cleanup`**: start the operator again. If it was [limited to its own namespace](security.md#namespace-scoped-vs-cluster-scoped), set `k8s.clusterRole.enabled` back to `true`.
+- **`locust.io/cleanup`**: tests that 2.4.0 or older has handled have this one, and the operator has to remove it. Start the operator again. If it was [limited to its own namespace](security.md#namespace-scoped-vs-cluster-scoped), set `k8s.clusterRole.enabled` back to `true`.
+- **`foregroundDeletion`**: Kubernetes removes this one itself after the Jobs and the Service are gone, but with the [webhooks](how_does_it_work.md#validation-webhooks) on, it can't while the operator is down. Start the operator again. Kubernetes can then take up to 17 minutes to retry.
 - **`locusttests.locust.io/finalizer`**: the test comes from the 1.x operator, and version 2 never removes this one. The conversion webhook has to be on to change such a test.
 
-If the operator won't come back, or for a test of the 1.x operator, remove the finalizer by hand. A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too:
+If the operator won't come back, the wait is too long, or the test comes from the 1.x operator, remove the finalizers by hand:
 
 ```bash
-kubectl patch locusttest <test-name> --type=merge -p '{"metadata":{"finalizers":null}}'
+kubectl patch locusttest <test-name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":null}}'
 ```
+
+If this fails with `failed calling webhook`, the API server can't reach the webhook, usually because the operator is down. Then first delete the `ValidatingWebhookConfiguration` of the operator. The next `helm upgrade` creates it again, and OLM does that by itself.
+
+A test of the 1.x operator can leave its Jobs and its Service behind, so delete those too.
 
 ## Metrics are missing { #metrics-are-missing }
 

@@ -45,10 +45,9 @@ install() {
     --set image.repository="${image%:*}",image.tag="${image##*:}",image.pullPolicy=Never
 }
 
-# uninstall NAMESPACE, in the order that docs/helm_deploy.md gives, because the CRD goes
-# with the chart
+# uninstall NAMESPACE, with the tests that are left. The CRD goes with the chart, and they
+# must not hold it up after the operator is gone.
 uninstall() {
-  kubectl delete locusttests --all --all-namespaces --timeout=1m
   helm uninstall locust-operator --namespace "$1" --wait --timeout 2m
 }
 

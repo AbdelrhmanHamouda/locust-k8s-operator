@@ -154,15 +154,27 @@ var _ = Describe("LocustTest Controller Integration", func() {
 				g.Expect(lt.Status.ConnectedWorkers).To(Equal(int32(1)))
 			}, timeout, interval).Should(Succeed())
 
-			Expect(lt.Finalizers).To(ContainElement(finalizerName))
+			Expect(lt.Finalizers).To(BeEmpty())
 			Expect(lt.Generation).To(Equal(int64(1)))
 			Expect(findCondition(lt.Status.Conditions, locustv2.ConditionTypeSpecDrifted)).To(BeNil())
 
 			stored := created.DeepCopy()
 			Expect(k8sClient.Get(ctx, key, stored)).To(Succeed())
 			Expect(stored.Object["spec"]).To(Equal(created.Object["spec"]))
+		})
 
-			// Removal must work through the same patch
+		It("should not block the deletion of a test from an operator up to 2.4.0", func() {
+			lt := createLocustTest("finalizer-old-test")
+			lt.Finalizers = []string{finalizerName}
+			Expect(k8sClient.Create(ctx, lt)).To(Succeed())
+
+			key := types.NamespacedName{Name: "finalizer-old-test", Namespace: testNamespace}
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, key, lt)).To(Succeed())
+				g.Expect(lt.Status.Phase).To(Equal(locustv2.PhaseRunning))
+			}, timeout, interval).Should(Succeed())
+			Expect(lt.Finalizers).To(Equal([]string{finalizerName}))
+
 			Expect(k8sClient.Delete(ctx, lt)).To(Succeed())
 			Eventually(func() bool {
 				return apierrors.IsNotFound(k8sClient.Get(ctx, key, &locustv2.LocustTest{}))

@@ -45,6 +45,7 @@ import (
 )
 
 const (
+	// finalizerName is a finalizer that operators up to 2.4.0 added to every test.
 	finalizerName  = "locust.io/cleanup"
 	kindJob        = "Job"
 	kindService    = "Service"
@@ -71,6 +72,8 @@ type LocustTestReconciler struct {
 
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests/status,verbs=get;update;patch
+// OpenShift and other clusters with the admission plugin OwnerReferencesPermissionEnforcement
+// ask for this one before they accept an owner reference with blockOwnerDeletion:
 // +kubebuilder:rbac:groups=locust.io,resources=locusttests/finalizers,verbs=update
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create
@@ -84,7 +87,8 @@ type LocustTestReconciler struct {
 // change to a Job is to start workers that wait for the master.
 // On update: NO-OP by design (tests are immutable). Only an edit between the
 // creation of the two Jobs matters: it fails the test.
-// On deletion: Finalizer emits log + Event, then cleanup via owner references.
+// On deletion: Kubernetes cleans up via owner references. The operator only removes
+// the finalizer of older operators, which would block the deletion.
 func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
@@ -101,37 +105,14 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return ctrl.Result{}, err
 	}
 
-	// Handle deletion: finalizer ensures visible logs and events
+	// Foreground deletion or a finalizer of somebody else can keep the test for a
+	// while. What Kubernetes deletes in that time must not be created again.
 	if !locustTest.DeletionTimestamp.IsZero() {
-		if controllerutil.ContainsFinalizer(locustTest, finalizerName) {
-			log.Info("LocustTest deleted, cleaning up resources via owner references",
-				"name", locustTest.Name,
-				"namespace", locustTest.Namespace)
-			r.Recorder.Event(locustTest, corev1.EventTypeNormal, "Deleting",
-				"LocustTest and owned resources being cleaned up")
-			if err := r.patchFinalizers(ctx, locustTest, controllerutil.RemoveFinalizer); err != nil {
-				log.Error(err, "Failed to remove finalizer")
-				return ctrl.Result{}, fmt.Errorf("failed to remove finalizer: %w", err)
-			}
+		if err := r.removeFinalizer(ctx, locustTest); err != nil {
+			log.Error(err, "Failed to remove finalizer")
+			return ctrl.Result{}, fmt.Errorf("failed to remove finalizer: %w", err)
 		}
 		return ctrl.Result{}, nil
-	}
-
-	// Add finalizer on first reconcile if not present. A test that cannot be decoded
-	// gets no resources, and the webhook would refuse the change.
-	if locustTest.DecodeError == "" && !controllerutil.ContainsFinalizer(locustTest, finalizerName) {
-		if err := r.patchFinalizers(ctx, locustTest, controllerutil.AddFinalizer); err != nil {
-			log.Error(err, "Failed to add finalizer")
-			return ctrl.Result{}, fmt.Errorf("failed to add finalizer: %w", err)
-		}
-	}
-
-	// Initialize status on first reconcile
-	if locustTest.Status.Phase == "" {
-		if err := r.updateStatus(ctx, locustTest, observation{now: metav1.Now()}); err != nil {
-			log.Error(err, "Failed to initialize status")
-			return ctrl.Result{}, fmt.Errorf("failed to initialize status: %w", err)
-		}
 	}
 
 	// A finished test never changes again, whatever happens to its resources
@@ -141,9 +122,9 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	}
 
 	// A cached LocustTest may be older than the Jobs this operator created for
-	// it. Read the current one before deciding that a Job still has to be created,
-	// or that waiting workers still have to be started.
-	if locustTest.Status.Phase == locustv2.PhasePending {
+	// it, or already deleted. Read the current one before deciding that a Job still
+	// has to be created, or that waiting workers still have to be started.
+	if locustTest.Status.Phase != locustv2.PhaseRunning {
 		current := &locustv2.LocustTest{}
 		if err := r.APIReader.Get(ctx, req.NamespacedName, current); err != nil {
 			return ctrl.Result{}, client.IgnoreNotFound(err)
@@ -153,6 +134,18 @@ func (r *LocustTestReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			return ctrl.Result{}, nil
 		}
 		locustTest = current
+	}
+
+	// Initialize status on first reconcile
+	if locustTest.Status.Phase == "" {
+		if err := r.updateStatus(ctx, locustTest, observation{now: metav1.Now()}); err != nil {
+			log.Error(err, "Failed to initialize status")
+			return ctrl.Result{}, fmt.Errorf("failed to initialize status: %w", err)
+		}
+		if locustTest.Status.Phase == "" {
+			// Nothing was written, because the test has just been deleted
+			return ctrl.Result{}, nil
+		}
 	}
 
 	return r.reconcileTest(ctx, locustTest)
@@ -260,18 +253,16 @@ func earliest(a, b time.Duration) time.Duration {
 	return min(a, b)
 }
 
-// patchFinalizers applies mutate to the operator's finalizer and sends only the
-// metadata change. A full Update would write empty structs such as
+// removeFinalizer removes the finalizer of older operators if the test has it, and
+// sends only the metadata change. A full Update would write empty structs such as
 // "resources: {}" back into the spec and bump the generation of a CR nobody
 // edited. A merge patch replaces the whole finalizer list, so the optimistic
 // lock is needed to keep finalizers other controllers add at the same time.
-func (r *LocustTestReconciler) patchFinalizers(
-	ctx context.Context,
-	lt *locustv2.LocustTest,
-	mutate func(client.Object, string) bool,
-) error {
+func (r *LocustTestReconciler) removeFinalizer(ctx context.Context, lt *locustv2.LocustTest) error {
 	patch := client.MergeFromWithOptions(lt.DeepCopy(), client.MergeFromWithOptimisticLock{})
-	mutate(lt, finalizerName)
+	if !controllerutil.RemoveFinalizer(lt, finalizerName) {
+		return nil
+	}
 	return r.Patch(ctx, lt, patch)
 }
 

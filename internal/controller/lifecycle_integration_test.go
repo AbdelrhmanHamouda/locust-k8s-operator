@@ -1089,7 +1089,6 @@ var _ = Describe("LocustTest Lifecycle", func() {
 			// The operator writes nothing but the status
 			Expect(stored(name).Object["spec"]).To(Equal(spec))
 			Expect(lt.Generation).To(BeEquivalentTo(1))
-			Expect(lt.Finalizers).To(BeEmpty())
 		}
 		deleteTest := func(name string) {
 			GinkgoHelper()
@@ -1200,8 +1199,10 @@ var _ = Describe("LocustTest Lifecycle", func() {
 		})
 
 		It("keeps a running test running", func() {
-			Expect(k8sClient.Create(ctx, newTest("edited"))).To(Succeed())
-			lt := expectPhase("edited", locustv2.PhaseRunning)
+			lt := newTest("edited")
+			lt.Finalizers = []string{finalizerName} // must not block the deletion below
+			Expect(k8sClient.Create(ctx, lt)).To(Succeed())
+			lt = expectPhase("edited", locustv2.PhaseRunning)
 			master, worker := getJob(Default, "edited-master"), getJob(Default, "edited-worker")
 
 			Expect(k8sClient.Patch(ctx, lt, setCPU(notAQuantity))).To(Succeed())

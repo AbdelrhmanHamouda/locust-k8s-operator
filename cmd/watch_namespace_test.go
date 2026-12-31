@@ -221,7 +221,6 @@ func checkHandlesOnlyOwnNamespace(
 	lt = &locustv2.LocustTest{}
 	require.NoError(t, admin.Get(ctx, client.ObjectKey{Namespace: other, Name: "demo"}, lt))
 	assert.Empty(t, lt.Status.Phase, "a test in another namespace must be left alone")
-	assert.Empty(t, lt.Finalizers)
 	jobs = &batchv1.JobList{}
 	require.NoError(t, admin.List(ctx, jobs, client.InNamespace(other)))
 	assert.Empty(t, jobs.Items)

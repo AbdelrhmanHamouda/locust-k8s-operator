@@ -352,7 +352,6 @@ The operator writes these events on the LocustTest. `kubectl describe locusttest
 | `TestStarted` | The test became `Running`. |
 | `TestCompleted` | The test became `Succeeded`. |
 | `Deleted` | The master Job was deleted, because the worker Job can never be created. |
-| `Deleting` | The LocustTest is being deleted. |
 | `TestFailed` | Warning. The test became `Failed`. The message says why, as in the `TestCompleted` condition. |
 | `PodFailure` | Warning. The operator found a problem with a pod. |
 | `ResourceDeleted` | Warning. The master Service was deleted and has been created again. |

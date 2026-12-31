@@ -357,94 +357,60 @@ func TestUpdateStatus_RetryOnConflict(t *testing.T) {
 	assert.Equal(t, locustv2.PhaseRunning, lt.Status.Phase)
 }
 
+// Operators up to 2.4.0 added the finalizer. Something else keeps the test for longer.
 func TestReconcile_FinalizerDeletion(t *testing.T) {
+	const otherFinalizer = "example.com/other"
 	lt := newTestLocustTestCR("finalizer-del", "default")
+	lt.Finalizers = []string{finalizerName, otherFinalizer}
 	reconciler, recorder := newTestReconciler(lt)
-	ctx := context.Background()
 
-	// First reconcile — adds finalizer and creates resources
-	_, err := reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "finalizer-del",
-			Namespace: "default",
-		},
-	})
+	current, _, err := reconcileOnce(t, reconciler, lt)
 	require.NoError(t, err)
-
-	// Drain the events of the first reconcile
+	assert.Equal(t, lt.Finalizers, current.Finalizers, "the test is not being deleted yet")
 	collectEvents(recorder)
 
-	// Delete the CR (sets DeletionTimestamp, finalizer keeps it alive)
-	updated := &locustv2.LocustTest{}
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "finalizer-del",
-		Namespace: "default",
-	}, updated)
-	require.NoError(t, err)
-	err = reconciler.Delete(ctx, updated)
-	require.NoError(t, err)
+	// Kubernetes deletes the Service while the test still exists
+	service := &corev1.Service{}
+	serviceKey := types.NamespacedName{Name: "finalizer-del-master", Namespace: "default"}
+	require.NoError(t, reconciler.Get(t.Context(), serviceKey, service))
+	require.NoError(t, reconciler.Delete(t.Context(), current))
+	require.NoError(t, reconciler.Delete(t.Context(), service))
 
-	// Second reconcile — should remove finalizer and emit Deleting event
-	_, err = reconciler.Reconcile(ctx, ctrl.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "finalizer-del",
-			Namespace: "default",
-		},
-	})
-	require.NoError(t, err)
-
-	assert.Equal(t, []string{"Normal Deleting LocustTest and owned resources being cleaned up"}, collectEvents(recorder))
-
-	// Verify the CR is gone (finalizer removed allows deletion)
-	err = reconciler.Get(ctx, types.NamespacedName{
-		Name:      "finalizer-del",
-		Namespace: "default",
-	}, &locustv2.LocustTest{})
-	assert.True(t, apierrors.IsNotFound(err), "CR should be deleted after finalizer removal")
+	for range 2 { // with the finalizer, then without it
+		current, _, err = reconcileOnce(t, reconciler, lt)
+		require.NoError(t, err)
+		assert.Equal(t, []string{otherFinalizer}, current.Finalizers)
+		assert.True(t, apierrors.IsNotFound(reconciler.Get(t.Context(), serviceKey, service)))
+		assert.Empty(t, collectEvents(recorder))
+	}
 }
 
 func TestReconcile_FinalizerPatchKeepsConcurrentFinalizer(t *testing.T) {
 	const otherFinalizer = "example.com/other"
 	key := types.NamespacedName{Name: "finalizer-race", Namespace: "default"}
+	lt := newTestLocustTestCR(key.Name, key.Namespace)
+	lt.Finalizers = []string{finalizerName}
+	reconciler, _ := newTestReconciler(lt)
+	ctx := context.Background()
 
-	tests := []struct {
-		name       string
-		finalizers []string
-		deleted    bool
-	}{
-		{name: "adding"},
-		{name: "removing", finalizers: []string{finalizerName}, deleted: true},
-	}
+	current := &locustv2.LocustTest{}
+	require.NoError(t, reconciler.Get(ctx, key, current))
+	stale := current.DeepCopy()
+	now := metav1.Now()
+	stale.DeletionTimestamp = &now
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			lt := newTestLocustTestCR(key.Name, key.Namespace)
-			lt.Finalizers = tt.finalizers
-			reconciler, _ := newTestReconciler(lt)
-			ctx := context.Background()
+	// Another controller adds its finalizer after our read
+	current.Finalizers = append(current.Finalizers, otherFinalizer)
+	require.NoError(t, reconciler.Update(ctx, current))
 
-			current := &locustv2.LocustTest{}
-			require.NoError(t, reconciler.Get(ctx, key, current))
-			stale := current.DeepCopy()
+	realClient := reconciler.Client
+	reconciler.Client = &laggingCache{Client: realClient, oldTest: stale}
+	_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+	require.Error(t, err)
+	assert.True(t, apierrors.IsConflict(err), "a stale read must conflict and be retried, got: %v", err)
 
-			// Another controller adds its finalizer after our read
-			current.Finalizers = append(current.Finalizers, otherFinalizer)
-			require.NoError(t, reconciler.Update(ctx, current))
-			if tt.deleted {
-				now := metav1.Now()
-				stale.DeletionTimestamp = &now
-			}
-
-			realClient := reconciler.Client
-			reconciler.Client = &laggingCache{Client: realClient, oldTest: stale}
-			_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: key})
-			require.Error(t, err)
-			assert.True(t, apierrors.IsConflict(err), "a stale read must conflict and be retried, got: %v", err)
-
-			require.NoError(t, realClient.Get(ctx, key, current))
-			assert.Contains(t, current.Finalizers, otherFinalizer)
-		})
-	}
+	require.NoError(t, realClient.Get(ctx, key, current))
+	assert.Contains(t, current.Finalizers, otherFinalizer)
 }
 
 func TestMapPodToLocustTest(t *testing.T) {

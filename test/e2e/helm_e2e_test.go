@@ -282,15 +282,7 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 		Expect(strings.Fields(row)).To(HaveExactElements("demo", "Succeeded", "2", "2", Not(BeEmpty())))
 
 		runScript(GinkgoT().TempDir(), docCommands(quickstart, "## Cleanup"))
-		Eventually(func(g Gomega) {
-			for _, args := range [][]string{
-				{"job/demo-master", "job/demo-worker", "service/demo-master"},
-				{"pods", "-l", "performance-test-name=demo"},
-			} {
-				g.Expect(kubectl(append([]string{"get", "-n", testNamespace, "--ignore-not-found", "-o", "name"},
-					args...)...)).To(BeEmpty())
-			}
-		}, time.Minute, time.Second).Should(Succeed(), "the resources of the deleted test are still there")
+		expectResourcesGone("demo")
 	})
 
 	It("should end the pipeline of the CI tutorial with the result of the test", func() {
@@ -313,13 +305,16 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 	})
 
 	// The last one, because the other tests need the operator
-	It("should finish a test after the operator was gone", func() {
-		const name = "e2e-operator-gone"
+	It("should finish one test and delete another while the operator is gone", func() {
+		const name, deleted = "e2e-operator-gone", "e2e-deleted"
 		_, err := kubectl("apply", "-n", testNamespace, "-f", testdata+"locusttest-operator-gone.yaml")
 		Expect(err).NotTo(HaveOccurred())
 		waitForLoad(name)
 		jobs := jobFields(name, "{.items[*].metadata.uid}")
 		Expect(strings.Fields(jobs)).To(HaveLen(2))
+		// Then both Jobs exist and no workers wait, so the load starts without the operator
+		Eventually(func() string { return testField(deleted, ".status.phase") }, time.Minute, time.Second).
+			Should(Equal("Running"))
 
 		By("deleting the leader")
 		old := leader()
@@ -328,11 +323,20 @@ var _ = Describe("Helm chart with default values", Label(labelHelm), Ordered, Co
 		Expect(err).NotTo(HaveOccurred())
 		Eventually(leader, time.Minute, time.Second).ShouldNot(Or(BeEmpty(), Equal(old)), "no new leader")
 
-		By("stopping the operator until the Jobs have finished")
+		By("stopping the operator")
 		scaleOperator("0")
 		Eventually(func() (string, error) {
 			return kubectl("get", "pods", "-n", operatorNamespace, "-o", "name")
 		}, time.Minute, time.Second).Should(BeEmpty(), "the operator still runs")
+
+		By("deleting a running test without the operator")
+		waitForLoad(deleted)
+		Expect(jobFields(deleted, "{.items[*].status.active}")).To(Equal("1 1"), "the load has already stopped")
+		_, err = kubectl("delete", "locusttest", deleted, "-n", testNamespace, "--timeout=1m")
+		Expect(err).NotTo(HaveOccurred())
+		expectResourcesGone(deleted)
+
+		By("waiting until the Jobs have finished")
 		Eventually(func() string {
 			return jobFields(name, `{.items[*].status.conditions[?(@.type=="Complete")].status}`)
 		}, endTimeout, time.Second).Should(Equal("True True"), "the Jobs are not complete")
@@ -564,6 +568,21 @@ func expectJobsGone(names ...string) {
 	}
 	Eventually(jobs, time.Minute, time.Second).Should(BeEmpty(), "the Jobs are still there")
 	Consistently(jobs, 12*time.Second, time.Second).Should(BeEmpty(), "a Job was created again")
+}
+
+// expectResourcesGone waits until the Jobs, the Service and the pods of a deleted test are
+// gone. Pods that still run can need their grace period of 30 seconds.
+func expectResourcesGone(name string) {
+	GinkgoHelper()
+	Eventually(func(g Gomega) {
+		for _, args := range [][]string{
+			{"job/" + name + "-master", "job/" + name + "-worker", "service/" + name + "-master"},
+			{"pods", "-l", "performance-test-name=" + name},
+		} {
+			g.Expect(kubectl(append([]string{"get", "-n", testNamespace, "--ignore-not-found", "-o", "name"},
+				args...)...)).To(BeEmpty())
+		}
+	}, 2*time.Minute, time.Second).Should(Succeed(), "the resources of the deleted test are still there")
 }
 
 // jobFields returns a field of both Jobs of a test.

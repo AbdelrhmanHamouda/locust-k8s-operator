@@ -31,10 +31,12 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/client-go/tools/record"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -102,7 +104,6 @@ func ownedResources(t *testing.T, lt *locustv2.LocustTest) []client.Object {
 // testInPhase returns a LocustTest as an operator left it.
 func testInPhase(phase locustv2.Phase) *locustv2.LocustTest {
 	lt := newTestLocustTestCR("my-test", "default")
-	lt.Finalizers = []string{finalizerName}
 	lt.Status.Phase = phase
 	lt.Status.ExpectedWorkers = lt.Spec.Worker.Replicas
 	if phase == locustv2.PhaseRunning {
@@ -183,26 +184,116 @@ func TestReconcile_OldTestInCacheDoesNotCreateJobsAgain(t *testing.T) {
 // The cache still shows a test that has not started, but that test is over.
 func TestReconcile_OldTestInCacheIsOver(t *testing.T) {
 	for name, change := range map[string]func(*locustv2.LocustTest){
-		"finished":      func(lt *locustv2.LocustTest) { lt.Status.Phase = locustv2.PhaseSucceeded },
-		"replaced":      func(lt *locustv2.LocustTest) { lt.UID = "later-uid" },
-		"being deleted": func(lt *locustv2.LocustTest) { lt.DeletionTimestamp = &metav1.Time{Time: time.Now()} },
+		"finished":                       func(lt *locustv2.LocustTest) { lt.Status.Phase = locustv2.PhaseSucceeded },
+		"replaced":                       func(lt *locustv2.LocustTest) { lt.UID = "later-uid" },
+		"being deleted":                  deletedWith(metav1.FinalizerDeleteDependents),
+		"being deleted, other finalizer": deletedWith("example.com/other"),
+		"gone":                           nil,
 	} {
-		t.Run(name, func(t *testing.T) {
-			lt := testInPhase(locustv2.PhasePending)
-			change(lt)
-			r, recorder := newTestReconciler(lt)
-			r.Client = &laggingCache{Client: r.Client, oldTest: testInPhase(locustv2.PhasePending)}
-			before := &locustv2.LocustTest{}
-			require.NoError(t, r.APIReader.Get(context.Background(), keyOf(lt), before))
+		for _, phase := range []locustv2.Phase{"", locustv2.PhasePending} {
+			t.Run(fmt.Sprintf("%s, cached phase %q", name, phase), func(t *testing.T) {
+				r, recorder := newTestReconciler(storedTest(phase, change)...)
+				old := testInPhase(phase)
+				old.ResourceVersion = "1"
+				r.Client = &laggingCache{Client: r.Client, oldTest: old}
+				before, after := &locustv2.LocustTestList{}, &locustv2.LocustTestList{}
+				require.NoError(t, r.List(t.Context(), before))
 
-			current, result, err := reconcileOnce(t, r, lt)
-			require.NoError(t, err)
-			assert.Equal(t, ctrl.Result{}, result)
-			assert.Equal(t, before, current)
+				result, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(old)})
+				require.NoError(t, err)
+				assert.Equal(t, ctrl.Result{}, result)
+				require.NoError(t, r.List(t.Context(), after))
+				assert.Equal(t, before.Items, after.Items)
+				assert.Empty(t, jobUIDsByName(t, r))
+				assertNoServiceOrEvent(t, r, recorder)
+			})
+		}
+	}
+}
+
+// storedTest returns what the API server has: a changed test, or nothing without a change.
+func storedTest(phase locustv2.Phase, change func(*locustv2.LocustTest)) []client.Object {
+	if change == nil {
+		return nil
+	}
+	lt := testInPhase(phase)
+	change(lt)
+	return []client.Object{lt}
+}
+
+func deletedWith(finalizer string) func(*locustv2.LocustTest) {
+	return func(lt *locustv2.LocustTest) {
+		lt.DeletionTimestamp, lt.Finalizers = &metav1.Time{Time: time.Now()}, []string{finalizer}
+	}
+}
+
+func assertNoServiceOrEvent(t *testing.T, r *LocustTestReconciler, recorder *record.FakeRecorder) {
+	t.Helper()
+	services := &corev1.ServiceList{}
+	require.NoError(t, r.List(t.Context(), services))
+	assert.Empty(t, services.Items)
+	assert.Empty(t, collectEvents(recorder))
+}
+
+func TestReconcile_TestCannotBeRead(t *testing.T) {
+	for _, phase := range []locustv2.Phase{"", locustv2.PhasePending} {
+		t.Run(fmt.Sprintf("phase %q", phase), func(t *testing.T) {
+			lt := testInPhase(phase)
+			r, recorder := newTestReconciler(lt)
+			lost := errors.New("connection lost")
+			r.APIReader = &getErrorForTypeClient{Client: r.Client, failOn: &locustv2.LocustTest{}, err: lost}
+
+			_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
+			require.ErrorIs(t, err, lost, "without an error, nothing tries again")
 			assert.Empty(t, jobUIDsByName(t, r))
-			assert.Empty(t, collectEvents(recorder), "nothing may be created")
+			assertNoServiceOrEvent(t, r, recorder)
 		})
 	}
+}
+
+// The test is deleted right after the operator has read it from the API server.
+func TestReconcile_DeletedBeforeFirstStatus(t *testing.T) {
+	for name, finalizers := range map[string][]string{
+		"gone":          nil,
+		"being deleted": {metav1.FinalizerDeleteDependents},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lt := testInPhase("")
+			lt.Finalizers = finalizers
+			r, recorder := newTestReconciler(lt)
+			r.Client = interceptor.NewClient(r.Client.(client.WithWatch), interceptor.Funcs{
+				SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+					require.NoError(t, client.IgnoreNotFound(c.Delete(ctx, lt.DeepCopy())))
+					return c.SubResource(sub).Update(ctx, obj, opts...)
+				},
+			})
+
+			result, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
+			require.NoError(t, err)
+			assert.Equal(t, ctrl.Result{}, result)
+			assert.Empty(t, jobUIDsByName(t, r))
+			assertNoServiceOrEvent(t, r, recorder)
+		})
+	}
+}
+
+// The cache still shows a new test, but it already runs. Its status must not go back.
+func TestReconcile_RunningTestIsNewInCache(t *testing.T) {
+	lt := testInPhase(locustv2.PhaseRunning)
+	r, recorder := newTestReconciler(append(ownedResources(t, lt), lt)...)
+	before, _, err := reconcileOnce(t, r, lt)
+	require.NoError(t, err)
+	require.True(t, meta.IsStatusConditionTrue(before.Status.Conditions, locustv2.ConditionTypeReady))
+	jobs := jobUIDsByName(t, r)
+
+	old := testInPhase("")
+	old.ResourceVersion = "1"
+	r.Client = &laggingCache{Client: r.Client, oldTest: old, unseenJobs: true}
+	current, _, err := reconcileOnce(t, r, lt)
+	require.NoError(t, err)
+	assert.Equal(t, before, current, "with another resource version, Ready was False for a moment")
+	assert.Equal(t, jobs, jobUIDsByName(t, r))
+	assert.Empty(t, collectEvents(recorder))
 }
 
 func TestReconcile_DeletedJobOfEarlierTestStillInCache(t *testing.T) {
@@ -352,24 +443,56 @@ func TestReconcile_ServiceIsCreatedAgainWithoutItsIP(t *testing.T) {
 	}
 }
 
-// The cache still has the LocustTest from before its deletion, and garbage
-// collection has already removed the Jobs.
-func TestReconcile_DeletedTestDoesNotReportJobDeleted(t *testing.T) {
+// In a foreground deletion, Kubernetes deletes the Jobs before the test. That is not a
+// failure of the test.
+func TestReconcile_ForegroundDeletionDoesNotFailTheTest(t *testing.T) {
 	lt := testInPhase(locustv2.PhaseRunning)
+	lt.Finalizers = []string{metav1.FinalizerDeleteDependents}
 	r, recorder := newTestReconciler(lt)
-	old := &locustv2.LocustTest{}
-	require.NoError(t, r.Get(context.Background(), keyOf(lt), old))
-	require.NoError(t, r.Delete(context.Background(), lt.DeepCopy()))
+	require.NoError(t, r.Delete(t.Context(), lt.DeepCopy()))
 	for _, obj := range ownedResources(t, lt)[1:] {
 		r.deletedJobs.record(event.DeleteEvent{Object: obj})
 	}
-	r.Client = &laggingCache{Client: r.Client, oldTest: old}
 
 	current, _, err := reconcileOnce(t, r, lt)
 	require.NoError(t, err)
-	assert.False(t, current.DeletionTimestamp.IsZero())
 	assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
-	assert.Empty(t, recorder.Events)
+	assert.Empty(t, collectEvents(recorder))
+}
+
+// The cache still has the LocustTest from before its deletion, and garbage
+// collection has already removed the Jobs.
+func TestReconcile_DeletedTestDoesNotReportJobDeleted(t *testing.T) {
+	for name, finalizers := range map[string][]string{
+		"gone":          nil,
+		"being deleted": {metav1.FinalizerDeleteDependents},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lt := testInPhase(locustv2.PhaseRunning)
+			lt.Finalizers = finalizers
+			r, recorder := newTestReconciler(lt)
+			old := &locustv2.LocustTest{}
+			require.NoError(t, r.Get(t.Context(), keyOf(lt), old))
+			require.NoError(t, r.Delete(t.Context(), lt.DeepCopy()))
+			for _, obj := range ownedResources(t, lt)[1:] {
+				r.deletedJobs.record(event.DeleteEvent{Object: obj})
+			}
+			r.Client = &laggingCache{Client: r.Client, oldTest: old}
+
+			_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: keyOf(lt)})
+			require.NoError(t, err)
+			assert.Empty(t, recorder.Events)
+			current := &locustv2.LocustTest{}
+			err = r.APIReader.Get(t.Context(), keyOf(lt), current)
+			if finalizers == nil {
+				assert.True(t, apierrors.IsNotFound(err))
+				return
+			}
+			require.NoError(t, err)
+			assert.False(t, current.DeletionTimestamp.IsZero())
+			assert.Equal(t, locustv2.PhaseRunning, current.Status.Phase)
+		})
+	}
 }
 
 func TestReplacedPredicate(t *testing.T) {
