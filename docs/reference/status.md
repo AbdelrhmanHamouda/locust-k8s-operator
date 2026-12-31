@@ -212,7 +212,7 @@ The metrics of the test may still show the result. A [TTL](../how-to-guides/conf
 The message has the reason of the pod, or of its `DisruptionTarget` condition:
 
 - `Test failed. The pod failed with reason OutOfcpu: ...`: Kubernetes refused or ended the master pod, and there is no exit code.
-- `Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...`: the master pod was evicted or preempted, or its node was drained, while Locust ran.
+- `Test failed, but Locust exited with code 0. The pod failed with reason EvictionByEvictionAPI: ...`: the master pod was evicted or preempted, or its node was drained, while Locust ran. If that was an autoscaler, [annotations](../how-to-guides/scaling/choose-nodes.md#autoscaler) prevent it.
 - `... The pod was deleted before Locust ended`: somebody deleted the master pod.
 
 If a node is lost, the test fails 1 minute after the grace period of the pod. Kubernetes only deletes such a pod after 5 minutes by default.
